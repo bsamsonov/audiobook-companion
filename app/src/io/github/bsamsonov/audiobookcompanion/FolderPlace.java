@@ -56,8 +56,8 @@ final class FolderPlace {
         long on = local.place.ms() - local.sharedMs;
         boolean moved = here && !(shared && name.equals(local.sharedName) && on < SAME_MS && on > -BACK_MS);
         if (knows(local.seen, copy.seen)) {
-            // An earlier copy of the file came back
-            boolean older = here && knows(local.sharedSeen, copy.seen) && !knows(copy.seen, local.sharedSeen);
+            // An earlier copy of the file came back, or one the reader has given up
+            boolean older = here && !knows(copy.seen, local.sharedSeen);
             return moved || older ? Choice.WRITE : Choice.NOTHING;
         }
         BookPlaces.Place there = copy.in(names);

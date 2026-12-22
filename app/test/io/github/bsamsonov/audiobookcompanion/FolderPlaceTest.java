@@ -97,6 +97,7 @@ final class FolderPlaceTest {
         FolderPlace.Local taken = new FolderPlace.Local(true, new BookPlaces.Place(2, 1), FolderPlace.together(MINE, Map.of(B, 1L)), Map.of(B, 1L), "c.mp3", 1);
         eq(NOTHING, FolderPlace.choose(taken, copy(Map.of(B, 1L), 2, 1), NAMES));
         eq(TAKE, FolderPlace.choose(taken, copy(Map.of(B, 2L), 1, 7), NAMES));
+        eq(WRITE, FolderPlace.choose(taken, copy(MINE, 1, 7), NAMES));   // the one given up came back
         eq(ASK, FolderPlace.choose(taken, copy(Map.of("00000000000000c3", 1L), 1, 7), NAMES));
         // Back to the start of the sentence after a word card: not listened to
         FolderPlace.Local back = local(1, 45_000, MINE, "b.mp3", 50_000);

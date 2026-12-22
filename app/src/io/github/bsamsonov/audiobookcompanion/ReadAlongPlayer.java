@@ -305,7 +305,7 @@ final class ReadAlongPlayer {
     /** To a place that is already the saved one: it stays also if its file cannot be opened now. */
     void moveTo(int f, long ms) {
         if (!loaded() || f < 0 || f >= uris.size()) return;
-        if (f != file) {
+        if (f != file || rollback) {   // also with a jump into this file still on its way
             settledFile = f;
             settledMs = ms;
             rollback = true;
