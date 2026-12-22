@@ -1,0 +1,237 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/** The map made on the device, on a made-up book of 6000 words read at 2 words a second in 3 files of 1000 s. */
+public final class LiveMapTest {
+    static final int WORDS = 6000, PER_BLOCK = 50;
+    static final List<String> texts = new ArrayList<>();
+    static final String[] words = new String[WORDS];
+    static BookWords book;
+
+    public static void main(String[] args) throws Exception {
+        Random random = new Random(5);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < WORDS; i++) {
+            words[i] = "w" + Integer.toString(random.nextInt(300), 36);
+            text.append(words[i]).append(i % 7 == 6 ? ". " : " ");
+            if (i % PER_BLOCK == PER_BLOCK - 1) {
+                texts.add(text.toString());
+                texts.add(null);
+                text.setLength(0);
+            }
+        }
+        book = new BookWords(texts);
+        check(book.size() == WORDS, "words");
+        words();
+        times();
+        pieces();
+        followsAndFinds();
+        noWayBack();
+        search();
+        searchInPart();
+        firstWordsUnheard();
+        rounds();
+        System.out.println("LiveMapTest: OK");
+    }
+
+    /** When the next stretch is wanted: rounds for a playing voice, a little for a paused one, nothing behind a dark screen. */
+    static void rounds() {
+        LiveMap live = new LiveMap(book, "b", List.of("a", "b"), new long[]{1000, 1000});
+        java.util.function.IntPredicate none = f -> false;
+        check(new LiveMap.Point(0, 500).equals(MapMaker.next(live, 0, 500, true, false, false, none)), "nothing known");
+        check(MapMaker.next(live, 0, 500, false, false, true, none) == null, "paused in the dark");
+        check(MapMaker.next(live, 0, 500, true, true, false, f -> f == 0) == null, "broken file");
+        live.update(live.begin(0, 0), live.run(0, 0), 4 * 60_000, false);
+        check(MapMaker.next(live, 0, 0, true, true, false, none) == null, "enough ahead");
+        check(MapMaker.next(live, 0, 0, true, true, true, none).ms() == 4 * 60_000, "the round goes on");
+        check(MapMaker.next(live, 0, 0, false, true, true, none) == null, "paused: enough");
+        check(MapMaker.next(live, 0, 90_000, true, false, false, none).ms() == 4 * 60_000, "a new round");
+        check(live.follows(new long[]{0, 1000}, 0, 5000) && !live.follows(new long[]{0, 1000}, 0, 5 * 60_000)
+                && !live.follows(null, 0, 0), "follows");
+        check(new BookWords(List.of("The cat and the dog went to the end of the road")).english()
+                && !new BookWords(List.of("Der Hund und die Katze gingen ans Ende der Straße")).english(), "english");
+    }
+
+    static void words() {
+        BookWords b = new BookWords(List.of("Mr. Smith had two dogs, didn’t he?"));
+        HeardWords w = HeardWords.of(new String[]{" Mister", " Smith", " had", " 2", " _dog", "s_,", " didn", "'t", " he", "?"},
+                new float[]{0, 1, 2, 3, 4, 4.5f, 5, 5.2f, 6, 6.1f}, 500, b);
+        check(w.size == 7, "size " + w.size);
+        for (int i = 0; i < 7; i++) check(w.ids[i] == b.word(i) && w.times[i] == 500 + i * 1000, "word " + i);
+        check(b.id("cat") == -1, "unknown word");
+    }
+
+    static void times() {
+        int rate = 16000;
+        float[] sound = new float[rate * 4];   // loud, silent from 1 s to 2 s
+        for (int i = 0; i < sound.length; i++) sound[i] = i >= rate && i < 2 * rate ? 0 : (float) Math.sin(i * .3) * .3f;
+        HeardWords w = new HeardWords();
+        w.add(1, 100);
+        w.add(2, 1300);
+        w.add(3, 1900);
+        w.add(4, 3000);
+        WordTimes.correct(w, sound, rate, 10_000);
+        check(w.times[0] == 10_400 && w.times[1] == 12_000 && w.times[2] == 12_000 && w.times[3] == 13_300, "corrected times");
+        // A piece begins with the rest of the pause it is cut in, however short
+        float[] cut = new float[2000];
+        java.util.Arrays.fill(cut, 140, 2000, 1);
+        HeardWords first = new HeardWords();
+        first.add(1, 100);
+        first.add(2, 300);
+        WordTimes.correct(first, cut, 1000, 0);
+        check(first.times[0] == 140 && first.times[1] == 600, "the first word of a piece");
+        first = new HeardWords();
+        first.add(1, 0);
+        first.add(2, 80);
+        WordTimes.correct(first, cut, 1000, 0);
+        check(first.times[0] == 140 && first.times[1] == 380, "the second word of a piece");
+    }
+
+    static void pieces() {
+        int rate = 1000;
+        AudioPieces p = new AudioPieces(rate);
+        float[] sound = new float[40 * rate];
+        java.util.Arrays.fill(sound, 1);
+        for (int i = 6800; i < 7000; i++) sound[i] = 0;
+        p.add(sound, 8000);
+        check(p.take(false) == null, "too little sound");
+        p.add(sound, 32000);
+        check(p.take(false).length == 6900 && p.startMs() == 6900, "cut in the pause");
+        check(p.take(false).length >= 12500 && p.take(false) == null, "long piece");
+        check(p.take(true).length > 0 && p.take(true) == null && p.startMs() == 40000, "the rest");
+    }
+
+    /** What is heard from a place: every tenth word misheard. */
+    static HeardWords hear(int file, long from, long to) {
+        HeardWords w = new HeardWords();
+        for (int i = file * 2000 + (int) ((from + 499) / 500); i < WORDS && i < (file + 1) * 2000 && i * 500L - file * 1_000_000L < to; i++) {
+            w.add(i % 10 == 3 ? -1 : book.id(words[i]), i * 500L - file * 1_000_000L);
+        }
+        return w;
+    }
+
+    static void listen(LiveMap map, int file, long from, long to) {
+        MapRun run = map.run(file, from);
+        LiveMap.Stretch s = map.begin(file, from);
+        for (long at = from; at < to; at += 20_000) {
+            long end = Math.min(to, at + 20_000);
+            run.add(hear(file, at, end));
+            map.update(s, run, end, end >= 1_000_000);
+        }
+    }
+
+    static LiveMap map() {
+        LiveMap map = new LiveMap(book, "Book", List.of("a", "b", "c"), new long[]{1000, 1000, 1000});
+        for (int f = 0; f < 3; f++) map.setDuration(f, 1_000_000);
+        return map;
+    }
+
+    static Position position(int word) { return new Position(book.block(word), book.offset(word)); }
+
+    static void followsAndFinds() throws Exception {
+        LiveMap map = map();
+        check(!map.snapshot().complete() && map.missing(0, 5).equals(new LiveMap.Point(0, 5)), "empty");
+        listen(map, 1, 100_000, 200_000);
+        SyncMap m = map.snapshot();
+        check(m.heardAt(1, 150_000).equals(position(2300)), "word heard");
+        check(map.covers(1, 150_000) && !map.covers(1, 200_000) && !map.covers(1, 99_000), "covers");
+        check(m.timeOf(position(2300))[1] == 150_000, "time");
+        check(m.timeOf(position(1000)) == null && !m.knows(position(1000)), "not known before");
+        check(m.timeOf(position(2500)) == null && !m.knows(position(2500)), "not known after");
+        check(map.nextFrom(1, 0) == 100_000, "next");
+        listen(map, 1, 0, 100_000);
+        listen(map, 0, 900_000, 1_000_000);
+        m = map.snapshot();
+        check(m.knows(position(1900)) && m.knows(position(2003)) && m.timeOf(position(2003))[1] == 2000, "joined over the files");
+        check(map.missing(0, 950_000).equals(new LiveMap.Point(1, 200_000)), "missing after three stretches");
+        check(map.between(0, 950_000, new LiveMap.Point(1, 200_000)) == 250_000, "ahead");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        map.write(out);
+        LiveMap copy = map();
+        check(copy.read(new ByteArrayInputStream(out.toByteArray())), "read");
+        check(copy.snapshot().size() == m.size() && copy.missing(0, 950_000).equals(new LiveMap.Point(1, 200_000)), "the same map");
+        check(!copy.read(new ByteArrayInputStream(out.toByteArray(), 0, out.size() - 20)), "cut file");
+        LiveMap other = new LiveMap(book, "Book", List.of("a", "b", "c"), new long[]{1000, 1001, 1000});
+        check(!other.read(new ByteArrayInputStream(out.toByteArray())) && other.snapshot().size() == 0, "other audio");
+        List<String> swapped = new java.util.ArrayList<>(List.of(String.join(" ", words)));
+        String text = swapped.get(0);
+        swapped.set(0, text.substring(text.indexOf(' ') + 1) + " " + words[0]);
+        other = new LiveMap(new BookWords(swapped), "Book", List.of("a", "b", "c"), new long[]{1000, 1000, 1000});
+        check(other.book().size() == book.size() && !other.read(new ByteArrayInputStream(out.toByteArray())), "as many other words");
+    }
+
+    /** A passage from before the place reached does not put the words out of order. */
+    static void noWayBack() {
+        LiveMap map = map();
+        MapRun run = map.run(0, 0);
+        run.add(hear(0, 500_000, 520_000));
+        int size = run.size();
+        run.add(hear(0, 100_000, 120_000));
+        for (int i = 1; i < run.size(); i++) check(run.place(i) > run.place(i - 1), "in order");
+        run.add(hear(0, 520_000, 540_000));
+        check(run.size() > size && run.place(run.size() - 1) > 1060, "goes on");
+    }
+
+    /** As MapMaker looks for a chapter. */
+    static void search() {
+        for (int word : new int[]{0, 700, 1999, 2000, 4321, 5990}) {
+            LiveMap map = map();
+            listen(map, 1, 500_000, 520_000);
+            int tries = 0;
+            for (; map.timeOf(word) == null; tries++) {
+                check(tries < 6, "found after " + tries);
+                LiveMap.Point p = map.guess(word, f -> 1_000_000);
+                check(p != null, "a guess");
+                listen(map, p.file(), p.ms(), Math.min(1_000_000, Math.min(p.ms() + 40_000, map.nextFrom(p.file(), p.ms()))));
+            }
+            LiveMap.Point at = map.timeOf(word);
+            check(Math.abs(at.file() * 1_000_000L + at.ms() - word * 500L) <= 1500, "place of " + word + ": " + at);
+        }
+    }
+
+    /** The first words after the start of a file or of a probe are not made out. */
+    static void firstWordsUnheard() {
+        LiveMap map = map();
+        for (long from : new long[]{0, 500_000}) {
+            MapRun run = map.run(1, from);
+            run.add(hear(1, from + 2500, from + 40_000));
+            map.update(map.begin(1, from), run, from + 40_000, false);
+        }
+        LiveMap.Point at = map.timeOf(2000);
+        check(at != null && at.file() == 1 && at.ms() == 0, "the start of a file: " + at);
+        check(map.timeOf(3000) == null, "may be before the probe");
+        check(map.timeOf(1980) == null, "in the file before");
+    }
+
+    /** The folder has only the first file of the book, or only a file from its middle. */
+    static void searchInPart() {
+        for (int word : new int[]{900, 1500, 1950}) {
+            LiveMap map = new LiveMap(book, "Book", List.of("a"), new long[]{1000});
+            listen(map, 0, 0, 100_000);
+            int tries = 0;
+            for (; map.timeOf(word) == null; tries++) {
+                check(tries < 3, "found in a part after " + tries);
+                LiveMap.Point p = map.guess(word, f -> 1_000_000);
+                check(p != null, "a guess in a part");
+                listen(map, 0, p.ms(), Math.min(1_000_000, Math.min(p.ms() + 40_000, map.nextFrom(0, p.ms()))));
+            }
+        }
+        LiveMap map = new LiveMap(book, "Book", List.of("a"), new long[]{1000});
+        listen(map, 0, 0, 100_000);
+        for (int tries = 0; ; tries++) {   // a chapter that is not in the audio
+            check(tries < 5, "gives up");
+            LiveMap.Point p = map.guess(5000, f -> 1_000_000);
+            if (p == null) break;
+            listen(map, 0, p.ms(), Math.min(1_000_000, p.ms() + 40_000));
+        }
+    }
+
+    static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+    }
+}

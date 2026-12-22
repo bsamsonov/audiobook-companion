@@ -1,0 +1,131 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** The words of the book by number, with an index of the 4-word sequences that occur in it once (as in tools/align_book.py). */
+final class BookWords {
+    /** Length of the sequences that tie the heard words to the book. */
+    static final int N = 4;
+    static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}_]+(?:['’][\\p{L}\\p{N}_]+)*");
+    /** Recognisers write titles in full and numbers in digits, novels do the opposite. */
+    private static final Map<String, String> SPELLING = new HashMap<>();
+    static {
+        String[] pairs = {"mister", "mr", "missus", "mrs", "saint", "st", "doctor", "dr"};
+        for (int i = 0; i < pairs.length; i += 2) SPELLING.put(pairs[i], pairs[i + 1]);
+        String[] numbers = ("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                + "seventeen eighteen nineteen twenty").split(" ");
+        for (int i = 0; i < numbers.length; i++) SPELLING.put(String.valueOf(i + 1), numbers[i]);
+    }
+
+    private final Map<String, Integer> ids = new HashMap<>();
+    private int[] counts;
+    /** Of all the words in their order. */
+    private long fingerprint;
+    private final int[] words, blocks, offsets;
+    /** Open addressing: the place of a sequence, -1 for none, -2 - place for one that occurs again. */
+    private final int[] table;
+
+    /** Texts of the blocks in book order; null for a block without text. */
+    BookWords(List<String> texts) {
+        List<int[]> found = new ArrayList<>();
+        for (int block = 0; block < texts.size(); block++) {
+            String text = texts.get(block);
+            if (text == null) continue;
+            for (Matcher m = WORD.matcher(text); m.find();) {
+                String word = norm(m.group());
+                fingerprint = fingerprint * 1_000_003 + word.hashCode();
+                Integer id = ids.get(word);
+                if (id == null) ids.put(word, id = ids.size());
+                found.add(new int[]{id, block, m.start()});
+            }
+        }
+        int n = found.size();
+        words = new int[n];
+        blocks = new int[n];
+        offsets = new int[n];
+        counts = new int[ids.size()];
+        for (int i = 0; i < n; i++) {
+            int[] w = found.get(i);
+            words[i] = w[0];
+            blocks[i] = w[1];
+            offsets[i] = w[2];
+            counts[w[0]]++;
+        }
+        table = new int[Integer.highestOneBit(Math.max(n, 8)) * 4];
+        java.util.Arrays.fill(table, -1);
+        for (int j = 0; j + N <= n; j++) {
+            int slot = slot(words, j);
+            if (table[slot] == -1) table[slot] = j;
+            else if (table[slot] >= 0) table[slot] = -2 - table[slot];
+        }
+    }
+
+    long fingerprint() { return fingerprint; }
+
+    static String norm(String word) {
+        return word.toLowerCase(Locale.ROOT).replace('’', '\'');
+    }
+
+    /** Whether the text is English: one word in seven is one of these there, and next to none in other languages. */
+    boolean english() {
+        long n = 0;
+        for (String word : new String[]{"the", "and", "of", "to"}) if (ids.containsKey(word)) n += counts[ids.get(word)];
+        return n * 20 > words.length;
+    }
+
+    int size() { return words.length; }
+    int word(int j) { return words[j]; }
+    int block(int j) { return blocks[j]; }
+    int offset(int j) { return offsets[j]; }
+
+    /** The number of the first word at or after the position; size() after the last. */
+    int indexFrom(int block, int offset) {
+        int low = 0, high = words.length;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (blocks[mid] < block || blocks[mid] == block && offsets[mid] < offset) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
+
+    /** The number of a heard word, in the spelling the book has more often; -1 for a word that is not in the book. */
+    int id(String heard) {
+        String word = norm(heard);
+        Integer id = ids.get(word);
+        String other = SPELLING.get(word);
+        Integer otherId = other == null ? null : ids.get(other);
+        if (otherId != null && (id == null || counts[otherId] > counts[id])) return otherId;
+        return id == null ? -1 : id;
+    }
+
+    /** Where the book has the N words that start at i; -1 if nowhere or more than once. */
+    int only(int[] heard, int i) {
+        for (int k = 0; k < N; k++) if (heard[i + k] < 0) return -1;
+        int at = table[slot(heard, i)];
+        return at >= 0 ? at : -1;
+    }
+
+    static boolean same(int[] a, int i, int[] b, int j) {
+        for (int k = 0; k < N; k++) if (a[i + k] != b[j + k]) return false;
+        return true;
+    }
+
+    private int slot(int[] from, int i) {
+        long hash = 0;
+        for (int k = 0; k < N; k++) hash = (hash ^ from[i + k]) * 0x9E3779B97F4A7C15L + (hash >>> 29);
+        int slot = (int) (hash >>> 32) & table.length - 1;
+        while (table[slot] != -1) {
+            int at = table[slot] >= 0 ? table[slot] : -2 - table[slot];
+            if (same(from, i, words, at)) break;
+            slot = slot + 1 & table.length - 1;
+        }
+        return slot;
+    }
+}

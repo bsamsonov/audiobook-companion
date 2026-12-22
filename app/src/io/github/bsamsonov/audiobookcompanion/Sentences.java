@@ -1,0 +1,144 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import io.github.bsamsonov.listenreadkit.text.Block;
+import io.github.bsamsonov.listenreadkit.text.Book;
+import io.github.bsamsonov.listenreadkit.text.Markup;
+import io.github.bsamsonov.listenreadkit.core.Whitespace;
+import io.github.bsamsonov.listenreadkit.core.Words;
+
+import java.text.BreakIterator;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Matcher;
+
+/** Sentence ranges in reading order, with UTF-16 offsets into each block. */
+final class Sentences {
+    private int[] blocks = new int[64];
+    private int[] starts = new int[64];
+    private int[] ends = new int[64];
+    private int size;
+
+    private Sentences() {}
+
+    static Sentences of(Book book) {
+        Sentences sentences = new Sentences();
+        Locale locale = book.lang == null ? Locale.ROOT
+                : Locale.forLanguageTag(Whitespace.strip(book.lang).replace('_', '-'));
+        BreakIterator iterator = BreakIterator.getSentenceInstance(
+                locale.getLanguage().isEmpty() ? Locale.US : locale);
+        Matcher abbreviation = Words.ABBREVIATION.matcher("");
+
+        for (int i = 0; i < book.blocks.size(); i++) {
+            Block block = book.blocks.get(i);
+            if (block.kind == Block.EMPTY || block.text.isEmpty()) continue;
+            String text = block.text;
+            if (block.kind == Block.HEADING || block.kind == Block.SUBTITLE) {
+                sentences.add(i, text, 0, text.length());
+                continue;
+            }
+
+            iterator.setText(text);
+            abbreviation.reset(text);
+            int start = iterator.first();
+            for (int end = iterator.next(); end != BreakIterator.DONE; end = iterator.next()) {
+                if (end < text.length() && abbreviation.region(start, end).matches()) continue;
+                sentences.add(i, text, start, end);
+                start = end;
+            }
+        }
+        return sentences;
+    }
+
+    int size() { return size; }
+
+    static boolean canSeek(SyncMap map, Sentences sentences) {
+        return map != null && sentences != null && sentences.size() > 0;
+    }
+
+    Position start(int i) {
+        Objects.checkIndex(i, size);
+        return new Position(blocks[i], starts[i]);
+    }
+
+    Position end(int i) {
+        Objects.checkIndex(i, size);
+        return new Position(blocks[i], ends[i]);
+    }
+
+    /**
+     * Where the voice goes on after a word card: {file, ms} of the start of the sentence it stopped in, or null to go on from
+     * where it stopped. Null when the start is in another file, after the stop (a gap in the map) or further back than the limit.
+     */
+    static long[] restart(long[] stop, long[] sentenceStart, long maxBackMs) {
+        if (stop == null || sentenceStart == null || sentenceStart[0] != stop[0]) return null;
+        long back = stop[1] - sentenceStart[1];
+        return back < 0 || back > maxBackMs ? null : sentenceStart;
+    }
+
+    /** The last sentence that starts at or before the requested position. */
+    int indexOf(Position p) {
+        int low = 0, high = size;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            int block = blocks[mid];
+            if (block < p.block || (block == p.block && starts[mid] <= p.offset)) low = mid + 1;
+            else high = mid;
+        }
+        return low - 1;
+    }
+
+    /** Extends the anchor to the pointed word, stopping at the first or last word of the anchor's sentence. */
+    Words selection(String text, int block, Words anchor, Position target) {
+        int i = indexOf(new Position(block, anchor.start));
+        if (i < 0 || blocks[i] != block || anchor.end > ends[i]) return anchor;
+        int offset = target.block < block ? starts[i] : target.block > block ? ends[i] : target.offset;
+        int start = anchor.start, end = anchor.end;
+        if (offset < start) {
+            Words first = Words.next(text, Math.max(starts[i], offset));
+            if (first.start < starts[i]) first = Words.next(text, first.end);
+            start = first.start;
+        } else {
+            for (Words w = Words.next(text, end); w != null && w.start <= offset && w.end <= ends[i];
+                    w = Words.next(text, w.end)) {
+                end = w.end;
+            }
+        }
+        return Words.range(text, start, end);
+    }
+
+    private void add(int block, String text, int start, int end) {
+        while (start < end && Markup.isSpace(text.charAt(start))) start++;
+        while (end > start && Markup.isSpace(text.charAt(end - 1))) end--;
+        if (!hasContent(text, start, end)) return;
+        if (size == blocks.length) {
+            int capacity = size * 2;
+            blocks = Arrays.copyOf(blocks, capacity);
+            starts = Arrays.copyOf(starts, capacity);
+            ends = Arrays.copyOf(ends, capacity);
+        }
+        blocks[size] = block;
+        starts[size] = start;
+        ends[size] = end;
+        size++;
+    }
+
+    private static boolean hasContent(String text, int start, int end) {
+        for (int i = start; i < end;) {
+            int cp = text.codePointAt(i);
+            if (!Markup.isSpace(text.charAt(i)) && !isPunctuation(cp)) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
+
+    private static boolean isPunctuation(int cp) {
+        return switch (Character.getType(cp)) {
+            case Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION,
+                    Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+                    Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+                    Character.OTHER_PUNCTUATION -> true;
+            default -> false;
+        };
+    }
+}

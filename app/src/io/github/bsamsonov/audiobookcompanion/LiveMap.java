@@ -1,0 +1,300 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * A sync map that is made while the book plays: stretches of audio that have been listened to, with the words found in them.
+ * The stretches do not overlap and are kept in playing order. Thread-safe; the screen reads {@link #snapshot()}.
+ */
+final class LiveMap extends Listened<LiveMap.Stretch> {
+    static final class Stretch extends Listened.Stretch {
+        private long[] times = {};
+        private int[] places = {};
+
+        private Stretch(int file, long from) { super(file, from); }
+    }
+
+    /** A word this near after the wanted one is where the wanted one is heard. */
+    private static final int NEAR_WORDS = 40;
+    /** The search aims at a place so many words before the wanted one, and listens on from there. */
+    private static final int LEAD_WORDS = 30;
+    /** So many words tell the pace of the voice; it may differ so many times from that of the whole book and audio. */
+    private static final int RATE_WORDS = 50;
+    /** Words at the start of a file that may stay unheard: "Chapter Three: Prax" and a name. */
+    private static final int START_WORDS = 12;
+    private static final double PACE_DIFFERS = 1.3;
+
+    private final BookWords book;
+    private final String title;
+    private volatile SyncMap snapshot;
+
+    /** sizes: of the audio files, in bytes. */
+    LiveMap(BookWords book, String title, List<String> names, long[] sizes) {
+        super(names, sizes);
+        this.book = book;
+        this.title = title.replaceAll("\\s+", " ");
+        rebuild();
+    }
+
+    BookWords book() { return book; }
+    SyncMap snapshot() { return snapshot; }
+
+    // ---------------------------------------------------------------- adding
+
+    synchronized Stretch begin(int file, long ms) {
+        return insert(new Stretch(file, ms));
+    }
+
+    /** The words found in the stretch so far; it has been listened to up to {@code to}. */
+    synchronized void update(Stretch s, MapRun run, long to, boolean toEnd) {
+        s.times = new long[run.size()];
+        s.places = new int[run.size()];
+        for (int i = 0; i < run.size(); i++) {
+            s.times[i] = run.time(i);
+            s.places[i] = run.place(i);
+        }
+        s.to = Math.max(s.to, to);
+        s.toEnd = toEnd;
+        rebuild();
+    }
+
+    /** A new run for the audio from this place on: the words before and after it bound the part of the book it looks in. */
+    synchronized MapRun run(int file, long ms) {
+        int low = 0, high = book.size(), expected = -1;
+        for (Stretch s : stretches) {
+            if (before(s, file, ms)) {
+                if (s.places.length > 0) low = s.places[s.places.length - 1] + 1;
+                boolean adjacent = s.file == file ? s.to >= ms - JOIN_MS : s.file == file - 1 && s.toEnd && ms <= JOIN_MS;
+                expected = adjacent && low > 0 ? low : -1;
+            } else if (s.places.length > 0) {
+                high = s.places[0];
+                break;
+            }
+        }
+        return new MapRun(book, low, Math.max(low, high), expected);
+    }
+
+    /** Where the word is heard: its own time or that of one soon after it; null if not known. */
+    synchronized Point timeOf(int word) {
+        for (Stretch s : stretches) {
+            int i = Arrays.binarySearch(s.places, word);
+            if (i < 0) i = -1 - i;
+            if (i < s.places.length && s.places[i] - word <= NEAR_WORDS && (i > 0 || s.places[i] - word <= unheardBefore(s))) {
+                // Not made out at the start of a file: it is played from its start
+                boolean start = i == 0 && s.places[0] - word > 3 && unheardBefore(s) == START_WORDS;
+                return new Point(s.file, start ? 0 : s.times[i]);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * So many words before the first one of the stretch cannot be heard before it: the sound up to there has been listened to,
+     * and they were not made out. Often it is the heading and a name at the start of a file.
+     */
+    private int unheardBefore(Stretch first) {
+        long from = first.from;
+        for (int i = stretches.indexOf(first) - 1; i >= 0 && from > JOIN_MS; i--) {
+            Stretch s = stretches.get(i);
+            if (s.file != first.file || from - s.to > JOIN_MS) return 3;
+            if (s.places.length > 0) return NEAR_WORDS;
+            from = s.from;
+        }
+        return from <= JOIN_MS ? START_WORDS : 3;
+    }
+
+    /**
+     * Where to look for the word, by its place among the words already found and the sizes of the files. null: there is nothing
+     * left to listen to between the words found around it. length: of a file, 0 if it is not known; must be quick.
+     */
+    synchronized Point guess(int word, java.util.function.IntToLongFunction length) {
+        double lowAt = 0, highAt = 0;
+        for (long size : sizes) highAt += size;
+        int low = 0, high = book.size();
+        Point after = new Point(0, 0);
+        Stretch before = null, next = null;
+        double spokenSize = 0;
+        int spokenWords = 0;
+        for (Stretch s : stretches) {
+            if (s.places.length == 0) continue;
+            spokenSize += at(s.file, s.times[s.places.length - 1], length) - at(s.file, s.times[0], length);
+            spokenWords += s.places[s.places.length - 1] - s.places[0];
+        }
+        for (Stretch s : stretches) {
+            if (s.places.length == 0) continue;
+            int last = s.places.length - 1;
+            if (s.places[last] < word) {
+                low = s.places[last];
+                lowAt = at(s.file, s.times[last], length);
+                before = s;
+                after = new Point(s.file, s.to);
+                if (s.toEnd) after = new Point(s.file + 1, 0);
+            } else {
+                if (s.places[0] <= word) return null;   // inside a stretch, and not read there
+                high = s.places[0];
+                highAt = at(s.file, s.times[0], length);
+                next = s;
+                break;
+            }
+        }
+        int target = Math.max(low, word - LEAD_WORDS);
+        double perWord = (highAt - lowAt) / Math.max(1, high - low), x = lowAt + perWord * (target - low);
+        if ((before == null) != (next == null) && spokenWords >= RATE_WORDS && spokenSize > 0) {
+            // The folder may hold only a part of the book: then the pace of the voice tells more than the ends of the book
+            double spoken = spokenSize / spokenWords;
+            if (perWord < spoken / PACE_DIFFERS || perWord > spoken * PACE_DIFFERS) {
+                x = before != null ? lowAt + spoken * (target - low) : highAt - spoken * (high - target);
+                double all = 0;
+                for (long size : sizes) all += size;
+                x = Math.max(0, Math.min(x, all * 0.99));
+            }
+        }
+        int file = 0;
+        while (file < sizes.length - 1 && x >= sizes[file]) x -= sizes[file++];
+        long ms = sizes[file] <= 0 ? 0 : (long) (x / sizes[file] * length.applyAsLong(file));
+        if (file < after.file() || file == after.file() && ms < after.ms()) {
+            file = after.file();
+            ms = after.ms();
+        }
+        // Tried here before, and nothing was found
+        Point p = file < files() ? missing(file, ms) : null;
+        if (p == null || next != null && (p.file() > next.file || p.file() == next.file && p.ms() >= next.from)) {
+            p = missing(after.file(), after.ms());
+            if (p == null || next != null && (p.file() > next.file || p.file() == next.file && p.ms() >= next.from)) return null;
+        }
+        return p;
+    }
+
+    private double at(int file, long ms, java.util.function.IntToLongFunction length) {
+        double x = 0;
+        for (int f = 0; f < file; f++) x += sizes[f];
+        long all = length.applyAsLong(file);
+        return x + (all > 0 ? (double) sizes[file] * ms / all : 0);
+    }
+
+    // ---------------------------------------------------------------- the map for the screen
+
+    synchronized void rebuild() {
+        int n = 0;
+        for (Stretch s : stretches) n += s.places.length;
+        int[] files = new int[n], blocks = new int[n], offsets = new int[n], breaks = new int[stretches.size()];
+        long[] times = new long[n];
+        int size = 0, parts = 0, place = -1;
+        Stretch before = null;
+        for (Stretch s : stretches) {
+            boolean joined = before != null && (before.file == s.file ? s.from - before.to <= JOIN_MS
+                    : before.file == s.file - 1 && before.toEnd && s.from <= JOIN_MS);
+            if (!joined && (parts == 0 || breaks[parts - 1] != size)) breaks[parts++] = size;
+            before = s;
+            for (int i = 0; i < s.places.length; i++) {
+                int j = s.places[i];
+                if (j <= place || size > 0 && files[size - 1] == s.file && times[size - 1] > s.times[i]) continue;
+                place = j;
+                files[size] = s.file;
+                times[size] = s.times[i];
+                blocks[size] = book.block(j);
+                offsets[size++] = book.offset(j);
+            }
+        }
+        snapshot = new SyncMap(title, names, durations.clone(), files, times, blocks, offsets, size, Arrays.copyOf(breaks, parts));
+    }
+
+    // ---------------------------------------------------------------- the file
+
+    String head() { return "#live\t2\t" + book.size() + "\t" + Long.toHexString(book.fingerprint()); }
+
+    synchronized void write(OutputStream out) throws IOException {
+        StringBuilder b = new StringBuilder(head()).append('\n');
+        for (int f = 0; f < names.size(); f++) {
+            b.append("#audio\t").append(names.get(f)).append('\t').append(sizes[f]).append('\t').append(durations[f]).append('\n');
+        }
+        for (Stretch s : stretches) {
+            b.append("#part\t").append(s.file).append('\t').append(s.from).append('\t').append(s.to).append('\t')
+                    .append(s.toEnd ? 1 : 0).append('\n');
+            for (int i = 0; i < s.places.length; i++) b.append(s.times[i]).append('\t').append(s.places[i]).append('\n');
+            out.write(b.toString().getBytes(StandardCharsets.UTF_8));
+            b.setLength(0);
+        }
+        b.append("#end\n");
+        out.write(b.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** False, and nothing read, if the file is damaged or was made for another text or other audio. */
+    synchronized boolean read(InputStream in) throws IOException {
+        return read(in, head(), book.size(), true);
+    }
+
+    /** The structure of a map for another text can be checked without reading it into this book. */
+    boolean validOtherText(InputStream in, String head, int words) throws IOException {
+        return read(in, head, words, false);
+    }
+
+    private boolean read(InputStream in, String head, int words, boolean publish) throws IOException {
+        BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8.newDecoder()));
+        List<Stretch> read = new ArrayList<>();
+        long[] lengths = new long[durations.length];
+        try {
+            if (!head.equals(reader.readLine())) return false;
+            for (int f = 0; f < names.size(); f++) {
+                String line = reader.readLine(), start = "#audio\t" + names.get(f) + "\t" + sizes[f] + "\t";
+                if (line == null || !line.startsWith(start)) return false;
+                lengths[f] = Long.parseLong(line.substring(start.length()));
+                if (lengths[f] < 0) return false;
+            }
+            HeardWords marks = new HeardWords();
+            Stretch s = null;
+            for (;;) {
+                reader.mark(8);
+                String line = reader.readLine();
+                if (line == null) return false;
+                boolean end = line.equals("#end");
+                if (line.startsWith("#part\t") || end) {
+                    if (s != null) {
+                        s.times = Arrays.copyOf(marks.times, marks.size);
+                        s.places = Arrays.copyOf(marks.ids, marks.size);
+                    }
+                    if (end) {
+                        reader.reset();
+                        for (int i = 0; i < line.length(); i++) reader.read();
+                        int newline = reader.read();
+                        if (newline == '\r') newline = reader.read();
+                        if (newline != '\n' || reader.read() != -1) return false;
+                        if (publish) {
+                            System.arraycopy(lengths, 0, durations, 0, lengths.length);
+                            stretches.clear();
+                            stretches.addAll(read);
+                            rebuild();
+                        }
+                        return true;
+                    }
+                    String[] p = line.split("\t", -1);
+                    if (p.length != 5) return false;
+                    Stretch next = new Stretch(Integer.parseInt(p[1]), Long.parseLong(p[2]));
+                    next.to = Long.parseLong(p[3]);
+                    if (next.file < 0 || next.file >= names.size() || next.from < 0 || next.to < next.from
+                            || !p[4].equals("0") && !p[4].equals("1")
+                            || s != null && !before(s, next.file, next.from)) return false;
+                    next.toEnd = p[4].equals("1");
+                    read.add(s = next);
+                    marks.size = 0;
+                } else {
+                    int tab = line.indexOf('\t'), place = Integer.parseInt(line.substring(tab + 1));
+                    if (s == null || place < 0 || place >= words) return false;
+                    long time = Long.parseLong(line.substring(0, tab));
+                    if (time < 0) return false;
+                    marks.add(place, time);
+                }
+            }
+        } catch (RuntimeException | java.nio.charset.CharacterCodingException e) {
+            return false;
+        }
+    }
+}

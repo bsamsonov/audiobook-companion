@@ -1,0 +1,376 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/** A portable copy of one book's listening progress. Folder operations run on background threads. */
+final class FolderCopy {
+    interface Folder {
+        List<Document> list() throws IOException;
+        byte[] read(String id) throws IOException;
+        String create(String name, String mime) throws IOException;
+        void write(String id, byte[] bytes) throws IOException;
+        String rename(String id, String name) throws IOException;
+        void delete(String id) throws IOException;
+        boolean writable() throws IOException;
+    }
+
+    record Document(String id, String name) {}
+    enum Kind { ABSENT, VALID, FOREIGN, OTHER_TEXT, DAMAGED, UNREADABLE }
+    enum Result { SAVED, NOTHING, GONE }
+    private record Copy(Kind kind, byte[] bytes, long amount) {}
+    /** id: null if the copy was read but neither exact name could be kept; blocked: it cannot be replaced now. */
+    private record Main(String id, Copy copy, boolean blocked) {}
+    private static final String MIME = "application/octet-stream";
+    private final Folder folder;
+    final File file;
+    private final File mark, legacyMark, internalTemp, swap;
+    private final String name, temp;
+    private final Supplier<Listened<?>> empty;
+
+    FolderCopy(Folder folder, File file, File noBackup, Supplier<Listened<?>> empty) {
+        this.folder = folder;
+        this.file = file;
+        this.empty = empty;
+        mark = privateFile(noBackup, file, ".mark");
+        legacyMark = new File(file.getPath() + ".mark");
+        internalTemp = privateFile(noBackup, file, ".tmp");
+        swap = privateFile(noBackup, file, ".swap");
+        String base = empty.get() instanceof HeardText ? "readalong.heard" : "readalong.map";
+        name = base + ".tsv";
+        temp = base + ".tmp.tsv";
+    }
+
+    static File privateFile(File noBackup, File file, String suffix) {
+        return new File(new File(noBackup, file.getParentFile().getName()), file.getName() + suffix);
+    }
+
+    static void clearMark(File file, File noBackup) {
+        privateFile(noBackup, file, ".mark").delete();
+        new File(file.getPath() + ".mark").delete();
+    }
+
+    // Backup paths are literal. Move the old marks even for books that are not opened again.
+    static void migrateLocalFiles(File files, File noBackup) {
+        for (String name : List.of("livemap", "heard")) {
+            File directory = new File(files, name);
+            discardTemps(directory);
+            File[] marks = directory.listFiles((dir, file) -> file.endsWith(".tsv.mark"));
+            if (marks == null) continue;
+            File destination = new File(noBackup, name);
+            if (!destination.isDirectory() && !destination.mkdirs()) continue;
+            for (File old : marks) {
+                File mark = new File(destination, old.getName());
+                if (mark.exists()) old.delete();
+                else old.renameTo(mark);
+            }
+        }
+        File[] texts = new File(files, "texts").listFiles(File::isDirectory);
+        if (texts != null) for (File directory : texts) discardTemps(directory);
+    }
+
+    private static void discardTemps(File directory) {
+        File[] temps = directory.listFiles((dir, file) -> file.endsWith(".tmp"));
+        if (temps != null) for (File tmp : temps) tmp.delete();
+    }
+
+    static boolean ownName(String name) {
+        return name.matches("(?i)readalong\\.(heard|map)(\\.tmp)?( \\(\\d+\\))?\\.tsv( \\(\\d+\\))?");
+    }
+
+    private static Copy of(Kind kind) { return new Copy(kind, null, 0); }
+
+    private Copy inspect(byte[] bytes) throws IOException {
+        Listened<?> sound = empty.get();
+        if (bytes.length == 0) return of(Kind.DAMAGED);
+        boolean heard = sound instanceof HeardText;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8))) {
+            String head = reader.readLine();
+            if (heard ? !"#heard\t1".equals(head) : !head.startsWith("#live\t2\t")) return of(Kind.FOREIGN);
+            boolean otherText = !heard && !((LiveMap) sound).head().equals(head);
+            int words = 0;
+            if (otherText) {
+                String[] fields = head.split("\t", -1);
+                if (fields.length != 4 || (words = Integer.parseInt(fields[2])) < 0) return of(Kind.DAMAGED);
+                Long.parseUnsignedLong(fields[3], 16);
+            }
+            for (int f = 0; f < sound.files(); f++) {
+                String line = reader.readLine();
+                if (line == null) return of(Kind.DAMAGED);
+                if (!line.startsWith("#audio\t")) return of(line.startsWith("#part\t") || line.equals("#end") ? Kind.FOREIGN : Kind.DAMAGED);
+                int durationAt = line.lastIndexOf('\t'), sizeAt = line.lastIndexOf('\t', durationAt - 1);
+                if (sizeAt < 7) return of(Kind.DAMAGED);
+                String expected = heard ? HeardText.escape(sound.names.get(f)) : sound.names.get(f);
+                if (!line.substring(7, sizeAt).equals(expected) || Long.parseLong(line.substring(sizeAt + 1, durationAt)) != sound.sizes[f]) return of(Kind.FOREIGN);
+                if (Long.parseLong(line.substring(durationAt + 1)) < 0) return of(Kind.DAMAGED);
+            }
+            String next = reader.readLine();
+            if (next == null) return of(Kind.DAMAGED);
+            if (next.startsWith("#audio\t")) return of(Kind.FOREIGN);
+            if (otherText) return of(((LiveMap) sound).validOtherText(new ByteArrayInputStream(bytes), head, words)
+                    ? Kind.OTHER_TEXT : Kind.DAMAGED);
+        } catch (IllegalArgumentException e) {
+            return of(Kind.DAMAGED);
+        }
+        return sound.read(new ByteArrayInputStream(bytes)) ? new Copy(Kind.VALID, bytes, sound.covered()) : of(Kind.DAMAGED);
+    }
+
+    private Copy local(File path) {
+        if (!path.isFile()) return of(Kind.ABSENT);
+        try { return inspect(Files.readAllBytes(path.toPath())); }
+        catch (IOException e) { return of(Kind.UNREADABLE); }
+    }
+
+    private Copy remote(String id) {
+        if (id == null) return of(Kind.ABSENT);
+        try { return inspect(folder.read(id)); }
+        catch (IOException e) { return of(Kind.UNREADABLE); }
+    }
+
+    private static String id(List<Document> documents, String name) {
+        for (Document d : documents) if (name.equals(d.name)) return d.id;
+        return null;
+    }
+
+    private void deleteQuietly(String id) {
+        try { folder.delete(id); } catch (IOException ignored) {}
+    }
+
+    /** A fully written temporary copy survives an interruption between delete and rename. */
+    private Main main(List<Document> documents) {
+        String id = id(documents, name), tmp = id(documents, temp);
+        Copy copy = remote(id);
+        if (tmp == null) return new Main(id, copy, false);
+        Copy spare = remote(tmp);
+        // A read error cannot tell us that a copy is incomplete; one of other audio is not ours.
+        if (spare.kind == Kind.UNREADABLE || spare.kind == Kind.FOREIGN) return id == null ? new Main(tmp, spare, true) : new Main(id, copy, true);
+        if (copy.kind == Kind.UNREADABLE || copy.kind == Kind.FOREIGN) return new Main(id, copy, true);
+        boolean whole = spare.kind == Kind.VALID || spare.kind == Kind.OTHER_TEXT;
+        if (whole && copy.kind == Kind.DAMAGED) {
+            try { folder.delete(id); } catch (IOException e) { return new Main(tmp, spare, true); }
+            id = null;
+        }
+        if (id == null && whole) return promote(tmp, spare);
+        deleteQuietly(tmp);
+        return new Main(id, copy, false);
+    }
+
+    /** Gives the only complete copy its name. */
+    private Main promote(String tmp, Copy copy) {
+        try {
+            String renamed = folder.rename(tmp, name);
+            if (renamed.equals(id(folder.list(), name))) return new Main(renamed, copy, false);
+            // Some providers change the requested name. Keep the data available for restore.
+            try {
+                String back = folder.rename(renamed, temp);
+                if (back.equals(id(folder.list(), temp))) return new Main(back, copy, true);
+            } catch (IOException ignored) {}
+            return new Main(null, copy, true);
+        } catch (IOException ignored) {
+            // Rename can throw after changing the ID. Find whether either known name remains.
+            try {
+                List<Document> remaining = folder.list();
+                String mainId = id(remaining, name);
+                if (mainId != null) return new Main(mainId, copy, false);
+                return new Main(id(remaining, temp), copy, true);
+            } catch (IOException e) { return new Main(tmp, copy, true); }
+        }
+    }
+
+    private boolean saved() { return "saved".equals(markValue()); }
+
+    private String markValue() {
+        try { return new String(Files.readAllBytes((mark.exists() ? mark : legacyMark).toPath()), StandardCharsets.UTF_8); }
+        catch (IOException e) { return ""; }
+    }
+
+    private void mark(String value) throws IOException {
+        writeFile(mark, new File(mark.getPath() + ".tmp"), value.getBytes(StandardCharsets.UTF_8));
+        legacyMark.delete();
+    }
+
+    private static void writeFile(File file, File tmp, byte[] bytes) throws IOException {
+        File dir = file.getParentFile(), tempDir = tmp.getParentFile();
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs() || !tempDir.isDirectory() && !tempDir.mkdirs()) throw new IOException("no folder");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(bytes);
+                out.getFD().sync();
+            }
+            if (!tmp.renameTo(file)) throw new IOException("rename");
+        } finally { tmp.delete(); }
+    }
+
+    /** The map and the earlier one change places; what an interruption left is finished before the next look at them. */
+    private static void swap(File file, File swap) {
+        File old = new File(file.getPath() + ".old");
+        if (!swap.exists() && !file.renameTo(swap)) return;
+        if (!file.exists()) old.renameTo(file);
+        swap.renameTo(file.exists() ? old : file);
+    }
+
+    /** A book that moved after an interruption looks for its map under the earlier key. */
+    private void finishSwaps() {
+        File[] swaps = swap.getParentFile().listFiles((dir, name) -> name.endsWith(".tsv.swap"));
+        if (swaps != null) for (File left : swaps) {
+            String name = left.getName();
+            swap(new File(file.getParentFile(), name.substring(0, name.length() - ".swap".length())), left);
+        }
+    }
+
+    private Copy adopt() throws IOException {
+        File old = new File(file.getPath() + ".old");
+        if (swap.exists()) swap(file, swap);
+        Copy best = local(file);
+        if (!file.exists() && !mark.exists() && !legacyMark.exists()) {
+            finishSwaps();
+            File[] others = file.getParentFile().listFiles((dir, name) -> name.endsWith(".tsv"));
+            if (others != null) for (File other : others) {
+                Copy copy = local(other);
+                if (copy.kind == Kind.VALID && (best.kind != Kind.VALID || copy.amount > best.amount)) best = copy;
+            }
+            if (best.kind == Kind.VALID) writeFile(file, internalTemp, best.bytes);
+        } else if (best.kind == Kind.FOREIGN || best.kind == Kind.OTHER_TEXT) {
+            // A file was missing for a while: the map of the whole book is the earlier one
+            if (local(old).kind == Kind.VALID) {
+                swap.getParentFile().mkdirs();
+                swap(file, swap);
+                best = local(file);
+            }
+        }
+        return best;
+    }
+
+    void restore(Listened<?> sound) throws IOException {
+        synchronized (FolderCopy.class) {
+            Copy internal = adopt();
+            Main main;
+            try { main = main(folder.list()); }
+            catch (IOException e) { read(sound, internal); return; }
+            Copy copy = main.copy;
+            if (copy.kind == Kind.ABSENT && saved()) {
+                // Even if deletion fails, the old words must not be read again.
+                forget();
+                return;
+            }
+            if (copy.kind == Kind.VALID) {
+                if (internal.kind != Kind.VALID || copy.amount > internal.amount) {
+                    read(sound, copy);
+                    preserveInvalid(file, internal.kind == Kind.VALID);
+                    writeFile(file, internalTemp, copy.bytes);
+                } else read(sound, internal);
+                // If neither exact name could be kept, the internal copy must remain available.
+                mark(main.id == null ? "fresh" : "saved");
+            } else {
+                read(sound, internal);
+                if (copy.kind == Kind.OTHER_TEXT) mark(main.id == null ? "fresh" : "saved");
+            }
+        }
+    }
+
+    static void preserveInvalid(File file, boolean valid) throws IOException {
+        if (!valid && file.isFile() && !file.renameTo(new File(file.getPath() + ".old"))) {
+            throw new IOException("Cannot preserve the old map");
+        }
+    }
+
+    static void preserveInvalid(File file, Listened<?> sound) throws IOException {
+        if (!file.isFile()) return;
+        Listened<?> empty = sound instanceof LiveMap live
+                ? new LiveMap(live.book(), "", sound.names, sound.sizes)
+                : new HeardText("", sound.names, sound.sizes);
+        boolean valid;
+        try (var in = Files.newInputStream(file.toPath())) {
+            valid = empty.read(in);
+        } catch (IOException e) {
+            valid = false;
+        }
+        preserveInvalid(file, valid);
+    }
+
+    void forget() throws IOException {
+        preserveInvalid(file, local(file).kind == Kind.VALID);
+        if (!file.delete() && file.isFile()) writeFile(file, internalTemp, new byte[0]);
+        try { mark("fresh"); }
+        catch (IOException e) {
+            if (mark.exists() && !mark.delete() || legacyMark.exists() && !legacyMark.delete()) throw e;
+        }   // a full disk: "saved" would mean deleted again and again
+    }
+
+    private static void read(Listened<?> sound, Copy copy) throws IOException {
+        if (copy.kind == Kind.VALID) sound.read(new ByteArrayInputStream(copy.bytes));
+    }
+
+    Result save() throws IOException { return save(() -> false); }
+
+    Result save(BooleanSupplier discarded) throws IOException {
+        synchronized (FolderCopy.class) {
+            if (discarded.getAsBoolean()) return Result.NOTHING;
+            Main main = main(folder.list());
+            if (main.copy.kind == Kind.ABSENT && saved()) return Result.GONE;
+            if (main.blocked && main.id == null) mark("fresh");   // no exact name is left: not a deletion
+            if (main.copy.kind == Kind.FOREIGN || main.copy.kind == Kind.UNREADABLE) return Result.NOTHING;
+            Copy internal = local(file);
+            if (main.copy.kind == Kind.VALID && main.copy.amount >= internal.amount) {
+                mark(main.id == null ? "fresh" : "saved");
+                return Result.NOTHING;
+            }
+            if (main.blocked || internal.kind != Kind.VALID || internal.amount == 0 || !folder.writable() || discarded.getAsBoolean()) return Result.NOTHING;
+            String tmp = null, renamed = null;
+            boolean replacing = false;
+            try {
+                tmp = folder.create(temp, MIME);
+                if (!tmp.equals(id(folder.list(), temp))) throw new IOException("Unexpected temporary name");
+                folder.write(tmp, internal.bytes);
+                if (!Arrays.equals(internal.bytes, folder.read(tmp))) throw new IOException("Incomplete copy");
+                // The reader or another phone may have changed the folder while the temporary was written.
+                String current = id(folder.list(), name);
+                if (!java.util.Objects.equals(current, main.id)) return current == null && saved() ? Result.GONE : Result.NOTHING;
+                if (discarded.getAsBoolean()) return Result.NOTHING;
+                replacing = true;
+                if (main.id != null) folder.delete(main.id);
+                renamed = folder.rename(tmp, name);
+                tmp = null;
+                if (!renamed.equals(id(folder.list(), name))) {
+                    // No exact name remains. Do not mistake this failed publication for a deletion.
+                    mark("fresh");
+                    folder.delete(renamed);
+                    renamed = null;
+                    throw new IOException("Unexpected copy name");
+                }
+                mark("saved");
+                return Result.SAVED;
+            } catch (IOException e) {
+                // Delete can throw after removing the old document. Only clean up if it is still there,
+                // or if we never tried to remove it.
+                try {
+                    List<Document> documents = folder.list();
+                    String current = id(documents, name);
+                    if (!replacing || main.id != null && main.id.equals(current)) {
+                        String abandoned = tmp == null ? id(documents, temp) : tmp;
+                        if (abandoned != null) deleteQuietly(abandoned);
+                        tmp = null;
+                    } else if (current == null && id(documents, temp) == null) {
+                        mark("fresh");
+                        if (renamed != null) deleteQuietly(renamed);
+                    }
+                } catch (IOException ignored) {
+                    if (renamed != null) mark("fresh");
+                }
+                throw e;
+            } finally {
+                if (tmp != null && !replacing) deleteQuietly(tmp);
+            }
+        }
+    }
+}

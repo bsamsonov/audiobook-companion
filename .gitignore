@@ -1,0 +1,12 @@
+build/
+.idea/
+*.iml
+*.keystore
+__pycache__/
+# legacy local dictionary paths
+/dict/
+/app/assets/
+/app/deps/
+# recordings and transcripts of books are private and copyrighted
+/runs/
+*.wav

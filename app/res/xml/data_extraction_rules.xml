@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="speech-model" />
+        <exclude domain="external" path="words.tsv.tmp" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="external" path="speech-model" />
+        <exclude domain="external" path="words.tsv.tmp" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,140 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+
+import io.github.bsamsonov.listenreadkit.text.Book;
+import io.github.bsamsonov.listenreadkit.text.Books;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+/** The text of a book chosen later for a folder with audio only: a copy inside the app, one folder for each book. */
+final class AddedText {
+    /** With so many words heard it is seen whether the text is the right one, and so many of a hundred must be found in it. */
+    private static final int ENOUGH_WORDS = 300, FOUND_PERCENT = 20;
+
+    /** The message is for the reader. */
+    static final class Refused extends IOException {
+        Refused(String message) { super(message); }
+    }
+
+    private AddedText() {}
+
+    private static File dir(Context c, String key) {
+        return new File(new File(c.getFilesDir(), "texts"), ReadAlongPlayer.hash(key));
+    }
+
+    /** The text added to this book; null if there is none. */
+    static File of(Context c, String key) {
+        return of(dir(c, key));
+    }
+
+    private static File of(File dir) {
+        File[] files = dir.listFiles((d, name) -> !name.endsWith(".tmp"));
+        return files == null || files.length == 0 ? null : files[0];
+    }
+
+    /** The text of the book under its earlier key comes to the new one. False if it is there but could not be copied. */
+    static boolean copy(Context c, String source, String key) {
+        try {
+            copy(dir(c, source), dir(c, key), c.getNoBackupFilesDir());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            android.util.Log.w("AudiobookCompanion", "cannot move added text: " + Trace.of(e));
+            return false;
+        }
+    }
+
+    static synchronized void copy(File source, File destination, File noBackup) throws IOException {
+        File text = of(source);
+        if (text == null) return;
+        if (!destination.isDirectory() && !destination.mkdirs()) throw new IOException("no folder");
+        File tmp = FolderCopy.privateFile(noBackup, destination, ".moved.tmp");
+        if (!tmp.getParentFile().isDirectory() && !tmp.getParentFile().mkdirs()) throw new IOException("no folder");
+        try {
+            Files.copy(text.toPath(), tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if (!tmp.renameTo(new File(destination, text.getName()))) throw new IOException("rename");
+            // A folder that came back may have the text it had before
+            File[] others = destination.listFiles((d, name) -> !name.equals(text.getName()));
+            if (others != null) for (File old : others) old.delete();
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    static BookWords words(Book book) {
+        List<String> texts = new ArrayList<>();
+        for (var block : book.blocks) texts.add(block.text);
+        return new BookWords(texts);
+    }
+
+    /**
+     * Copies the text and finds in it what has been heard so far. Not on the main thread.
+     * @param chosen runs just before the text takes its place
+     */
+    static void add(Context c, String key, HeardText heard, Uri text, Runnable chosen) throws IOException {
+        String name = name(c.getContentResolver(), text);
+        if (BookDocuments.textRank(new BookDocuments.Document("", name, "", 0, -1)) == 99) {
+            throw new Refused(c.getString(R.string.add_not_a_book));
+        }
+        File dir = dir(c, key), copy = FolderCopy.privateFile(c.getNoBackupFilesDir(), dir, ".new.tmp");
+        if (!copy.getParentFile().isDirectory() && !copy.getParentFile().mkdirs()) throw new IOException("no folder");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
+        try {
+            try (InputStream in = c.getContentResolver().openInputStream(text); OutputStream out = new FileOutputStream(copy)) {
+                if (in == null) throw new IOException("Cannot open the file");
+                byte[] piece = new byte[1 << 16];   // transferTo() came after Android 10
+                for (int n; (n = in.read(piece)) > 0;) out.write(piece, 0, n);
+            }
+            BookWords words;
+            try (InputStream in = new FileInputStream(copy)) {
+                words = words(Books.open(in, name));
+            }
+            if (!words.english()) throw new Refused(c.getString(R.string.add_not_english));
+            LiveMap live = new LiveMap(words, heard.title, heard.names, heard.sizes);
+            heard.into(live);
+            int said = heard.wordCount(), found = live.snapshot().size();
+            android.util.Log.d("AudiobookCompanion", "added text: " + found + " of " + said + " words found");
+            if (said > ENOUGH_WORDS && found * 100L < said * (long) FOUND_PERCENT) throw new Refused(c.getString(R.string.add_mismatch));
+            File map = MapMaker.file(c, key);
+            synchronized (FolderCopy.class) {
+                FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
+                MapMaker.write(live, map, c.getNoBackupFilesDir());
+            }
+            synchronized (AddedText.class) {
+                chosen.run();
+                File old = of(c, key);
+                if (old != null) old.delete();
+                if (!copy.renameTo(new File(dir, name))) throw new IOException("rename");
+            }
+        } finally {
+            copy.delete();
+        }
+    }
+
+    static synchronized void remove(Context c, String key) {
+        File text = of(c, key);
+        if (text != null) text.delete();
+        File map = MapMaker.file(c, key);
+        map.delete();
+        FolderCopy.clearMark(map, c.getNoBackupFilesDir());
+    }
+
+    private static String name(ContentResolver cr, Uri uri) {
+        try (Cursor c = cr.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0).replace('/', '_');
+        }
+        return "";
+    }
+}

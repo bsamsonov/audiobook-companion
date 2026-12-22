@@ -1,0 +1,29 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-29" "build-tools;35.0.0" > /dev/null
+      - name: Test the kit
+        run: bash kit/test.sh
+      - name: Test the app
+        run: app/build.sh test
+      - name: Build and check the Android 10 APIs
+        run: app/build.sh api29
+      - name: Build the release APK
+        run: app/build.sh release
+      - name: Test the tools
+        run: python3 -m unittest discover -s tools

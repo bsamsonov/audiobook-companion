@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reading colors: every text has a contrast of at least 5:1 with what is under it. -->
+<resources>
+    <!-- The same day and night -->
+    <color name="icon_background">#85500A</color>
+    <!-- The word under the translation card, over the highlighted sentence -->
+    <color name="read_mark">#E6C27A</color>
+</resources>

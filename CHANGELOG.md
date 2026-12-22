@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0 (2026-12-22)
+
+The first public version.
+
+- Plays audiobooks from a folder on the phone at 0.5× to 2.5× speed, with the screen off and with controls in the notification.
+- Follows the text of an EPUB or FB2 book: the current sentence is highlighted, the current word is underlined.
+- Makes the sync map on the phone with a downloadable English speech model, or takes a map made on a PC.
+- Shows recognized text for a book without text.
+- Offline dictionary with base forms, common expressions and phrases: Russian is bundled; Ukrainian, German, French, Spanish
+  and Polish can be downloaded.
+- Saves words with their sentence to a file and to AnkiDroid.
+- Library with search; a book keeps its place when its folder moves.
+- A first screen for choosing a book or library folder, with a five-minute sample book to try.
+- Day and night themes, text size, English and Russian interface.
+- **About** → **Details for a report**: versions, phone model and the recent log to copy into a bug report.

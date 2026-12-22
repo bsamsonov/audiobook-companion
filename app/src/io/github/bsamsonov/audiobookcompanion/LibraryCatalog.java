@@ -1,0 +1,157 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import io.github.bsamsonov.listenreadkit.core.Whitespace;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+import static io.github.bsamsonov.audiobookcompanion.BookPlaces.*;
+
+/** Identity, position keys and presentation order independent of Android's document provider. */
+final class LibraryCatalog {
+    record Identity(String authority, String documentId) {}
+
+    record Entry(Identity identity, String access, String key, String folder, String title,
+                 String author, long discovered, long modified) {}
+
+    record Progress(int file, long ms, boolean saved, long opened) {}
+
+    private LibraryCatalog() {}
+
+    /**
+     * Keep the original preference key when a folder was previously opened through a different grant.
+     * The canonical key is only a preference namespace; it never grants access to a document.
+     */
+    static String positionKey(Identity id, String canonical, Map<String, ?> prefs,
+                              Function<String, Identity> identityOf) {
+        if (hasPosition(prefs, canonical)) return canonical;
+        String legacy = null, visited = null;
+        for (String name : prefs.keySet()) {
+            if (!positionField(name)) continue;
+            String key = name.substring(0, name.lastIndexOf('.'));
+            if (!id.equals(identityOf.apply(key))) continue;
+            if (name.endsWith(OPENED)) {
+                if (visited == null || key.compareTo(visited) < 0) visited = key;
+            } else if (legacy == null || key.compareTo(legacy) < 0) {
+                legacy = key;
+            }
+        }
+        if (legacy != null) return legacy;
+        return visited == null || prefs.containsKey(canonical + OPENED) ? canonical : visited;
+    }
+
+    private static boolean positionField(String name) {
+        return name.endsWith(FILE) || name.endsWith(MS) || name.endsWith(OPENED) || name.endsWith(NAME);
+    }
+
+    /** The keys of other folders with the same own name whose place a folder without one can take, unless they are still there. */
+    static List<String> movedCandidates(Identity id, String key, Map<String, ?> prefs, Function<String, Identity> identityOf) {
+        if (ownName(id).isEmpty()) return new ArrayList<>();   // the root of a volume
+        if (!movedAway(prefs, key) && (hasPosition(prefs, key) || prefs.containsKey(key + OPENED))) return new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        List<String> candidates = new ArrayList<>();
+        long own = progress(prefs, key).opened;   // a folder that came back takes only a newer place
+        for (String name : prefs.keySet()) {
+            if (!positionField(name)) continue;
+            String candidate = name.substring(0, name.lastIndexOf('.'));
+            if (!seen.add(candidate) || movedAway(prefs, candidate)) continue;
+            Identity other = identityOf.apply(candidate);
+            if (id.equals(other)) return new ArrayList<>();
+            if (other == null || !id.authority.equals(other.authority) || !ownName(id).equals(ownName(other))) continue;
+            Progress p = progress(prefs, candidate);
+            if (p.opened >= own && (p.opened > 0 || p.file != 0 || p.ms != 0)) candidates.add(candidate);
+        }
+        return candidates;
+    }
+
+    /** The place went to the new folder of the book, and the old folder has not been opened since. */
+    private static boolean movedAway(Map<String, ?> prefs, String key) {
+        return prefs.get(key + MOVED) instanceof Long moved && moved == progress(prefs, key).opened;
+    }
+
+    /** The candidate of the last visit, null if it is not clear or does not suit the book. */
+    static String movedPositionSource(List<String> candidates, Map<String, ?> prefs, List<String> audioNames) {
+        String best = null;
+        long newest = 0;
+        boolean tied = false;
+        for (String candidate : candidates) {
+            Progress p = progress(prefs, candidate);
+            if (best == null || p.opened > newest) {
+                best = candidate;
+                newest = p.opened;
+                tied = false;
+            } else if (p.opened == newest && !samePlace(prefs, candidate, best)) {   // a folder moved twice left two equal places
+                tied = true;
+            }
+        }
+        if (best == null || tied) return null;
+        if (prefs.get(best + NAME) instanceof String name) return audioNames.contains(name) ? best : null;
+        if (prefs.containsKey(best + FILE)) {
+            Object file = prefs.get(best + FILE);
+            if (!(file instanceof Integer index) || index < 0 || index >= audioNames.size()) return null;
+        }
+        return best;
+    }
+
+    /** The source and its equal copies: a folder that moved twice before the places were marked left them. */
+    static List<String> movedCopies(List<String> candidates, Map<String, ?> prefs, String source) {
+        Progress p = progress(prefs, source);
+        List<String> copies = new ArrayList<>(candidates);
+        copies.removeIf(candidate -> progress(prefs, candidate).opened != p.opened || !samePlace(prefs, candidate, source));
+        return copies;
+    }
+
+    private static boolean samePlace(Map<String, ?> prefs, String first, String second) {
+        Progress a = progress(prefs, first), b = progress(prefs, second);
+        Object firstName = prefs.get(first + NAME), secondName = prefs.get(second + NAME);
+        boolean sameFile = firstName == null && secondName == null ? a.file == b.file
+                : java.util.Objects.equals(firstName, secondName);
+        return sameFile && a.ms == b.ms;
+    }
+
+    private static String ownName(Identity id) {
+        String document = id.documentId;
+        int slash = document.lastIndexOf('/');
+        return document.substring((slash >= 0 ? slash : document.indexOf(':')) + 1);
+    }
+
+    static boolean inside(Identity folder, Identity root) {
+        if (root == null || !folder.authority.equals(root.authority)) return false;
+        String prefix = root.documentId;
+        if (!prefix.endsWith(":") && !prefix.endsWith("/")) prefix += "/";
+        return folder.documentId.startsWith(prefix) && !folder.equals(root);
+    }
+
+    static Progress progress(Map<String, ?> prefs, String key) {
+        return BookPlaces.progress(prefs, key);
+    }
+
+    static List<Entry> visible(List<Entry> books, Identity current, String query, Map<String, ?> prefs) {
+        String[] words = Whitespace.strip(query).toLowerCase(Locale.ROOT).split("\\s+");
+        List<Entry> result = new ArrayList<>();
+        for (Entry book : books) {
+            String searchable = (book.title + " " + book.author + " " + book.folder).toLowerCase(Locale.ROOT);
+            boolean matches = true;
+            for (String word : words) if (!searchable.contains(word)) matches = false;
+            if (matches) result.add(book);
+        }
+        // Current first; unread books newest first; previously opened books newest visit first.
+        result.sort(Comparator.comparing((Entry b) -> !b.identity.equals(current))
+                .thenComparing(b -> progress(prefs, b.key).saved || progress(prefs, b.key).opened != 0)
+                .thenComparing(Comparator.comparingLong((Entry b) -> {
+                    Progress p = progress(prefs, b.key);
+                    return p.opened == 0 ? b.discovered : p.opened;
+                }).reversed())
+                .thenComparing(Comparator.comparingLong(Entry::modified).reversed())
+                .thenComparing(b -> b.title, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(b -> b.folder, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(b -> b.key));
+        return result;
+    }
+}

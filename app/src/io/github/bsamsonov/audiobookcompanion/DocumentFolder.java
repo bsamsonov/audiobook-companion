@@ -1,0 +1,111 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import android.content.ContentResolver;
+import android.content.UriPermission;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import static android.provider.DocumentsContract.Document.*;
+
+/** The folder of a book, with the document IDs returned by the storage provider. */
+final class DocumentFolder implements FolderCopy.Folder {
+    private final ContentResolver cr;
+    private final Uri tree;
+
+    DocumentFolder(ContentResolver cr, Uri tree) {
+        this.cr = cr;
+        this.tree = tree;
+    }
+
+    private Uri uri(String id) { return BookDocuments.document(tree, id); }
+
+    @Override public List<FolderCopy.Document> list() throws IOException {
+        try {
+            List<FolderCopy.Document> files = new ArrayList<>();
+            for (var d : BookDocuments.children(cr, tree)) files.add(new FolderCopy.Document(d.id(), d.name()));
+            // The audio is there at least; some providers answer with nothing when they cannot read the folder.
+            if (files.isEmpty()) throw new IOException("The folder of the book is empty");
+            return files;
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public byte[] read(String id) throws IOException {
+        try (InputStream in = cr.openInputStream(uri(id))) {
+            if (in == null) throw new IOException("Cannot read the document");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n);
+            return out.toByteArray();
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public String create(String name, String mime) throws IOException {
+        try {
+            Uri created = DocumentsContract.createDocument(cr, uri(BookDocuments.documentId(tree)), mime, name);
+            if (created == null) throw new IOException("Cannot create the document");
+            return DocumentsContract.getDocumentId(created);
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public void write(String id, byte[] bytes) throws IOException {
+        try (OutputStream out = cr.openOutputStream(uri(id), "wt")) {
+            if (out == null) throw new IOException("Cannot write the document");
+            out.write(bytes);
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public String rename(String id, String name) throws IOException {
+        try {
+            Uri renamed = DocumentsContract.renameDocument(cr, uri(id), name);
+            if (renamed == null) throw new IOException("Cannot rename the document");
+            return DocumentsContract.getDocumentId(renamed);
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public void delete(String id) throws IOException {
+        try {
+            if (!DocumentsContract.deleteDocument(cr, uri(id))) throw new IOException("Cannot delete the document");
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    static boolean writeGrant(ContentResolver cr, Uri tree) {
+        try {
+            for (UriPermission grant : cr.getPersistedUriPermissions()) {
+                Uri access = grant.getUri();
+                if (grant.isWritePermission() && DocumentsContract.isTreeUri(access) && access.getAuthority().equals(tree.getAuthority())
+                        && DocumentsContract.getTreeDocumentId(access).equals(DocumentsContract.getTreeDocumentId(tree))) return true;
+            }
+        } catch (RuntimeException ignored) {}
+        return false;
+    }
+
+    @Override public boolean writable() throws IOException {
+        try {
+            if (!writeGrant(cr, tree)) return false;
+            try (Cursor c = cr.query(uri(BookDocuments.documentId(tree)), new String[]{COLUMN_FLAGS}, null, null, null)) {
+                if (c == null || !c.moveToFirst()) throw new IOException("Cannot read folder permissions");
+                return (c.getInt(0) & FLAG_DIR_SUPPORTS_CREATE) != 0;
+            }
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    String export(String name, byte[] bytes) throws IOException {
+        String id = create(name, "text/markdown");
+        try {
+            write(id, bytes);
+            for (var d : list()) if (d.id().equals(id)) return d.name();
+            throw new IOException("Cannot read the saved name");
+        } catch (IOException e) {
+            try { delete(id); } catch (IOException ignored) {}
+            throw e;
+        }
+    }
+}

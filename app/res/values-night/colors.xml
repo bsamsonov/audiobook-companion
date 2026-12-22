@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reading colors: every text has a contrast of at least 5:1 with what is under it. -->
+<resources>
+    <!-- The word under the translation card, over the highlighted sentence -->
+    <color name="read_mark">#6B5A33</color>
+</resources>

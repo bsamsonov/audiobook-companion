@@ -1,0 +1,271 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.UriPermission;
+import android.media.MediaMetadataRetriever;
+import android.util.Log;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.os.Bundle;
+
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+import static android.provider.DocumentsContract.Document.*;
+
+/** A tree grant and documents accessed through it. The document ID identifies the book. */
+final class BookDocuments {
+    record Document(String id, String name, String mime, long modified, long size) {
+        boolean directory() { return MIME_TYPE_DIR.equals(mime); }
+    }
+
+    static final class FolderLoadingException extends IOException {
+        FolderLoadingException() { super("The folder is still loading"); }
+    }
+
+    static final class MissingFolderException extends IOException {
+        MissingFolderException(Throwable cause) { super("Cannot read the folder name", cause); }
+    }
+
+    private BookDocuments() {}
+
+    static LibraryCatalog.Identity identity(String access) {
+        if (access == null || access.isEmpty()) return null;
+        try {
+            Uri uri = Uri.parse(access);
+            if (!"content".equals(uri.getScheme()) || uri.getAuthority() == null || !DocumentsContract.isTreeUri(uri)) return null;
+            return new LibraryCatalog.Identity(uri.getAuthority(), documentId(uri));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    static String documentId(Uri access) {
+        // A child URI contains both the granted tree's ID and the actual document's ID.
+        List<String> segments = access.getPathSegments();
+        return segments.size() >= 4 && "document".equals(segments.get(2))
+                ? DocumentsContract.getDocumentId(access) : DocumentsContract.getTreeDocumentId(access);
+    }
+
+    static String positionKey(Context context, Uri access, SharedPreferences prefs, List<String> audioNames) {
+        ContentResolver cr = context.getContentResolver();
+        LibraryCatalog.Identity id = identity(access.toString());
+        String canonical = DocumentsContract.buildTreeDocumentUri(id.authority(), id.documentId()).toString();
+        Set<LibraryCatalog.Identity> present = new HashSet<>(), gone = new HashSet<>();
+        while (true) {
+            Set<LibraryCatalog.Identity> unknown = new HashSet<>();
+            // The player and the visit writer use the same preferences monitor.
+            synchronized (prefs) {
+                Map<String, ?> saved = prefs.getAll();
+                String key = LibraryCatalog.positionKey(id, canonical, saved, BookDocuments::identity);
+                // Another book with the same folder name keeps its place to itself.
+                List<String> candidates = LibraryCatalog.movedCandidates(id, key, saved, BookDocuments::identity);
+                candidates.removeIf(candidate -> present.contains(identity(candidate)));
+                for (String candidate : candidates) unknown.add(identity(candidate));
+                unknown.removeAll(gone);
+                if (unknown.isEmpty()) {
+                    String source = LibraryCatalog.movedPositionSource(candidates, saved, audioNames);
+                    if (source == null) return key;
+                    // The old place stays for a folder that comes back, for example with its card, but no other book takes it.
+                    BookPlaces.move(context, prefs, saved, key, source, LibraryCatalog.movedCopies(candidates, saved, source));
+                    return key;
+                }
+            }
+            // The provider is asked outside the monitor.
+            for (LibraryCatalog.Identity folder : unknown) (exists(cr, folder) ? present : gone).add(folder);
+        }
+    }
+
+    /** Whether the folder is still there, as far as the grants of the app let it see. An unclear answer counts as yes: nothing moves. */
+    private static boolean exists(ContentResolver cr, LibraryCatalog.Identity folder) {
+        for (UriPermission permission : cr.getPersistedUriPermissions()) {
+            LibraryCatalog.Identity grant = identity(permission.getUri().toString());
+            if (!permission.isReadPermission() || grant == null
+                    || !folder.equals(grant) && !LibraryCatalog.inside(folder, grant)) continue;
+            try {
+                name(cr, document(permission.getUri(), folder.documentId()));
+                return true;
+            } catch (IOException | RuntimeException e) {
+                // Only a folder inside the granted one is refused for being missing.
+                boolean refused = e instanceof SecurityException && !folder.equals(grant);
+                if (!refused && !missing(e)) return true;
+            }
+        }
+        return false;
+    }
+
+    static Uri document(Uri access, String id) {
+        return DocumentsContract.buildDocumentUriUsingTree(access, id);
+    }
+
+    static String name(ContentResolver cr, Uri access) throws IOException {
+        try (Cursor c = cr.query(document(access, documentId(access)), new String[]{COLUMN_DISPLAY_NAME},
+                null, null, null)) {
+            if (c == null) throw new MissingFolderException(null);
+            checkQuery(c);
+            if (!c.moveToFirst()) throw new MissingFolderException(null);
+            if (c.getString(0) != null) return c.getString(0);
+        } catch (Exception e) {
+            // Providers can wrap the missing-file error of the folder document.
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                if (cause instanceof SecurityException) throw e;
+                if (cause instanceof FileNotFoundException) throw new MissingFolderException(e);
+            }
+            throw e;
+        }
+        throw new IOException("Cannot read the folder name");
+    }
+
+    /** The provider says that the folder is not there; from another process its exception may arrive only as the text of another one. */
+    static boolean missing(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof MissingFolderException || cause instanceof FileNotFoundException
+                    || String.valueOf(cause.getMessage()).contains("java.io.FileNotFoundException")) return true;
+        }
+        return false;
+    }
+
+    private static void checkQuery(Cursor c) throws IOException {
+        Bundle extras = c.getExtras();
+        if (extras.getBoolean(DocumentsContract.EXTRA_LOADING)) throw new FolderLoadingException();
+        String error = extras.getString(DocumentsContract.EXTRA_ERROR);
+        if (error != null) throw new IOException(error);
+    }
+
+    static List<Document> children(ContentResolver cr, Uri access) throws IOException {
+        Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(access, documentId(access));
+        List<Document> files = new ArrayList<>();
+        try (Cursor c = cr.query(uri, new String[]{COLUMN_DOCUMENT_ID, COLUMN_DISPLAY_NAME, COLUMN_MIME_TYPE,
+                COLUMN_LAST_MODIFIED, COLUMN_SIZE}, null, null, null)) {
+            if (c == null) throw new IOException("Cannot list the folder");
+            checkQuery(c);
+            while (c.moveToNext()) {
+                if (c.getString(0) == null || c.getString(0).isEmpty() || c.getString(1) == null || c.getString(1).isEmpty()) throw new IOException("Incomplete folder listing");
+                files.add(new Document(c.getString(0), c.getString(1), c.getString(2), c.getLong(3), c.isNull(4) ? -1 : c.getLong(4)));
+            }
+        }
+        return files;
+    }
+
+    enum FolderKind { BOOK, LIBRARY, EMPTY }
+
+    static FolderKind folderKind(List<Document> files, Function<Document, List<Document>> children) {
+        if (files.stream().anyMatch(BookDocuments::audio)) return FolderKind.BOOK;
+        for (Document d : files) {
+            if (d.directory() && children.apply(d).stream().anyMatch(BookDocuments::audio)) return FolderKind.LIBRARY;
+        }
+        return FolderKind.EMPTY;
+    }
+
+    static FolderKind folderKind(ContentResolver cr, Uri tree, List<Document> files) throws FolderLoadingException {
+        FolderLoadingException[] loading = {null};
+        FolderKind kind = folderKind(files, d -> {
+            try {
+                return children(cr, document(tree, d.id()));
+            } catch (IOException | RuntimeException e) {
+                Log.w("AudiobookCompanion", "cannot scan book folder: " + Trace.of(e));
+                if (e instanceof FolderLoadingException l) loading[0] = l;
+                return List.of();
+            }
+        });
+        if (kind == FolderKind.EMPTY && loading[0] != null) throw loading[0];   // not known to be without audio
+        return kind;
+    }
+
+    /** What of a book is in its folder: the audio in the order of the names, the best text and the map, null if there is none. */
+    record Folder(List<Document> audio, Document text, Document sync) {
+        List<String> names() {
+            List<String> names = new ArrayList<>();
+            for (Document d : audio) names.add(d.name);
+            return names;
+        }
+
+        long[] sizes() { return audio.stream().mapToLong(Document::size).toArray(); }
+
+        List<Uri> uris(Uri access) {
+            List<Uri> uris = new ArrayList<>();
+            for (Document d : audio) uris.add(document(access, d.id));
+            return uris;
+        }
+    }
+
+    static Folder folder(List<Document> files) {
+        List<Document> audio = new ArrayList<>();
+        Document text = null, sync = null;
+        for (Document d : files) {
+            if (sync(d)) sync = d;
+            else if (audio(d)) audio.add(d);
+            else if (textRank(d) < (text == null ? 99 : textRank(text))) text = d;
+        }
+        audio.sort(Comparator.comparing(Document::name, BookDocuments::naturalOrder));
+        return new Folder(audio, text, sync);
+    }
+
+    /** "ch2" before "ch10". */
+    static int naturalOrder(String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            char x = a.charAt(i), y = b.charAt(j);
+            if (Character.isDigit(x) && Character.isDigit(y)) {
+                int si = i, sj = j;
+                while (si < a.length() && a.charAt(si) == '0') si++;
+                while (sj < b.length() && b.charAt(sj) == '0') sj++;
+                int ei = si, ej = sj;
+                while (ei < a.length() && Character.isDigit(a.charAt(ei))) ei++;
+                while (ej < b.length() && Character.isDigit(b.charAt(ej))) ej++;
+                if (ei - si != ej - sj) return Integer.compare(ei - si, ej - sj);
+                int d = a.substring(si, ei).compareTo(b.substring(sj, ej));
+                if (d != 0) return d;
+                i = ei;
+                j = ej;
+            } else {
+                int d = Character.compare(Character.toLowerCase(x), Character.toLowerCase(y));
+                if (d != 0) return d;
+                i++;
+                j++;
+            }
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
+    }
+
+    static long audioDuration(Context context, Uri uri) {
+        try (MediaMetadataRetriever media = new MediaMetadataRetriever()) {
+            media.setDataSource(context, uri);
+            return Long.parseLong(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+        } catch (Exception e) {
+            Log.w("AudiobookCompanion", "audio duration: " + Trace.of(e));
+            return 0;
+        }
+    }
+
+    static boolean sync(Document document) {
+        return !document.directory() && !FolderCopy.ownName(document.name) && document.name.toLowerCase(Locale.ROOT).endsWith(".sync.tsv");
+    }
+
+    static boolean audio(Document document) {
+        if (document.directory() || FolderCopy.ownName(document.name) || sync(document)) return false;
+        String lower = document.name.toLowerCase(Locale.ROOT);
+        String mime = document.mime;
+        if (lower.matches(".*\\.(m3u|m3u8|pls|md)") || "audio/x-mpegurl".equals(mime)
+                || "audio/x-scpls".equals(mime) || "audio/mpegurl".equals(mime)) return false;
+        return mime != null && mime.startsWith("audio/") || lower.matches(".*\\.(mp3|m4a|m4b|ogg|opus|aac|flac|wav)");
+    }
+
+    static int textRank(Document document) {
+        if (document.directory() || FolderCopy.ownName(document.name) || audio(document) || sync(document)) return 99;
+        String lower = document.name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".epub") ? 0 : lower.endsWith(".fb2") ? 1 : lower.endsWith(".fb2.zip") ? 2
+                : lower.endsWith(".zip") ? 3 : 99;
+    }
+}

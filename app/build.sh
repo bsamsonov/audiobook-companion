@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Builds build/app.apk with plain SDK tools (no Gradle).
+#   ./build.sh           build
+#   ./build.sh test      run every test/**/*Test.java (plain Java, main() with exit code)
+#   ./build.sh api29     build and check the dex against the Android 10 APIs (minSdk); needs platforms;android-29
+#   ./build.sh install   build + adb install -r
+#   ./build.sh release   build a zipaligned release APK; signed if RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE are set
+#   ./build.sh sources   pack the committed sources together with the kit
+set -euo pipefail
+if [[ -n "${APP_EXTENSION:-}" && "$APP_EXTENSION" != /* ]]; then
+    APP_EXTENSION="$PWD/$APP_EXTENSION"
+fi
+cd "$(dirname "$0")"
+SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
+BT="$SDK/build-tools/${BUILD_TOOLS_VERSION:-35.0.0}"
+PLATFORM="$SDK/platforms/android-35/android.jar"
+# The version code follows from the version, so a newer version always installs over an older one.
+VERSION=0.1.0
+[[ "$VERSION" =~ ^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || { echo "Wrong version: $VERSION" >&2; exit 1; }
+VERSION_CODE=$((BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3]))
+[ -f ../kit/test.sh ] || { echo "The kit is missing. Run: git submodule update --init" >&2; exit 1; }
+if [ "${1:-}" = "sources" ]; then
+    # The archive GitHub makes for a release leaves submodules out.
+    name="audiobook-companion-$VERSION"
+    rm -rf build/sources && mkdir -p "build/sources/$name/kit"
+    git -C .. archive HEAD | tar -x -C "build/sources/$name"
+    git -C ../kit archive "$(git rev-parse HEAD:kit)" | tar -x -C "build/sources/$name/kit"
+    tar -C build/sources --owner=0 --group=0 --sort=name -czf "build/$name-sources.tar.gz" "$name"
+    rm -rf build/sources
+    echo "Sources: $(pwd)/build/$name-sources.tar.gz"
+    exit 0
+fi
+if [ "${1:-}" = "release" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
+    [ -f "$RELEASE_KEYSTORE" ] && [ -f "${RELEASE_KEYSTORE_PASS_FILE:-}" ] || {
+        echo "RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE must name existing files" >&2; exit 1; }
+    RELEASE_KEYSTORE="$(realpath "$RELEASE_KEYSTORE")"
+    RELEASE_KEYSTORE_PASS_FILE="$(realpath "$RELEASE_KEYSTORE_PASS_FILE")"
+fi
+# An extension with a translation source of your own.
+SEAM_SRC=src-public
+EXTENSION_SOURCES=()
+EXTENSION_RES=()
+EXTENSION_MANIFEST=
+if [ -n "${APP_EXTENSION:-}" ]; then
+    source "$APP_EXTENSION/extension.sh"
+fi
+SOURCES=(src "$SEAM_SRC" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
+LINK_MODE=(--debug-mode)
+DEX_MODE=--debug
+if [ "${1:-}" = "release" ]; then
+    LINK_MODE=()
+    DEX_MODE=--release
+fi
+
+# sherpa-onnx: pinned release, checked on every build.
+SHERPA=2.0.4
+SHERPA_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v$SHERPA"
+SHERPA_JAR="deps/sherpa-onnx-jvm-$SHERPA.jar"
+SHERPA_AAR="deps/sherpa-onnx-static-link-onnxruntime-$SHERPA.aar"
+fetch() { # file, SHA-256
+    local new="$1"
+    if [ ! -f "$1" ]; then
+        echo "Downloading $(basename "$1")"
+        mkdir -p deps
+        new="$1.part"
+        curl -fsSL --retry 3 -o "$new" "$SHERPA_URL/$(basename "$1")"
+    fi
+    echo "$2  $new" | sha256sum -c --quiet - || { echo "Wrong SHA-256: $new. Delete the file and build again." >&2; exit 1; }
+    [ "$new" = "$1" ] || mv "$new" "$1"
+}
+fetch "$SHERPA_JAR" fcafcfc2f038d3b6837f6169fb1a1ff58fa67d75dc1461b0045a9f40669df899
+fetch "$SHERPA_AAR" 0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087
+
+link_resources() {
+    local dir="$1" apk="$2"
+    shift 2
+    local manifest=AndroidManifest.xml
+    if [ -n "$EXTENSION_MANIFEST" ]; then
+        manifest="$dir/AndroidManifest.xml"
+        local line
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^[[:space:]]*\<application([[:space:]]|\>|$) ]]; then
+                cat "$EXTENSION_MANIFEST"
+                printf '\n'
+            fi
+            printf '%s\n' "$line"
+        done < AndroidManifest.xml > "$manifest"
+    fi
+    "$BT/aapt2" compile --dir res -o "$dir/app-res.zip"
+    "$BT/aapt2" compile --dir ../kit/ui/res -o "$dir/kit-res.zip"
+    local resources=("$dir/app-res.zip" "$dir/kit-res.zip")
+    local resource
+    for resource in "${EXTENSION_RES[@]}"; do
+        local archive="$dir/extension-res-${#resources[@]}.zip"
+        "$BT/aapt2" compile --dir "$resource" -o "$archive"
+        resources+=("$archive")
+    done
+    "$BT/aapt2" link -o "$apk" -I "$PLATFORM" --manifest "$manifest" --java "$dir/gen" \
+        --extra-packages io.github.bsamsonov.listenreadkit.ui --min-sdk-version 29 --target-sdk-version 35 \
+        --version-code "$VERSION_CODE" --version-name "$VERSION" "${LINK_MODE[@]}" "$@" "${resources[@]}"
+}
+
+if [ "${1:-}" = "test" ]; then
+    # A class put into a package of the kit sees what is not its public API.
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src "$SEAM_SRC" "${EXTENSION_SOURCES[@]}" test; then
+        echo "Error: the package of the kit is only for the kit." >&2
+        exit 1
+    fi
+    ../kit/test.sh
+    # The Android code compiles against android.jar, the tests run without it.
+    rm -rf build/test && mkdir -p build/test/gen
+    link_resources build/test build/test/r.apk
+    find "${SOURCES[@]}" test build/test/gen -name '*.java' -print0 > build/test/sources.list
+    mapfile -d '' java_sources < build/test/sources.list
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/test:$SHERPA_JAR" -d build/test \
+        "${java_sources[@]}"
+    for t in $(cd test && find . -name '*Test.java' | sort); do
+        t="${t#./}"; t="${t%.java}"
+        java -cp build/test:../kit/build/test "${t//\//.}"
+    done
+    exit 0
+fi
+
+api29() {
+    # Android 10 (minSdk): only Compat may use what came later.
+    local jar="$SDK/platforms/android-29/android.jar"
+    [ -f "$jar" ] || { echo "Android SDK Platform 29 is required (sdkmanager \"platforms;android-29\")" >&2; exit 1; }
+    # javac also sees what the dex does not: constants of newer versions are copied into the code.
+    rm -rf build/api29 && mkdir -p build/api29/compat/io/github/bsamsonov/audiobookcompanion \
+        build/api29/compat/io/github/bsamsonov/listenreadkit/ui build/api29/classes
+    cp build/classes/io/github/bsamsonov/audiobookcompanion/Compat*.class build/api29/compat/io/github/bsamsonov/audiobookcompanion/
+    cp build/classes/io/github/bsamsonov/listenreadkit/ui/Compat*.class build/api29/compat/io/github/bsamsonov/listenreadkit/ui/
+    local java_sources
+    find "${SOURCES[@]}" build/gen -name '*.java' \
+        ! -path src/io/github/bsamsonov/audiobookcompanion/Compat.java ! -path ../kit/ui/src/io/github/bsamsonov/listenreadkit/ui/Compat.java -print0 > build/api29/sources.list
+    mapfile -d '' java_sources < build/api29/sources.list
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$jar:build/api29/compat:$SHERPA_JAR" -d build/api29/classes \
+        "${java_sources[@]}"
+    "$BT/dexdump" -d build/dex/classes.dex | python3 ../kit/tools/check_api.py "$jar" \
+        --allow 'Lio/github/bsamsonov/audiobookcompanion/Compat;' --allow 'Lio/github/bsamsonov/listenreadkit/ui/Compat;'
+    echo "API 29: OK"
+}
+
+rm -rf build && mkdir -p build/gen build/classes build/dex
+# WikDict en-ru, not in git
+DICT=../kit/dict/en-ru.sqlite3
+ASSET=../kit/assets/dict.tsv
+if [ ! -f "$ASSET" ] || [ "$DICT" -nt "$ASSET" ] || [ ../kit/tools/build_dict.py -nt "$ASSET" ]; then
+    [ -f "$DICT" ] || ../kit/tools/get_dict.sh
+    mkdir -p ../kit/assets && python3 ../kit/tools/build_dict.py "$DICT" "$ASSET"
+fi
+rm -rf build/sample && mkdir -p build/sample && cp -r demo build/sample/
+link_resources build build/base.apk -A ../kit/assets -A ../kit/dicts -A ../kit/notices -A notices -A build/sample
+# Android's java.nio methods can have different return types from the host JDK (e.g. ByteBuffer.position).
+unzip -q "$PLATFORM" 'java/nio/*.class' -d build/android-java
+find "${SOURCES[@]}" build/gen -name '*.java' -print0 > build/sources.list
+mapfile -d '' java_sources < build/sources.list
+javac --release 17 --patch-module java.base=build/android-java -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/classes \
+    "${java_sources[@]}"
+"$BT/d8" "$DEX_MODE" --min-api 29 --lib "$PLATFORM" --output build/dex "$SHERPA_JAR" $(find build/classes -name '*.class')
+cp build/base.apk build/unsigned.apk
+(cd build/dex && zip -q ../unsigned.apk classes.dex)
+# Other CPUs need a stub for the APK to install. SPEECH_ABIS="arm64-v8a x86_64" adds the emulator.
+for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+    mkdir -p "build/apk/lib/$abi"
+    if [[ " ${SPEECH_ABIS:-arm64-v8a} " = *" $abi "* ]]; then
+        unzip -p "$SHERPA_AAR" "jni/$abi/libsherpa-onnx-jni.so" > "build/apk/lib/$abi/libsherpa-onnx-jni.so"
+    else
+        : > "build/apk/lib/$abi/libempty.so"
+    fi
+done
+(cd build/apk && zip -q -0 -r ../unsigned.apk lib)
+if [ "${1:-}" = "release" ]; then
+    "$BT/zipalign" -f -P 16 4 build/unsigned.apk build/app-release-unsigned.apk
+    if [ -z "${RELEASE_KEYSTORE:-}" ]; then
+        echo "APK: $(pwd)/build/app-release-unsigned.apk"
+        exit 0
+    fi
+    apk="build/audiobook-companion-$VERSION.apk"
+    "$BT/apksigner" sign --ks "$RELEASE_KEYSTORE" --ks-pass "file:$RELEASE_KEYSTORE_PASS_FILE" --out "$apk" build/app-release-unsigned.apk
+    "$BT/apksigner" verify --print-certs "$apk"
+    echo "APK: $(pwd)/$apk"
+    exit 0
+fi
+"$BT/zipalign" -f -P 16 4 build/unsigned.apk build/aligned.apk
+[ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+    -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Audiobook Companion Debug" >/dev/null 2>&1
+"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --ks-key-alias debug --out build/app.apk build/aligned.apk
+echo "APK: $(pwd)/build/app.apk"
+[ "${1:-}" != "api29" ] || api29
+[ "${1:-}" != "install" ] || "$SDK/platform-tools/adb" install -r build/app.apk

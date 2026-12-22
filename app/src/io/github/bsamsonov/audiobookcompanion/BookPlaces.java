@@ -1,0 +1,114 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import android.content.SharedPreferences;
+import android.content.Context;
+
+import java.util.List;
+import java.util.Map;
+
+/** The saved places and visit dates, in the original preference namespace. */
+final class BookPlaces {
+    static final String FILE = ".file", MS = ".ms", OPENED = ".opened", MOVED = ".moved", NAME = ".name", COUNT = ".count";
+    private static final String DISCOVERED = ".discovered", TEXT_FROM = ".textFrom";
+
+    record Place(int file, long ms) {}
+
+    private BookPlaces() {}
+
+    static Place read(SharedPreferences prefs, String key, List<String> names) {
+        synchronized (prefs) {
+            return resolve(prefs.getInt(key + FILE, 0), prefs.getLong(key + MS, 0), prefs.getString(key + NAME, null),
+                    prefs.getInt(key + COUNT, 0), names);
+        }
+    }
+
+    static Place resolve(int savedFile, long ms, int count) {
+        int file = savedFile >= 0 && savedFile < count ? savedFile : 0;
+        return new Place(file, savedFile == file ? Math.max(0, ms) : 0);
+    }
+
+    /** As many files as before and none of this name: the file was renamed. */
+    static Place resolve(int savedFile, long ms, String name, int count, List<String> names) {
+        if (name != null) {
+            int index = names.indexOf(name);
+            if (index >= 0) return new Place(index, Math.max(0, ms));
+            if (count != names.size()) ms = 0;
+        }
+        return resolve(savedFile, ms, names.size());
+    }
+
+    static void save(SharedPreferences prefs, String key, int file, long ms, List<String> names) {
+        synchronized (prefs) {
+            prefs.edit().putInt(key + FILE, file).putLong(key + MS, ms).putString(key + NAME, names.get(file))
+                    .putInt(key + COUNT, names.size()).apply();
+        }
+    }
+
+    static void opened(SharedPreferences prefs, String treePref, String access, String key, long now) {
+        synchronized (prefs) {
+            prefs.edit().putString(treePref, access).putLong(key + OPENED, now).apply();
+        }
+    }
+
+    static long discovered(Map<String, ?> saved, SharedPreferences.Editor edit, String key, long now) {
+        String field = key + DISCOVERED;
+        long firstSeen = saved.get(field) instanceof Long date ? date : now;
+        if (!saved.containsKey(field)) edit.putLong(field, firstSeen);
+        return firstSeen;
+    }
+
+    static void applyDiscoveries(SharedPreferences prefs, SharedPreferences.Editor edit) {
+        synchronized (prefs) {
+            edit.apply();
+        }
+    }
+
+    static boolean hasPosition(Map<String, ?> prefs, String key) {
+        return prefs.containsKey(key + FILE) || prefs.containsKey(key + MS) || prefs.containsKey(key + NAME);
+    }
+
+    static LibraryCatalog.Progress progress(Map<String, ?> prefs, String key) {
+        Number file = number(prefs.get(key + FILE));
+        Number ms = number(prefs.get(key + MS));
+        Number opened = number(prefs.get(key + OPENED));
+        return new LibraryCatalog.Progress(Math.max(0, file.intValue()), Math.max(0, ms.longValue()),
+                hasPosition(prefs, key), opened.longValue());
+    }
+
+    private static Number number(Object value) {
+        return value instanceof Number n ? n : 0;
+    }
+
+    static void move(Context context, SharedPreferences prefs, Map<String, ?> saved, String key, String source, List<String> copies) {
+        synchronized (prefs) {
+            SharedPreferences.Editor edit = prefs.edit();
+            for (String old : copies) edit.putLong(old + MOVED, progress(saved, old).opened());
+            edit.remove(key + MOVED).remove(key + FILE).remove(key + MS).remove(key + OPENED).remove(key + NAME)
+                    .remove(key + COUNT).remove(key + TEXT_FROM);
+            if (saved.get(source + FILE) instanceof Integer file) edit.putInt(key + FILE, file);
+            if (saved.get(source + MS) instanceof Long ms) edit.putLong(key + MS, ms);
+            if (saved.get(source + OPENED) instanceof Long opened) edit.putLong(key + OPENED, opened);
+            if (saved.get(source + NAME) instanceof String name) edit.putString(key + NAME, name);
+            if (saved.get(source + COUNT) instanceof Integer count) edit.putInt(key + COUNT, count);
+            // The text may still wait for its copy from an even earlier folder
+            String text = saved.get(source + TEXT_FROM) instanceof String waiting ? waiting : source;
+            for (String old : copies) if (AddedText.of(context, text) == null) text = old;   // moved by a version that left the text behind
+            if (!text.equals(key) && !AddedText.copy(context, text, key)) edit.putString(key + TEXT_FROM, text);
+            edit.apply();
+        }
+    }
+
+    /** The text that could not be copied when the book moved, for example to a full phone. */
+    static void retryText(Context context, SharedPreferences prefs, String key) {
+        String source = prefs.getString(key + TEXT_FROM, null);
+        if (source != null && AddedText.copy(context, source, key)) textChosen(prefs, key);
+    }
+
+    /**
+     * The reader adds or removes the text here: the one that waits for its copy must not replace it.
+     * On disk before the text changes, or the end of the app in between would bring the waiting text back.
+     */
+    static void textChosen(SharedPreferences prefs, String key) {
+        prefs.edit().remove(key + TEXT_FROM).commit();
+    }
+}
