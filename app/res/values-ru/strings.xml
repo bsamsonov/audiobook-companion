@@ -16,6 +16,7 @@
     <string name="book_loading">Книга загружается…</string>
     <string name="book_failed">Не удалось открыть книгу: %s</string>
     <string name="book_folder_missing">её папку перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
+    <string name="book_no_access">нет доступа к папке. Выберите её заново.</string>
     <string name="no_audio">В папке нет звуковых файлов</string>
     <string name="no_text">В папке нет EPUB или FB2, а этот телефон не может записать текст с голоса: играет только звук</string>
     <string name="no_sync">Нет карты синхронизации: текст и звук идут сами по себе</string>

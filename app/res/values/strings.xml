@@ -16,6 +16,7 @@
     <string name="book_loading">Loading the book…</string>
     <string name="book_failed">Cannot open the book: %s</string>
     <string name="book_folder_missing">its folder was moved, renamed or deleted. Choose the book again in Books.</string>
+    <string name="book_no_access">no access to the folder. Choose it again.</string>
     <string name="no_audio">No audio files in the folder</string>
     <string name="no_text">No EPUB or FB2 in the folder, and this phone cannot write the text down from the voice: only the audio plays</string>
     <string name="no_sync">No sync map: the text and the audio go on their own</string>

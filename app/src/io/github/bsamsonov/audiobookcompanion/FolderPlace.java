@@ -11,8 +11,8 @@ import java.util.TreeMap;
  * The listening place kept in the folder of the book, for another phone or a new installation.
  *
  * <p>Clocks of phones are not to be trusted. A place carries the number of writings of every phone its writer knew of instead
- * (a version vector). A place that knows of everything this phone has written follows it and is taken, unless the book was
- * listened to here after that. If neither place knows of the other one, only the reader can tell where to go on.
+ * (a version vector). A place whose writer knew of the last one this phone shared with the folder follows it and is taken, unless
+ * the book was listened to here after that. If neither place knows of the other one, only the reader can tell where to go on.
  */
 final class FolderPlace {
     static final String NAME = "readalong.place.tsv";
@@ -34,8 +34,8 @@ final class FolderPlace {
         }
     }
 
-    /** What the phone knows: its place, the writings it knows of and the last place it shared with the folder. */
-    record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, String sharedName, long sharedMs) {}
+    /** What the phone knows: its place, the writings it knows of and the last place it shared with the folder, with what its writer knew. */
+    record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen, String sharedName, long sharedMs) {}
 
     /** copy: null if there is none or it is damaged; foreign: written by something else or a newer version, not to be touched. */
     record Found(String document, Copy copy, boolean foreign) {}
@@ -54,7 +54,8 @@ final class FolderPlace {
         if (knows(local.seen, copy.seen)) return moved ? Choice.WRITE : Choice.NOTHING;
         BookPlaces.Place there = copy.in(names);
         if (there == null) return Choice.NOTHING;
-        boolean follows = knows(copy.seen, local.seen) && !moved;
+        // The writer need not know of a place of this phone that the reader has already given up for the shared one
+        boolean follows = !moved && knows(copy.seen, local.sharedSeen);
         return follows || !here || same(local.place, there) ? Choice.TAKE : Choice.ASK;
     }
 

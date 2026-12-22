@@ -683,7 +683,10 @@ public class ReadAlongActivity extends ThemedActivity {
                 Log.e(TAG, "load: " + Trace.of(e));
                 error = e instanceof BookDocuments.FolderLoadingException
                         ? getString(R.string.library_folder_loading)
-                        : e instanceof BookDocuments.MissingFolderException ? getString(R.string.book_folder_missing) : String.valueOf(e.getMessage());
+                        : e instanceof BookDocuments.MissingFolderException ? getString(R.string.book_folder_missing)
+                        // After a new installation Android brings the settings back, but not the access to the folders
+                        : e instanceof SecurityException || e.getCause() instanceof SecurityException ? getString(R.string.book_no_access)
+                        : String.valueOf(e.getMessage());
             }
             Loaded result = l;
             String failed = error;

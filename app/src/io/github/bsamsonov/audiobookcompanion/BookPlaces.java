@@ -9,8 +9,8 @@ import java.util.Map;
 /** The saved places and visit dates, in the original preference namespace. */
 final class BookPlaces {
     static final String FILE = ".file", MS = ".ms", OPENED = ".opened", MOVED = ".moved", NAME = ".name", COUNT = ".count";
-    /** The writings of the place this phone knows of, and the last place shared with the folder of the book. */
-    private static final String SEEN = ".seen", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
+    /** The writings of the place this phone knows of, and the last place shared with the folder of the book with what its writer knew. */
+    private static final String SEEN = ".seen", SHARED_SEEN = ".sharedSeen", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
     private static final String DISCOVERED = ".discovered", TEXT_FROM = ".textFrom";
 
     record Place(int file, long ms) {}
@@ -48,13 +48,13 @@ final class BookPlaces {
 
     static FolderPlace.Local local(SharedPreferences prefs, String key, List<String> names) {
         synchronized (prefs) {
-            return new FolderPlace.Local(hasPosition(prefs.getAll(), key), read(prefs, key, names), seen(prefs, key),
+            return new FolderPlace.Local(hasPosition(prefs.getAll(), key), read(prefs, key, names), seen(prefs, key + SEEN), seen(prefs, key + SHARED_SEEN),
                     prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0));
         }
     }
 
-    private static Map<String, Long> seen(SharedPreferences prefs, String key) {
-        return FolderPlace.seen(prefs.getString(key + SEEN, ""));
+    private static Map<String, Long> seen(SharedPreferences prefs, String name) {
+        return FolderPlace.seen(prefs.getString(name, ""));
     }
 
     /** On disk before the folder has it, or the end of the app in between would make the place look like one of another phone. */
@@ -67,7 +67,8 @@ final class BookPlaces {
     /** This phone and the folder have the same place now, or the reader has preferred the one of the phone. */
     static void share(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
         synchronized (prefs) {
-            prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key), copy.seen()))).putString(key + SHARED_NAME, copy.name())
+            prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
+                    .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putString(key + SHARED_NAME, copy.name())
                     .putLong(key + SHARED_MS, copy.ms()).apply();
         }
     }
@@ -112,13 +113,15 @@ final class BookPlaces {
             SharedPreferences.Editor edit = prefs.edit();
             for (String old : copies) edit.putLong(old + MOVED, progress(saved, old).opened());
             edit.remove(key + MOVED).remove(key + FILE).remove(key + MS).remove(key + OPENED).remove(key + NAME)
-                    .remove(key + COUNT).remove(key + TEXT_FROM).remove(key + SEEN).remove(key + SHARED_NAME).remove(key + SHARED_MS);
+                    .remove(key + COUNT).remove(key + TEXT_FROM).remove(key + SEEN).remove(key + SHARED_SEEN)
+                    .remove(key + SHARED_NAME).remove(key + SHARED_MS);
             if (saved.get(source + FILE) instanceof Integer file) edit.putInt(key + FILE, file);
             if (saved.get(source + MS) instanceof Long ms) edit.putLong(key + MS, ms);
             if (saved.get(source + OPENED) instanceof Long opened) edit.putLong(key + OPENED, opened);
             if (saved.get(source + NAME) instanceof String name) edit.putString(key + NAME, name);
             if (saved.get(source + COUNT) instanceof Integer count) edit.putInt(key + COUNT, count);
             if (saved.get(source + SEEN) instanceof String seen) edit.putString(key + SEEN, seen);
+            if (saved.get(source + SHARED_SEEN) instanceof String seen) edit.putString(key + SHARED_SEEN, seen);
             if (saved.get(source + SHARED_NAME) instanceof String name) edit.putString(key + SHARED_NAME, name);
             if (saved.get(source + SHARED_MS) instanceof Long ms) edit.putLong(key + SHARED_MS, ms);
             // The text may still wait for its copy from an even earlier folder

@@ -21,7 +21,7 @@ final class FolderPlaceTest {
     }
 
     private static FolderPlace.Local local(int file, long ms, Map<String, Long> seen, String sharedName, long sharedMs) {
-        return new FolderPlace.Local(true, new BookPlaces.Place(file, ms), seen, sharedName, sharedMs);
+        return new FolderPlace.Local(true, new BookPlaces.Place(file, ms), seen, seen, sharedName, sharedMs);
     }
 
     private static FolderPlace.Copy parsed(String text) {
@@ -61,7 +61,7 @@ final class FolderPlaceTest {
     }
 
     private static void choices() {
-        FolderPlace.Local none = new FolderPlace.Local(false, new BookPlaces.Place(0, 0), Map.of(), null, 0);
+        FolderPlace.Local none = new FolderPlace.Local(false, new BookPlaces.Place(0, 0), Map.of(), Map.of(), null, 0);
         eq(NOTHING, FolderPlace.choose(none, null, NAMES));
         eq(TAKE, FolderPlace.choose(none, copy(OTHER, 1, 50_000), NAMES));
         // Only opened here, by this version or an earlier one
@@ -90,6 +90,11 @@ final class FolderPlaceTest {
         Map<String, Long> kept = FolderPlace.next(FolderPlace.together(MINE, APART), A);
         eq(Map.of(A, 3L, B, 1L), kept);
         eq(TAKE, FolderPlace.choose(local(2, 1, APART, "c.mp3", 1), copy(kept, 1, 50_000), NAMES));
+        // The reader took a place that knew nothing of this phone: the next one from there follows it
+        FolderPlace.Local taken = new FolderPlace.Local(true, new BookPlaces.Place(2, 1), FolderPlace.together(MINE, Map.of(B, 1L)), Map.of(B, 1L), "c.mp3", 1);
+        eq(NOTHING, FolderPlace.choose(taken, copy(Map.of(B, 1L), 2, 1), NAMES));
+        eq(TAKE, FolderPlace.choose(taken, copy(Map.of(B, 2L), 1, 7), NAMES));
+        eq(ASK, FolderPlace.choose(taken, copy(Map.of("00000000000000c3", 1L), 1, 7), NAMES));
         // Back to the beginning on purpose
         eq(WRITE, FolderPlace.choose(local(0, 0, MINE, "b.mp3", 50_000), copy(MINE, 1, 50_000), NAMES));
         // The same time in another file is another place
