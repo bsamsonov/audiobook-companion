@@ -96,16 +96,4 @@ final class DocumentFolder implements FolderCopy.Folder {
             }
         } catch (RuntimeException e) { throw new IOException(e); }
     }
-
-    String export(String name, byte[] bytes) throws IOException {
-        String id = create(name, "text/markdown");
-        try {
-            write(id, bytes);
-            for (var d : list()) if (d.id().equals(id)) return d.name();
-            throw new IOException("Cannot read the saved name");
-        } catch (IOException e) {
-            try { delete(id); } catch (IOException ignored) {}
-            throw e;
-        }
-    }
 }

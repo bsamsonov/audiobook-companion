@@ -68,9 +68,6 @@
     <string name="add_not_english">Текст не английский: с голосом сверяются только английские книги.</string>
     <string name="add_mismatch">Этот текст не подходит к записи. Остаётся распознанный.</string>
     <string name="remove_text">Убрать добавленную книгу</string>
-    <string name="save_heard">Сохранить текст (.md)</string>
-    <string name="saved_heard">Сохранён файл %s</string>
-    <string name="save_heard_failed">Не удалось сохранить текст: %s</string>
     <string name="folder_write_hint">Выберите папку ещё раз, чтобы распознанный текст хранился рядом с книгой.</string>
     <string name="remove_text_question">Убрать добавленный текст и вернуться к распознанному?</string>
     <string name="library">Книги</string>

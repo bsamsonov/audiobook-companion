@@ -55,7 +55,6 @@ The app uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and a
 [Zipformer model trained on LibriHeavy](https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-en-libriheavy-20230830-large-punct-case).
 It recognizes English audio locally, ahead of playback, and matches the words to the supplied text.
 With audio alone, it builds a readable transcript. Recognition progress is saved and can continue later.
-You can also export recognized text as Markdown from the contents dialog.
 
 With write access to the book folder, the app saves its own files there:
 

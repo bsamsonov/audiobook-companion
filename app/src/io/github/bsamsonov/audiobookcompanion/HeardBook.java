@@ -101,13 +101,9 @@ final class HeardBook {
     }
 
     static HeardBook of(String title, List<String> names, long[] durations, List<Part> parts, Labels labels) {
-        return of(title, names, durations, parts, labels, false);
-    }
-
-    static HeardBook of(String title, List<String> names, long[] durations, List<Part> parts, Labels labels, boolean export) {
         List<Part> ordered = new ArrayList<>(parts);
         ordered.sort(Comparator.comparingInt(Part::file).thenComparingLong(Part::from));
-        return new Assembly(ordered, labels, export).build(title, names, durations, ordered);
+        return new Assembly(ordered, labels).build(title, names, durations, ordered);
     }
 
     private static final long[] PAUSE = {Long.MAX_VALUE, 1400, 0, 800, 1000};
@@ -332,7 +328,6 @@ final class HeardBook {
 
     private static final class Assembly {
         final Labels labels;
-        final boolean export;
         final List<Block> blocks = new ArrayList<>();
         final List<Gap> gaps = new ArrayList<>();
         final List<Entry> headings = new ArrayList<>();
@@ -343,9 +338,8 @@ final class HeardBook {
         String[] firstWords;
         int size;
 
-        Assembly(List<Part> parts, Labels labels, boolean export) {
+        Assembly(List<Part> parts, Labels labels) {
             this.labels = labels;
-            this.export = export;
             int count = 0;
             for (Part p : parts) count += p.words().size();
             files = new int[count];
@@ -383,7 +377,7 @@ final class HeardBook {
                     long next = part < parts.size() && parts.get(part).file() == file ? parts.get(part).from()
                             : durations[file] > 0 ? durations[file] : Long.MAX_VALUE;
                     long hidden = text(file, words, first.from() <= Listened.JOIN_MS, toEnd, file + 1 < names.size(),
-                            !export && !toEnd && next - to >= SHOWN_GAP_MS);
+                            !toEnd && next - to >= SHOWN_GAP_MS);
                     if (hidden >= 0) to = hidden;   // every moment belongs to a word or to a gap
                 }
                 if (!toEnd) {
@@ -406,7 +400,7 @@ final class HeardBook {
         }
 
         private void gap(int file, long from, long to, boolean whole) {
-            if (!whole && to >= 0 && to - from < (export ? Listened.JOIN_MS : SHOWN_GAP_MS)) return;
+            if (!whole && to >= 0 && to - from < SHOWN_GAP_MS) return;
             boundary();
             gaps.add(new Gap(blocks.size(), file, from, to));
             blocks.add(new Block(Block.PARAGRAPH, 0, labels.gap(to < 0 ? -1 : Math.max(0, to - from)), null));

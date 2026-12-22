@@ -1001,7 +1001,6 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         grown = true;
-        if (contentsDialog != null && l != null && l.heard != null) contentsDialog.showSecond(l.heard.wordCount() > 0);
         if (loaded != null && loaded.live != null && loaded.map != null) loaded.map = loaded.live.snapshot();
     }
 
@@ -1373,10 +1372,7 @@ public class ReadAlongActivity extends ThemedActivity {
                         }
                     });
                 }, l.heard != null ? getString(R.string.add_text) : l.added ? getString(R.string.remove_text) : null,
-                () -> { if (loaded == l) changeText(l); },
-                l.heard != null ? getString(R.string.save_heard) : null,
-                () -> { if (loaded == l) saveHeard(l); });
-        if (l.heard != null) contentsDialog.showSecond(l.heard.wordCount() > 0);
+                () -> { if (loaded == l) changeText(l); });
         contentsDialog.dialog.setOnDismissListener(d -> { if (contentsDialog != null && contentsDialog.dialog == d) contentsDialog = null; });
     }
 
@@ -1399,25 +1395,6 @@ public class ReadAlongActivity extends ThemedActivity {
                     open(Uri.parse(l.access));
                 })
                 .setNegativeButton(R.string.no, null).show();
-    }
-
-    private void saveHeard(Loaded l) {
-        WORKER.execute(() -> {
-            String message;
-            try {
-                DocumentFolder folder = new DocumentFolder(getContentResolver(), Uri.parse(l.access));
-                byte[] bytes = HeardMarkdown.of(l.heard, heardLabels());
-                synchronized (FolderCopy.class) {
-                    if (!folder.writable()) message = getString(R.string.folder_write_hint);
-                    else message = getString(R.string.saved_heard, folder.export(l.folder + ".md", bytes));
-                }
-            } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "save recognised text: " + Trace.of(e));
-                message = getString(R.string.save_heard_failed, String.valueOf(e.getMessage()));
-            }
-            String result = message;
-            main.post(() -> Toast.makeText(this, result, Toast.LENGTH_LONG).show());
-        });
     }
 
     private void addText(Uri text) {

@@ -68,9 +68,6 @@
     <string name="add_not_english">The text is not English: only English books can be matched with the voice.</string>
     <string name="add_mismatch">This text does not match the voice. The recognized text stays.</string>
     <string name="remove_text">Remove the added book</string>
-    <string name="save_heard">Save the text (.md)</string>
-    <string name="saved_heard">Saved %s</string>
-    <string name="save_heard_failed">Could not save the text: %s</string>
     <string name="folder_write_hint">Choose the folder again to keep the recognized text next to each book.</string>
     <string name="remove_text_question">Remove the text you added and go back to the recognized one?</string>
     <string name="library">Books</string>

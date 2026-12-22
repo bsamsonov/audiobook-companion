@@ -132,7 +132,7 @@ final class LibraryScanner {
         List<String> audioNames = new ArrayList<>();
         long modified = 0;
         for (BookDocuments.Document document : files) {
-            // A provider changes the folder date even when only our progress is written.
+            // A provider changes the folder date even when only our progress is written. Version 0.1.0 also saved the recognized text as .md.
             if (FolderCopy.ownName(document.name()) || document.name().toLowerCase(java.util.Locale.ROOT).endsWith(".md")) continue;
             modified = Math.max(modified, document.modified());
             if (BookDocuments.audio(document)) {

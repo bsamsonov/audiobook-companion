@@ -36,7 +36,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 /**
  * The table of contents over the whole screen: a tree, the chapter being heard marked, when each one starts on the right,
- * and up to two more buttons at the bottom if the footers are not null.
+ * and one more button at the bottom if the footer is not null.
  */
 final class TocDialog {
     final Dialog dialog;
@@ -44,7 +44,6 @@ final class TocDialog {
     private TocTree tree;
     private List<TocTree.Node> visible;
     private boolean touched, scrolling;
-    private Button second;
 
     private TocDialog(Dialog dialog, ListView list, TocTree tree) {
         this.dialog = dialog;
@@ -55,10 +54,6 @@ final class TocDialog {
 
     /** No finger is on the list and it does not move: the rows may change. */
     boolean calm() { return !touched && !scrolling; }
-
-    void showSecond(boolean on) {
-        if (second != null) second.setVisibility(on ? View.VISIBLE : View.GONE);
-    }
 
     /** More chapters are known now; moved: the new number of an entry, by which the rows on the screen stay where they are. */
     void update(List<TocEntry> toc, int currentBlock, ToIntFunction<TocEntry> moved) {
@@ -73,8 +68,7 @@ final class TocDialog {
     }
 
     static TocDialog show(Activity a, List<TocEntry> toc, int currentBlock, Function<TocEntry, String> timeOf,
-                       Predicate<TocEntry> textOnly, Consumer<TocEntry> go, String footer, Runnable onFooter,
-                       String footer2, Runnable onFooter2) {
+                       Predicate<TocEntry> textOnly, Consumer<TocEntry> go, String footer, Runnable onFooter) {
         // Day and night come with the resources of the screen
         Dialog dialog = new Dialog(a, android.R.style.Theme_DeviceDefault_DayNight);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -125,16 +119,12 @@ final class TocDialog {
         };
         list.setAdapter(rows);
         content.addView(list, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
-        for (int i = 0; i < 2; i++) {   // the footers, one under the other
-            String label = i == 0 ? footer : footer2;
-            Runnable action = i == 0 ? onFooter : onFooter2;
-            if (label == null) continue;
+        if (footer != null) {
             Button button = Ui.button(a, false);
-            if (i == 1) shown.second = button;
-            button.setText(label);
+            button.setText(footer);
             button.setOnClickListener(v -> {
                 dialog.dismiss();
-                action.run();
+                onFooter.run();
             });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, Ui.dp(a, 56));
             params.setMargins(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8));
