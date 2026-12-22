@@ -302,6 +302,17 @@ final class ReadAlongPlayer {
         changed();
     }
 
+    /** To a place that is already the saved one: it stays also if its file cannot be opened now. */
+    void moveTo(int f, long ms) {
+        if (!loaded() || f < 0 || f >= uris.size()) return;
+        if (f != file) {
+            settledFile = f;
+            settledMs = ms;
+            rollback = true;
+        }
+        seek(f, ms);
+    }
+
     /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */
     private void markJump() {
         if (rollback) return;

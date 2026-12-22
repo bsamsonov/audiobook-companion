@@ -84,9 +84,12 @@ final class FolderPlaceTest {
         eq(ASK, FolderPlace.choose(moved, copy(APART, 2, 1), NAMES));
         eq(TAKE, FolderPlace.choose(still, copy(APART, 1, 50_000), NAMES));
         // An earlier copy came back
-        eq(NOTHING, FolderPlace.choose(still, copy(Map.of(A, 1L), 1, 7), NAMES));
+        eq(WRITE, FolderPlace.choose(still, copy(Map.of(A, 1L), 1, 7), NAMES));
         eq(WRITE, FolderPlace.choose(moved, copy(Map.of(A, 1L), 1, 7), NAMES));
-        // The reader kept the place of this phone: it follows both
+        // The reader kept the place of this phone, however near: it is written
+        eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 45_000), FolderPlace.together(MINE, APART), Map.of(), null, 0),
+                copy(APART, 1, 50_000), NAMES));
+        // It follows both
         Map<String, Long> kept = FolderPlace.next(FolderPlace.together(MINE, APART), A);
         eq(Map.of(A, 3L, B, 1L), kept);
         eq(TAKE, FolderPlace.choose(local(2, 1, APART, "c.mp3", 1), copy(kept, 1, 50_000), NAMES));
@@ -103,6 +106,15 @@ final class FolderPlaceTest {
         eq(WRITE, FolderPlace.choose(local(0, 0, MINE, "b.mp3", 50_000), copy(MINE, 1, 50_000), NAMES));
         // The same time in another file is another place
         eq(WRITE, FolderPlace.choose(local(2, 50_000, MINE, "b.mp3", 50_000), copy(MINE, 1, 50_000), NAMES));
+
+        // The file of the place has not arrived: where the book is opened meanwhile is not a place
+        FolderPlace.Local away = new FolderPlace.Local(true, null, MINE, MINE, "b.mp3", 50_000);
+        for (FolderPlace.Copy c : new FolderPlace.Copy[]{null, copy(MINE, 1, 50_000), copy(OTHER, 2, 1), copy(APART, 2, 1)})
+            eq(NOTHING, FolderPlace.choose(away, c, NAMES));
+        eq(true, BookPlaces.missing("b.mp3", 3, List.of("a.mp3", "c.mp3")));
+        eq(false, BookPlaces.missing("b.mp3", 3, NAMES));
+        eq(false, BookPlaces.missing("old.mp3", 3, NAMES));   // renamed
+        eq(false, BookPlaces.missing(null, 0, NAMES));   // of an earlier version
 
         // Renamed files, and a folder that has not arrived as a whole
         eq(new BookPlaces.Place(1, 7), new FolderPlace.Copy(OTHER, 5, 1, 3, 7, "old.mp3").in(NAMES));

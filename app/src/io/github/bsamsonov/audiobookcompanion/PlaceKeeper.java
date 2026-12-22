@@ -107,7 +107,7 @@ final class PlaceKeeper {
                     case ASK -> screen.ask(copy.in(b.names), copy.time(), BookPlaces.read(prefs, b.key, b.names),
                             () -> { if (b == book) take(b, copy); },
                             () -> {
-                                BookPlaces.share(prefs, b.key, copy);
+                                BookPlaces.keep(prefs, b.key, copy);
                                 publish(b);
                             });
                     default -> {}
@@ -127,7 +127,7 @@ final class PlaceKeeper {
         BookPlaces.share(prefs, b.key, copy);
         if (same) return;
         Log.d(TAG, "place from the folder: file " + place.file() + ", " + place.ms() + " ms");
-        if (b.key.equals(player.key())) player.seek(place.file(), place.ms());
+        if (b.key.equals(player.key())) player.moveTo(place.file(), place.ms());
         if (screen != null) screen.taken(place);
     }
 

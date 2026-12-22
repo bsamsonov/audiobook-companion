@@ -36,7 +36,7 @@ final class FolderPlace {
         }
     }
 
-    /** What the phone knows: its place, the writings it knows of and the last place it shared with the folder, with what its writer knew. */
+    /** What the phone knows: its place (null while its file is missing), the writings it knows of and the last place it shared with the folder, with what its writer knew. */
     record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen, String sharedName, long sharedMs) {}
 
     /** copy: null if there is none or it is damaged; foreign: written by something else or a newer version, not to be touched. */
@@ -47,6 +47,7 @@ final class FolderPlace {
     private FolderPlace() {}
 
     static Choice choose(Local local, Copy copy, List<String> names) {
+        if (local.place == null) return Choice.NOTHING;
         boolean shared = !local.seen.isEmpty();
         // A book only opened and never listened to must not hide the place of another phone
         boolean here = local.saved && (shared || local.place.file() > 0 || local.place.ms() >= SAME_MS);
@@ -54,7 +55,11 @@ final class FolderPlace {
         String name = names.get(local.place.file());
         long on = local.place.ms() - local.sharedMs;
         boolean moved = here && !(shared && name.equals(local.sharedName) && on < SAME_MS && on > -BACK_MS);
-        if (knows(local.seen, copy.seen)) return moved ? Choice.WRITE : Choice.NOTHING;
+        if (knows(local.seen, copy.seen)) {
+            // An earlier copy of the file came back
+            boolean older = here && knows(local.sharedSeen, copy.seen) && !knows(copy.seen, local.sharedSeen);
+            return moved || older ? Choice.WRITE : Choice.NOTHING;
+        }
         BookPlaces.Place there = copy.in(names);
         if (there == null) return Choice.NOTHING;
         // The writer need not know of a place of this phone that the reader has already given up for the shared one

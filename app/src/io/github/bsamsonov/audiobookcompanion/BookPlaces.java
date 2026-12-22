@@ -39,8 +39,19 @@ final class BookPlaces {
         return resolve(savedFile, ms, names.size());
     }
 
+    /** The folder has other files now, and not the one of the place: it may still be on its way. */
+    static boolean missing(String name, int count, List<String> names) {
+        return name != null && !names.contains(name) && count != names.size();
+    }
+
+    private static boolean missing(SharedPreferences prefs, String key, List<String> names) {
+        return missing(prefs.getString(key + NAME, null), prefs.getInt(key + COUNT, 0), names);
+    }
+
     static void save(SharedPreferences prefs, String key, int file, long ms, List<String> names) {
         synchronized (prefs) {
+            // The book only stands where it was opened while the file of the place is missing
+            if (missing(prefs, key, names) && FolderPlace.same(new Place(file, ms), read(prefs, key, names))) return;
             prefs.edit().putInt(key + FILE, file).putLong(key + MS, ms).putString(key + NAME, names.get(file))
                     .putInt(key + COUNT, names.size()).apply();
         }
@@ -48,7 +59,8 @@ final class BookPlaces {
 
     static FolderPlace.Local local(SharedPreferences prefs, String key, List<String> names) {
         synchronized (prefs) {
-            return new FolderPlace.Local(hasPosition(prefs.getAll(), key), read(prefs, key, names), seen(prefs, key + SEEN), seen(prefs, key + SHARED_SEEN),
+            return new FolderPlace.Local(hasPosition(prefs.getAll(), key), missing(prefs, key, names) ? null : read(prefs, key, names),
+                    seen(prefs, key + SEEN), seen(prefs, key + SHARED_SEEN),
                     prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0));
         }
     }
@@ -64,7 +76,15 @@ final class BookPlaces {
         }
     }
 
-    /** This phone and the folder have the same place now, or the reader has preferred the one of the phone. */
+    /** The reader has preferred the place of this phone to the one of the folder: it is still to be written there. */
+    static void keep(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
+        synchronized (prefs) {
+            prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
+                    .remove(key + SHARED_SEEN).remove(key + SHARED_NAME).remove(key + SHARED_MS).apply();
+        }
+    }
+
+    /** This phone and the folder have the same place now. */
     static void share(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
         synchronized (prefs) {
             prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
