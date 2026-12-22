@@ -35,6 +35,9 @@ if [ "${1:-}" = "release" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
         echo "RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE must name existing files" >&2; exit 1; }
     RELEASE_KEYSTORE="$(realpath "$RELEASE_KEYSTORE")"
     RELEASE_KEYSTORE_PASS_FILE="$(realpath "$RELEASE_KEYSTORE_PASS_FILE")"
+    # The published sources are those of the commit, with the kit it names.
+    [ -z "$(git -C .. status --porcelain)" ] || {
+        echo "A signed release needs a clean tree and the kit of the commit (git submodule update)" >&2; exit 1; }
 fi
 # An extension with a translation source of your own.
 SEAM_SRC=src-public
