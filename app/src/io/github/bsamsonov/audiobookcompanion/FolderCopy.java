@@ -96,27 +96,20 @@ final class FolderCopy {
         boolean heard = sound instanceof HeardText;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8))) {
             String head = reader.readLine();
-            if (heard ? !"#heard\t1".equals(head) : !head.startsWith("#live\t2\t")) return of(Kind.FOREIGN);
-            boolean otherText = !heard && !((LiveMap) sound).head().equals(head);
-            int words = 0;
-            if (otherText) {
-                String[] fields = head.split("\t", -1);
-                if (fields.length != 4 || (words = Integer.parseInt(fields[2])) < 0) return of(Kind.DAMAGED);
-                Long.parseUnsignedLong(fields[3], 16);
-            }
+            if (heard ? !sound.head().equals(head) : !LiveMap.Head.is(head)) return of(Kind.FOREIGN);
+            boolean otherText = !sound.head().equals(head);
+            int words = otherText ? LiveMap.Head.parse(head).words() : 0;
             for (int f = 0; f < sound.files(); f++) {
                 String line = reader.readLine();
                 if (line == null) return of(Kind.DAMAGED);
-                if (!line.startsWith("#audio\t")) return of(line.startsWith("#part\t") || line.equals("#end") ? Kind.FOREIGN : Kind.DAMAGED);
-                int durationAt = line.lastIndexOf('\t'), sizeAt = line.lastIndexOf('\t', durationAt - 1);
-                if (sizeAt < 7) return of(Kind.DAMAGED);
-                String expected = heard ? HeardText.escape(sound.names.get(f)) : sound.names.get(f);
-                if (!line.substring(7, sizeAt).equals(expected) || Long.parseLong(line.substring(sizeAt + 1, durationAt)) != sound.sizes[f]) return of(Kind.FOREIGN);
-                if (Long.parseLong(line.substring(durationAt + 1)) < 0) return of(Kind.DAMAGED);
+                if (!Listened.AudioLine.is(line)) return of(line.startsWith("#part\t") || line.equals("#end") ? Kind.FOREIGN : Kind.DAMAGED);
+                Listened.AudioLine audio = Listened.AudioLine.parse(line);
+                if (!sound.sameAudio(audio, f)) return of(Kind.FOREIGN);
+                audio.ms();   // a wrong one: damaged
             }
             String next = reader.readLine();
             if (next == null) return of(Kind.DAMAGED);
-            if (next.startsWith("#audio\t")) return of(Kind.FOREIGN);
+            if (Listened.AudioLine.is(next)) return of(Kind.FOREIGN);
             if (otherText) return of(((LiveMap) sound).validOtherText(new ByteArrayInputStream(bytes), head, words)
                     ? Kind.OTHER_TEXT : Kind.DAMAGED);
         } catch (IllegalArgumentException e) {

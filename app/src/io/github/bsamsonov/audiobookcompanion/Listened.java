@@ -36,6 +36,40 @@ abstract class Listened<S extends Listened.Stretch> {
         durations = new long[sizes.length];
     }
 
+    /** The line of an audio file at the top of a saved file. A name may have tabs in it: the numbers are found from the end. */
+    record AudioLine(String name, String size, String duration) {
+        private static final String START = "#audio\t";
+
+        static boolean is(String line) { return line.startsWith(START); }
+
+        static AudioLine parse(String line) {
+            int durationAt = line.lastIndexOf('\t'), sizeAt = line.lastIndexOf('\t', durationAt - 1);
+            if (!is(line) || sizeAt < START.length()) throw new IllegalArgumentException("Not an audio line");
+            return new AudioLine(line.substring(START.length(), sizeAt), line.substring(sizeAt + 1, durationAt), line.substring(durationAt + 1));
+        }
+
+        /** The length of the file, 0 if it is not known. */
+        long ms() {
+            long ms = Long.parseLong(duration);
+            if (ms < 0) throw new IllegalArgumentException("Negative duration");
+            return ms;
+        }
+    }
+
+    final String audioLine(int f) {
+        return AudioLine.START + savedName(f) + "\t" + sizes[f] + "\t" + durations[f] + "\n";
+    }
+
+    final boolean sameAudio(AudioLine line, int f) {
+        return line.name.equals(savedName(f)) && Long.parseLong(line.size) == sizes[f];
+    }
+
+    /** The name of an audio file as it is written in the saved file. */
+    String savedName(int f) { return names.get(f); }
+
+    /** The first line of the saved file. */
+    abstract String head();
+
     abstract void write(OutputStream out) throws IOException;
 
     /** False, and nothing changes, if what is saved is damaged or belongs to something else. */

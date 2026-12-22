@@ -173,12 +173,14 @@ final class HeardText extends Listened<HeardText.Stretch> {
         }
     }
 
+    @Override String head() { return "#heard\t1"; }
+
+    @Override String savedName(int f) { return escape(names.get(f)); }
+
     synchronized void write(OutputStream out) throws IOException {
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
-        writer.write("#heard\t1\n");
-        for (int f = 0; f < files(); f++) {
-            writer.write("#audio\t" + escape(names.get(f)) + "\t" + sizes[f] + "\t" + durations[f] + "\n");
-        }
+        writer.write(head() + "\n");
+        for (int f = 0; f < files(); f++) writer.write(audioLine(f));
         for (Part p : snapshot()) {
             writer.write("#part\t" + p.file + "\t" + p.from + "\t" + p.to + "\t" + (p.toEnd ? 1 : 0) + "\n");
             for (Word w : p.words) {
@@ -196,12 +198,13 @@ final class HeardText extends Listened<HeardText.Stretch> {
         List<Stretch> read = new ArrayList<>();
         long[] lengths = new long[durations.length];
         try {
-            if (!"#heard\t1".equals(reader.readLine())) return false;
+            if (!head().equals(reader.readLine())) return false;
             for (int f = 0; f < files(); f++) {
                 String line = reader.readLine();
-                String prefix = "#audio\t" + escape(names.get(f)) + "\t" + sizes[f] + "\t";
-                if (line == null || !line.startsWith(prefix)) return false;
-                lengths[f] = nonnegative(line.substring(prefix.length()));
+                if (line == null) return false;
+                AudioLine audio = AudioLine.parse(line);
+                if (!sameAudio(audio, f)) return false;
+                lengths[f] = audio.ms();
             }
             Stretch s = null;
             List<Word> words = new ArrayList<>();

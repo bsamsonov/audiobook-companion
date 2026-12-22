@@ -209,13 +209,26 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
 
     // ---------------------------------------------------------------- the file
 
-    String head() { return "#live\t2\t" + book.size() + "\t" + Long.toHexString(book.fingerprint()); }
+    /** The first line of a map, whatever its text is. */
+    record Head(int words, long fingerprint) {
+        private static final String START = "#live\t2\t";
+
+        static boolean is(String line) { return line.startsWith(START); }
+
+        static Head parse(String line) {
+            String[] fields = line.split("\t", -1);
+            if (!is(line) || fields.length != 4) throw new IllegalArgumentException("Not the head of a map");
+            Head head = new Head(Integer.parseInt(fields[2]), Long.parseUnsignedLong(fields[3], 16));
+            if (head.words < 0) throw new IllegalArgumentException("Negative number of words");
+            return head;
+        }
+    }
+
+    @Override String head() { return Head.START + book.size() + "\t" + Long.toHexString(book.fingerprint()); }
 
     synchronized void write(OutputStream out) throws IOException {
         StringBuilder b = new StringBuilder(head()).append('\n');
-        for (int f = 0; f < names.size(); f++) {
-            b.append("#audio\t").append(names.get(f)).append('\t').append(sizes[f]).append('\t').append(durations[f]).append('\n');
-        }
+        for (int f = 0; f < names.size(); f++) b.append(audioLine(f));
         for (Stretch s : stretches) {
             b.append("#part\t").append(s.file).append('\t').append(s.from).append('\t').append(s.to).append('\t')
                     .append(s.toEnd ? 1 : 0).append('\n');
@@ -244,10 +257,9 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         try {
             if (!head.equals(reader.readLine())) return false;
             for (int f = 0; f < names.size(); f++) {
-                String line = reader.readLine(), start = "#audio\t" + names.get(f) + "\t" + sizes[f] + "\t";
-                if (line == null || !line.startsWith(start)) return false;
-                lengths[f] = Long.parseLong(line.substring(start.length()));
-                if (lengths[f] < 0) return false;
+                AudioLine audio = AudioLine.parse(reader.readLine());
+                if (!sameAudio(audio, f)) return false;
+                lengths[f] = audio.ms();
             }
             HeardWords marks = new HeardWords();
             Stretch s = null;
