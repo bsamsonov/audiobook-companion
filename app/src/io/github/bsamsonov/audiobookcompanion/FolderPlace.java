@@ -19,6 +19,8 @@ final class FolderPlace {
     private static final String MIME = "application/octet-stream", HEAD = "#place\t1\n", END = "#end\n";
     /** The player comes back to a place with an error of some milliseconds. */
     static final long SAME_MS = 1000;
+    /** A word card closed without listening takes the voice back to the start of its sentence. */
+    private static final long BACK_MS = 15_000;
 
     /** time: when it was written, only to be shown. */
     record Copy(Map<String, Long> seen, long time, int file, int count, long ms, String name) {
@@ -50,7 +52,8 @@ final class FolderPlace {
         boolean here = local.saved && (shared || local.place.file() > 0 || local.place.ms() >= SAME_MS);
         if (copy == null) return here ? Choice.WRITE : Choice.NOTHING;
         String name = names.get(local.place.file());
-        boolean moved = here && !(shared && name.equals(local.sharedName) && Math.abs(local.place.ms() - local.sharedMs) < SAME_MS);
+        long on = local.place.ms() - local.sharedMs;
+        boolean moved = here && !(shared && name.equals(local.sharedName) && on < SAME_MS && on > -BACK_MS);
         if (knows(local.seen, copy.seen)) return moved ? Choice.WRITE : Choice.NOTHING;
         BookPlaces.Place there = copy.in(names);
         if (there == null) return Choice.NOTHING;

@@ -95,6 +95,10 @@ final class FolderPlaceTest {
         eq(NOTHING, FolderPlace.choose(taken, copy(Map.of(B, 1L), 2, 1), NAMES));
         eq(TAKE, FolderPlace.choose(taken, copy(Map.of(B, 2L), 1, 7), NAMES));
         eq(ASK, FolderPlace.choose(taken, copy(Map.of("00000000000000c3", 1L), 1, 7), NAMES));
+        // Back to the start of the sentence after a word card: not listened to
+        FolderPlace.Local back = local(1, 45_000, MINE, "b.mp3", 50_000);
+        eq(NOTHING, FolderPlace.choose(back, copy(MINE, 1, 50_000), NAMES));
+        eq(TAKE, FolderPlace.choose(back, copy(OTHER, 2, 1), NAMES));
         // Back to the beginning on purpose
         eq(WRITE, FolderPlace.choose(local(0, 0, MINE, "b.mp3", 50_000), copy(MINE, 1, 50_000), NAMES));
         // The same time in another file is another place
