@@ -261,7 +261,7 @@ final class HeardText extends Listened<HeardText.Stretch> {
         return s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r");
     }
 
-    private static String unescape(String s) {
+    static String unescape(String s) {
         StringBuilder value = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

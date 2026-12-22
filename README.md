@@ -61,10 +61,12 @@ With write access to the book folder, the app saves its own files there:
 
 - `readalong.map.tsv` — sync map for audio with text.
 - `readalong.heard.tsv` — recognized words for audio without text.
+- `readalong.place.tsv` — listening position.
 - `readalong.map.tmp.tsv` and `readalong.heard.tmp.tsv` — temporary files used while saving.
 
-Copy the book folder to take the recognition progress with you. The app can also keep these data in its own storage.
-Listening position is stored in the app.
+Copy the book folder, or keep it synchronized between devices, to take the recognition progress and the listening position with you.
+The app also keeps these data in its own storage. If a book was listened to on two devices since the last exchange, the app asks
+where to continue.
 
 ### On a PC
 

@@ -225,16 +225,19 @@ final class LibraryDialog {
         return book.folder();
     }
 
+    static String position(Activity activity, int file, long ms) {
+        long seconds = ms / 1000;
+        String time = String.format(Locale.getDefault(), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        return activity.getString(R.string.library_position, file + 1, time);
+    }
+
     private String state(LibraryCatalog.Entry book) {
         LibraryCatalog.Progress progress = LibraryCatalog.progress(saved, book.key());
         String status = book.identity().equals(current) ? activity.getString(R.string.library_current)
                 : progress.opened() != 0 || progress.saved() ? activity.getString(R.string.library_recent)
                 : activity.getString(R.string.library_new);
         if (progress.saved()) {
-            long seconds = progress.ms() / 1000;
-            String time = String.format(Locale.getDefault(), "%d:%02d:%02d",
-                    seconds / 3600, seconds / 60 % 60, seconds % 60);
-            status += " · " + activity.getString(R.string.library_position, progress.file() + 1, time);
+            status += " · " + position(activity, progress.file(), progress.ms());
         }
         return status;
     }

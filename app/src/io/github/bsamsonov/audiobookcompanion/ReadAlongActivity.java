@@ -31,6 +31,7 @@ import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ImageSpan;
 import android.text.style.UnderlineSpan;
+import android.text.format.DateUtils;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.GestureDetector;
@@ -95,6 +96,9 @@ public class ReadAlongActivity extends ThemedActivity {
         /** Where live or heard is kept. */
         File liveFile;
         FolderCopy folderCopy;
+        /** The place found in the folder; null after it was looked at, or if it could not be read. */
+        FolderPlace.Found place;
+        DocumentFolder documents;
         List<Uri> audio = new ArrayList<>();
         List<String> names = new ArrayList<>();
 
@@ -114,6 +118,20 @@ public class ReadAlongActivity extends ThemedActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private ReadAlongPlayer player;
     private MapMaker maker;
+    private PlaceKeeper places;
+    private AlertDialog placeDialog;
+    private final PlaceKeeper.Screen placeScreen = new PlaceKeeper.Screen() {
+        @Override public boolean ready() { return started && !loadingBook && !card.isOpen() && placeDialog == null; }
+
+        @Override public void taken(BookPlaces.Place place) {
+            Toast.makeText(ReadAlongActivity.this, getString(R.string.place_taken,
+                    LibraryDialog.position(ReadAlongActivity.this, place.file(), place.ms())), Toast.LENGTH_LONG).show();
+        }
+
+        @Override public void ask(BookPlaces.Place folder, long written, BookPlaces.Place phone, Runnable take, Runnable keep) {
+            askPlace(folder, written, phone, take, keep);
+        }
+    };
     private SpeechModel speech;
     private final Runnable liveListener = this::liveChanged, speechListener = this::startLive;
     private SharedPreferences prefs;
@@ -185,6 +203,7 @@ public class ReadAlongActivity extends ThemedActivity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         player = ReadAlongPlayer.get(this);
         maker = MapMaker.get(this);
+        places = PlaceKeeper.get(this);
         speech = SpeechModel.get(this);
         speech.addListener(speechListener);
         prefs = getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
@@ -500,6 +519,7 @@ public class ReadAlongActivity extends ThemedActivity {
         super.onStart();
         started = true;
         maker.show(liveListener);
+        places.show(placeScreen);
         if (loaded != null && loaded.outdated && !loadingBook) open(Uri.parse(loaded.access));   // the last try failed
         else liveChanged();   // it may have grown behind a dark screen
         card.onStart();
@@ -517,6 +537,7 @@ public class ReadAlongActivity extends ThemedActivity {
         card.onStop();
         main.removeCallbacks(ticker);
         player.save();
+        places.hide(placeScreen);
         super.onStop();
     }
 
@@ -532,6 +553,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (library != null) library.dismiss();
         card.onDestroy();
         if (menuDialog != null) menuDialog.dismiss();
+        if (placeDialog != null) placeDialog.dismiss();
         player.setSkipper(null);
         super.onDestroy();
     }
@@ -778,13 +800,16 @@ public class ReadAlongActivity extends ThemedActivity {
         folder = new BookDocuments.Folder(audio, folder.text(), folder.sync());
         l.names = folder.names();
         l.audio = folder.uris(tree);
+        l.documents = new DocumentFolder(cr, tree);
+        try { l.place = FolderPlace.read(l.documents); }
+        catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         if (l.book != null && l.map == null && SpeechModel.supported(this)) {
             BookWords words = AddedText.words(l.book);
             if (words.english()) {
                 l.live = new LiveMap(words, l.folder, l.names, folder.sizes());
                 l.liveFile = MapMaker.file(this, l.key);
                 LiveMap live = l.live;
-                l.folderCopy = new FolderCopy(new DocumentFolder(cr, tree), l.liveFile, getNoBackupFilesDir(),
+                l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
                         () -> new LiveMap(words, l.folder, l.names, live.sizes));
                 restore(l);
             }
@@ -793,7 +818,7 @@ public class ReadAlongActivity extends ThemedActivity {
             l.heard = new HeardText(l.folder, l.names, folder.sizes());
             l.liveFile = MapMaker.heardFile(this, l.key);
             HeardText heard = l.heard;
-            l.folderCopy = new FolderCopy(new DocumentFolder(cr, tree), l.liveFile, getNoBackupFilesDir(),
+            l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
                     () -> new HeardText(l.folder, l.names, heard.sizes));
             restore(l);
             put(l, assemble(l));
@@ -808,8 +833,21 @@ public class ReadAlongActivity extends ThemedActivity {
         catch (IOException e) { Log.w(TAG, "saved map: " + Trace.of(e)); }
     }
 
+    /** The book was listened to on this phone and elsewhere since they last had the same place. */
+    private void askPlace(BookPlaces.Place folder, long written, BookPlaces.Place phone, Runnable take, Runnable keep) {
+        String date = DateUtils.formatDateTime(this, written,
+                DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_ALL);
+        placeDialog = new AlertDialog.Builder(this).setTitle(R.string.place_question)
+                .setMessage(getString(R.string.place_two, LibraryDialog.position(this, folder.file(), folder.ms()), date,
+                        LibraryDialog.position(this, phone.file(), phone.ms())))
+                .setPositiveButton(R.string.place_folder, (d, w) -> take.run())
+                .setNegativeButton(R.string.place_phone, (d, w) -> keep.run()).show();
+        placeDialog.setOnDismissListener(d -> { if (placeDialog == d) placeDialog = null; });
+    }
+
     /** The book goes away: the card must not bring it back with its Continue. */
     private void closeCardForGood() {
+        if (placeDialog != null) placeDialog.dismiss();
         cancelSelection();
         selectionAnchor = null;
         touching = false;
@@ -839,7 +877,10 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!l.syncWarning.isEmpty()) Toast.makeText(this, l.syncWarning, Toast.LENGTH_LONG).show();
         l.syncWarning = "";   // once, not after every turn of the phone
         showEmpty(false);
+        places.open(l.key, l.names, l.documents, l.place);
+        l.place = null;   // the same book is shown again after a turn of the phone
         player.load(l.key, l.title, l.audio, l.names);
+        places.check();
         startLive();
         if (started) maker.show(liveListener);
         marked = shown = null;

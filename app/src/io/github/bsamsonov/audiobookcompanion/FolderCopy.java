@@ -85,7 +85,7 @@ final class FolderCopy {
     }
 
     static boolean ownName(String name) {
-        return name.matches("(?i)readalong\\.(heard|map)(\\.tmp)?( \\(\\d+\\))?\\.tsv( \\(\\d+\\))?");
+        return name.matches("(?i)readalong\\.(heard|map|place)(\\.tmp)?( \\(\\d+\\))?\\.tsv( \\(\\d+\\))?");
     }
 
     private static Copy of(Kind kind) { return new Copy(kind, null, 0); }

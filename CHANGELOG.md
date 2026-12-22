@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The listening position is also kept in the book folder: it survives a new installation and goes to another device with the folder.
+
 ## 0.1.0 (2026-12-22)
 
 The first public version.
