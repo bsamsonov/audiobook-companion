@@ -5,8 +5,7 @@ import java.lang.reflect.Proxy;
 import java.util.*;
 
 /**
- * How the way back of a word card is kept with the place (see {@link FolderPlace.Return}). Needs android.jar for the interface of
- * the preferences.
+ * The way back of a word card is not listening. Needs android.jar for the interface of the preferences.
  */
 final class CardReturnAndroidTest {
     static SharedPreferences prefs(Map<String, Object> m) {
@@ -31,29 +30,21 @@ final class CardReturnAndroidTest {
         Map<String, Object> m = new HashMap<>();
         SharedPreferences p = prefs(m);
         List<String> names = List.of("a.mp3", "b.mp3");
-        var copy = new FolderPlace.Copy(Map.of("00000000000000a1", 1L), 1, 1, 2, 50_000, "b.mp3");
+        String phone = "00000000000000a1";
+        var copy = FolderPlace.Copy.of(phone, 7, new BookPlaces.Place(1, 50_000), names);
+        var gone = new FolderPlace.Look(new FolderPlace.Found(null, null, false), Set.copyOf(names), true, null);
         BookPlaces.save(p, "k", 1, 50_000, names);
-        BookPlaces.share(p, "k", copy, names);
-        BookPlaces.save(p, "k", 1, 5_000, names);   // seek
-        BookPlaces.returned(p, "k", 1, 50_000, 5_000);
-        eq(FolderPlace.Choice.NOTHING, FolderPlace.choose(BookPlaces.local(p, "k", names), copy, names));
-        BookPlaces.save(p, "k", 1, 5_300, names);   // the same place saved again
-        eq(FolderPlace.Choice.NOTHING, FolderPlace.choose(BookPlaces.local(p, "k", names), copy, names));
-        BookPlaces.returned(p, "k", 1, 5_300, 4_000);   // one more card
-        eq(new FolderPlace.Return(1, 50_000, 4_000), BookPlaces.local(p, "k", names).returned());
-        BookPlaces.save(p, "k", 1, 10_000, names);   // played on
-        eq(null, BookPlaces.local(p, "k", names).returned());
-        // The folder was still being written when the card was closed: the written place is the one the way back began at
+        BookPlaces.share(p, "k", copy, names, phone);
+        // The card took the voice back to the start of a long sentence: it is not listening, a deleted file is still a deleted one
         BookPlaces.save(p, "k", 1, 5_000, names);
-        BookPlaces.returned(p, "k", 1, 50_000, 5_000);
-        BookPlaces.share(p, "k", copy, names);
-        eq(FolderPlace.Choice.NOTHING, FolderPlace.choose(BookPlaces.local(p, "k", names), copy, names));
-        BookPlaces.returned(p, "k", 1, 10_000, 5_000);
-        BookPlaces.share(p, "k", copy, names);
-        eq(null, BookPlaces.local(p, "k", names).returned());
-        BookPlaces.returned(p, "k", 1, 10_000, 5_000);
-        BookPlaces.keep(p, "k", copy);
-        eq(null, BookPlaces.local(p, "k", names).returned());
+        eq(FolderPlace.Choice.FORGET, FolderPlace.choose(BookPlaces.local(p, "k", names), gone, phone, false, names));
+        // And another phone that has gone on since is followed
+        var other = FolderPlace.Copy.of("00000000000000b2", 5, new BookPlaces.Place(1, 90_000), names);
+        var changed = new FolderPlace.Look(new FolderPlace.Found("id", other, false), Set.copyOf(names), false, null);
+        eq(FolderPlace.Choice.TAKE, FolderPlace.choose(BookPlaces.local(p, "k", names), changed, phone, false, names));
+        // Played on
+        BookPlaces.save(p, "k", 1, 60_000, names);
+        eq(FolderPlace.Choice.WRITE, FolderPlace.choose(BookPlaces.local(p, "k", names), gone, phone, false, names));
         System.out.println("CardReturnAndroidTest: OK");
     }
 }
