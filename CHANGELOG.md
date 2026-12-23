@@ -17,6 +17,9 @@
 - A word whose accent is a separate character, such as `naïve` in some books, is selected as a whole and found in the dictionary. A PDF named as a book gives a message instead of broken text.
 - A download of the speech model that was cut off goes on from where it stopped instead of starting over.
 - A file that cannot be opened or played is reported in a short message, without technical details.
+- Words are saved to AnkiDroid also when the note type has fields or card templates of your own. When it was changed so that this is not possible, the card names the note type.
+- The word card no longer makes up a "not: ..." translation for a name such as `Unwin` inside a sentence.
+- Android 12 and later: the day or night theme restored from a backup is applied again.
 
 ## 0.1.0 (2026-12-22)
 
