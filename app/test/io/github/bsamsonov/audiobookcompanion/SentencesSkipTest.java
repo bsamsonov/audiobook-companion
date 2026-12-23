@@ -76,6 +76,33 @@ final class SentencesSkipTest {
         skip(map, null, 0, 22_501, -1, 0, 20_000);
     }
 
+    /** A sentence that begins in one file and ends in the next: its time runs over the border. */
+    private static void acrossFiles() throws IOException {
+        String words = FIRST + SECOND + "0 58000 0 30\n1 500 0 36\n1 4000 0 42\n1 6000 1 0\n1 7000 1 4\n";
+        SyncMap map = map(words);
+        skip(map, null, 1, 3000, -1, 0, 58_000);
+        skip(map, null, 1, 501, -1, 0, 58_000);
+        skip(map, null, 1, 500, -1, 0, 10_000);   // 2 s of the first file and 0.5 s of this one
+        skip(map, null, 0, 59_999, -1, 0, 10_000);
+        skip(map, null, 1, 3000, 1, 1, 6000);
+        // The length of the first file is not known: only the time in this file counts
+        map = SyncMap.read(new ByteArrayInputStream(("#sync\t1\n#audio\ta.mp3\t0\n#audio\tb.mp3\t60000\n"
+                + words.replace(' ', '\t')).getBytes(StandardCharsets.UTF_8)));
+        skip(map, null, 1, 2500, -1, 0, 10_000);
+        skip(map, null, 1, 2501, -1, 0, 58_000);
+    }
+
+    /** Forward never leads back: after the last sentence there is nothing to go to, and the jump is by time. */
+    private static void end() throws IOException {
+        SyncMap map = map(FIRST + SECOND + THIRD + REST);
+        none(map, null, 1, 9000, 1);
+        none(map, null, 1, 10_000, 1);
+        none(map, null, 1, 59_000, 1);
+        // The last sentence is not read aloud
+        map = map(FIRST + SECOND + THIRD + "1 1000 1 0\n1 2000 1 4\n1 3000 1 11\n");
+        none(map, null, 1, 2000, 1);
+    }
+
     /** A map that is still being made: the first 13 s of the first file have been listened to. */
     private static void partial() {
         SyncMap map = new SyncMap("Book", List.of("a.mp3", "b.mp3"), new long[]{60_000, 60_000},
@@ -109,6 +136,8 @@ final class SentencesSkipTest {
         eq(5, SENTENCES.size());
         whole();
         unheardSentence();
+        acrossFiles();
+        end();
         partial();
         partialEnd();
         System.out.println("SentencesSkipTest: OK");

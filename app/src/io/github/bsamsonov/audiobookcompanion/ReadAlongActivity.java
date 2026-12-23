@@ -1797,7 +1797,8 @@ public class ReadAlongActivity extends ThemedActivity {
         long[] t = unmade ? null
                 : loaded.sentences.skip(loaded.map, loaded::timeOf, loaded.sound(), player.file(), player.ms(), direction);
         if (t == null) {
-            if (unmade || !loaded.map.complete()) player.seekBy(direction * ReadAlongPlayer.JUMP_MS);   // not listened to yet
+            // Not listened to yet, or after the last sentence that is read aloud
+            if (unmade || direction > 0 || !loaded.map.complete()) player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
             return;
         }
         player.seek((int) t[0], t[1]);

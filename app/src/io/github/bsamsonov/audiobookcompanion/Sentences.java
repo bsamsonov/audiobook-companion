@@ -81,7 +81,7 @@ final class Sentences {
     }
 
     /**
-     * {file, ms} of the next sentence, or of the start of this one or the one before; null if that is not known (yet).
+     * {file, ms} of the next sentence, or of the start of this one or the one before; null if there is none or it is not known (yet).
      * times: when a place of the text is heard; sound: what has been listened to, only for a map that is not complete.
      */
     long[] skip(SyncMap map, Function<Position, long[]> times, Listened<?> sound, int file, long ms, int direction) {
@@ -93,14 +93,14 @@ final class Sentences {
         long[] at = null;   // the time of the start of the sentence heard now
         if (direction > 0) {
             target = s + 1;
-            if (!whole && target == size) return null;
+            if (target == size) return null;
         } else {
             at = s < 0 ? null : times.apply(start(s));
             // Not far into the sentence: the one before; otherwise this one once more
-            boolean far = at != null && at[0] == file && ms - at[1] > RESTART_MS;
+            boolean far = at != null && passed(map, at, file, ms) > RESTART_MS;
             target = far ? s : s - 1;
         }
-        target = Math.max(0, Math.min(target, size - 1));
+        target = Math.max(0, target);
         long[] t = times.apply(start(target));
         // A sentence with no word of its own in the map is heard at the time of the next one: go on back until it is before now
         // (not before the playing place: a sentence without words of its own gets the time of the next one, that is of this one)
@@ -111,6 +111,13 @@ final class Sentences {
             t = times.apply(start(target));
         }
         return t;
+    }
+
+    /** The sound from this time to the playing place; at least that of the playing file, if the time is in an earlier one. */
+    private static long passed(SyncMap map, long[] from, int file, long ms) {
+        long passed = ms - from[1];
+        for (int i = (int) from[0]; i < file; i++) passed += map.duration(i);
+        return from[0] > file ? 0 : from[0] == file ? passed : Math.max(passed, ms);
     }
 
     /** The last sentence that starts at or before the requested position. */
