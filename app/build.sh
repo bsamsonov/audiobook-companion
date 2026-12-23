@@ -6,6 +6,7 @@
 #   ./build.sh install   build + adb install -r
 #   ./build.sh release   build a zipaligned release APK; signed if RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE are set
 #                        (needs a clean tree and a tagged version of the kit)
+#   ./build.sh bundle    build the app bundle (AAB) for Google Play; signed with the same variables under the same conditions
 #   ./build.sh sources   pack the committed sources together with the kit
 set -euo pipefail
 if [[ -n "${APP_EXTENSION:-}" && "$APP_EXTENSION" != /* ]]; then
@@ -31,7 +32,9 @@ if [ "${1:-}" = "sources" ]; then
     echo "Sources: $(pwd)/build/$name-sources.tar.gz"
     exit 0
 fi
-if [ "${1:-}" = "release" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
+RELEASE=
+[[ "${1:-}" != release && "${1:-}" != bundle ]] || RELEASE=1
+if [ -n "$RELEASE" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
     [ -f "$RELEASE_KEYSTORE" ] && [ -f "${RELEASE_KEYSTORE_PASS_FILE:-}" ] || {
         echo "RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE must name existing files" >&2; exit 1; }
     RELEASE_KEYSTORE="$(realpath "$RELEASE_KEYSTORE")"
@@ -54,7 +57,7 @@ fi
 SOURCES=(src "$SEAM_SRC" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
 LINK_MODE=(--debug-mode)
 DEX_MODE=--debug
-if [ "${1:-}" = "release" ]; then
+if [ -n "$RELEASE" ]; then
     LINK_MODE=()
     DEX_MODE=--release
 fi
@@ -64,19 +67,19 @@ SHERPA=2.0.4
 SHERPA_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v$SHERPA"
 SHERPA_JAR="deps/sherpa-onnx-jvm-$SHERPA.jar"
 SHERPA_AAR="deps/sherpa-onnx-static-link-onnxruntime-$SHERPA.aar"
-fetch() { # file, SHA-256
+fetch() { # file, SHA-256, address of its folder
     local new="$1"
     if [ ! -f "$1" ]; then
         echo "Downloading $(basename "$1")"
         mkdir -p deps
         new="$1.part"
-        curl -fsSL --retry 3 -o "$new" "$SHERPA_URL/$(basename "$1")"
+        curl -fsSL --retry 3 -o "$new" "$3/$(basename "$1")"
     fi
     echo "$2  $new" | sha256sum -c --quiet - || { echo "Wrong SHA-256: $new. Delete the file and build again." >&2; exit 1; }
     [ "$new" = "$1" ] || mv "$new" "$1"
 }
-fetch "$SHERPA_JAR" fcafcfc2f038d3b6837f6169fb1a1ff58fa67d75dc1461b0045a9f40669df899
-fetch "$SHERPA_AAR" 0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087
+fetch "$SHERPA_JAR" fcafcfc2f038d3b6837f6169fb1a1ff58fa67d75dc1461b0045a9f40669df899 "$SHERPA_URL"
+fetch "$SHERPA_AAR" 0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087 "$SHERPA_URL"
 
 link_resources() {
     local dir="$1" apk="$2"
@@ -166,6 +169,10 @@ mapfile -d '' java_sources < build/sources.list
 javac --release 17 --patch-module java.base=build/android-java -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/classes \
     "${java_sources[@]}"
 "$BT/d8" "$DEX_MODE" --min-api 29 --lib "$PLATFORM" --output build/dex "$SHERPA_JAR" $(find build/classes -name '*.class')
+if [ "${1:-}" = "bundle" ]; then
+    # Google Play makes the APKs from the bundle, one for each CPU: every phone gets only its own library.
+    SPEECH_ABIS="${SPEECH_ABIS:-arm64-v8a x86_64}"
+fi
 cp build/base.apk build/unsigned.apk
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 # Other CPUs need a stub for the APK to install. SPEECH_ABIS="arm64-v8a x86_64" adds the emulator.
@@ -177,6 +184,36 @@ for abi in arm64-v8a armeabi-v7a x86 x86_64; do
         : > "build/apk/lib/$abi/libempty.so"
     fi
 done
+if [ "${1:-}" = "bundle" ]; then
+    BUNDLETOOL=1.18.3
+    fetch "deps/bundletool-all-$BUNDLETOOL.jar" a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 \
+        "https://github.com/google/bundletool/releases/download/$BUNDLETOOL"
+    "$BT/aapt2" convert --output-format proto -o build/proto.apk build/base.apk
+    rm -rf build/bundle && mkdir -p build/bundle/manifest build/bundle/dex
+    unzip -q build/proto.apk -d build/bundle
+    mv build/bundle/AndroidManifest.xml build/bundle/manifest/
+    cp build/dex/classes.dex build/bundle/dex/
+    cp -r build/apk/lib build/bundle/
+    (cd build/bundle && zip -q -r ../base.zip .)
+    cat > build/bundle.json <<'EOF'
+{
+  "optimizations": {
+    "splitsConfig": {"splitDimension": [{"value": "LANGUAGE", "negate": true}]},
+    "uncompressNativeLibraries": {"enabled": true, "alignment": "PAGE_ALIGNMENT_16K"}
+  },
+  "compression": {"uncompressedGlob": ["assets/**.mp3"]}
+}
+EOF
+    bundle="build/audiobook-companion-$VERSION.aab"
+    java -jar "deps/bundletool-all-$BUNDLETOOL.jar" build-bundle --modules=build/base.zip --config=build/bundle.json --output="$bundle"
+    if [ -n "${RELEASE_KEYSTORE:-}" ]; then
+        alias="$(keytool -list -keystore "$RELEASE_KEYSTORE" -storepass:file "$RELEASE_KEYSTORE_PASS_FILE" | sed -n 's/^\([^,]*\),.*PrivateKeyEntry.*/\1/p' | head -1)"
+        jarsigner -keystore "$RELEASE_KEYSTORE" -storepass:file "$RELEASE_KEYSTORE_PASS_FILE" "$bundle" "$alias" > /dev/null
+        jarsigner -verify "$bundle" > /dev/null
+    fi
+    echo "AAB: $(pwd)/$bundle"
+    exit 0
+fi
 (cd build/apk && zip -q -0 -r ../unsigned.apk lib)
 if [ "${1:-}" = "release" ]; then
     "$BT/zipalign" -f -P 16 4 build/unsigned.apk build/app-release-unsigned.apk

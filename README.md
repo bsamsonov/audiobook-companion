@@ -100,6 +100,7 @@ app/build.sh                               # signed debug APK at app/build/app.a
 app/build.sh api29                         # debug build and Android 10 API check
 app/build.sh install                       # build and install the debug APK over adb
 app/build.sh release                       # app/build/app-release-unsigned.apk
+app/build.sh bundle                        # app/build/audiobook-companion-<version>.aab for Google Play
 app/build.sh sources                       # app/build/audiobook-companion-<version>-sources.tar.gz
 ```
 
@@ -109,7 +110,7 @@ To include the speech engine for an x86_64 emulator, use `SPEECH_ABIS="arm64-v8a
 Debug builds use a locally generated debug key. The release APK is zipaligned and unsigned.
 To sign it, set `RELEASE_KEYSTORE` to a keystore and `RELEASE_KEYSTORE_PASS_FILE` to a file with its password.
 A signed build needs a clean tree and a tagged version of the kit (`git -C kit fetch --tags`). It is saved as
-`app/build/audiobook-companion-<version>.apk`.
+`app/build/audiobook-companion-<version>.apk`. The same variables sign the bundle.
 A build signed with another key does not install over a released version; removing that version deletes its data.
 
 The shared Java sources are in `kit/`, a submodule with the [Listen Read Kit](https://github.com/bsamsonov/listen-read-kit).
