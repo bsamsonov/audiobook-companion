@@ -21,12 +21,14 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 
 /**
  * Keeps the book playing when the screen is off: a foreground service with a media notification and a media session
  * (headset buttons, the lock screen). The sound itself is in {@link ReadAlongPlayer}.
  */
 public class ReadAlongService extends Service {
+    private static final String TAG = "AudiobookCompanion";
     private static final String CHANNEL = "audiobook_companion";
     private static final int ID = 2;
     private static final String ACTION_TOGGLE = "toggle", ACTION_BACK = "back", ACTION_FORWARD = "forward";
@@ -131,8 +133,12 @@ public class ReadAlongService extends Service {
     private void goForeground() {
         ensureSession();
         if (foreground) return;
-        foreground = true;
-        startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        try {
+            startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            foreground = true;
+        } catch (IllegalStateException e) {   // Android 12+, from the background: the next start or update tries again
+            Log.w(TAG, "not in the foreground: " + Trace.of(e));
+        }
     }
 
     /** Leaves the foreground and stops, unless a start came after the last one seen (it brings the service back to the foreground). */
