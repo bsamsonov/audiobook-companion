@@ -118,7 +118,7 @@ final class MapRun {
         for (int[] pair : pairs) if (pair[0] >= old) fresh++;
         // A few common words fit anywhere; a short piece may well have no anchor of its own
         if (added >= 8 ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added : first && anchorJ < 0) return false;
-        if (fresh == 0 && anchorJ < 0) return true;   // a short piece with nothing new: what is found stays
+        if (fresh == 0) return true;   // a short piece with nothing new: what is found stays, also if an old sequence has become unique
         size = settled;   // the words after the last anchor are among the pending ones and matched anew
         for (int[] pair : pairs) put(pending.times[pair[0]], pair[1]);
         if (anchorJ >= 0) {

@@ -219,6 +219,24 @@ public final class LiveMapTest {
             run.add(last);
             check(run.size() == size && run.place(size - 1) == 39, "the tail stays after a short piece");
         }
+        // A longer piece looks at more of the book, where another sequence is the unique one
+        BookWords small = new BookWords(List.of("one two three four five nine ten red blue green gray pink black white gold sand one two three four five"));
+        for (int more = 0; more < 4; more++) {
+            run = new MapRun(small, 0, small.size(), 0);
+            HeardWords heard = new HeardWords();
+            int at = 0;
+            for (String word : "nine ten red blue green gray pink black white gold sand lost one two three four five".split(" "))
+                heard.add(word.equals("lost") ? -1 : small.id(word), 500L * at++);
+            run.add(heard);
+            size = run.size();
+            check(size > 0, "found");
+            for (int i = 0; i < more; i++) {
+                one = new HeardWords();
+                one.add(-1, 500L * at++);
+                run.add(one);
+                check(run.size() == size, "nothing is lost after " + (i + 1) + " unknown words: " + run.size() + " of " + size);
+            }
+        }
         run = map().run(0, 0);
         run.add(hear(0, 0, 20_000));
         HeardWords other = new HeardWords();
