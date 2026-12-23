@@ -17,9 +17,13 @@ final class ChapterStartTest {
         eq("[1, 1367792]", of(2, 80, false, at(1, 1_366_000), 1_375_712));
         eq("[1, 1368712]", of(2, 1000, false, at(1, 1_366_000), 1_375_712));
         eq("[1, 1370700]", of(2, 80, false, at(1, 1_370_000), 1_375_712));   // not before the last word there
+        // The end of the file before has not been listened to yet, as in most maps made by a phone
+        eq("[1, 1367792]", of(2, 80, false, null, 1_375_712));
+        eq("[2, 0]", of(2, 80, true, null, 1_375_712));
+        eq("[2, 0]", of(2, 80, false, null, 0));
+        eq("[1, 0]", of(2, 80, false, null, 5000));
         // No room for it there, or not known
         eq("[2, 0]", of(2, 80, false, at(1, 1_374_000), 1_375_712));
-        eq("[2, 0]", of(2, 80, false, null, 1_375_712));
         eq("[2, 0]", of(2, 80, false, at(0, 1_366_000), 1_375_712));
         eq("[2, 0]", of(2, 80, false, at(1, 1_366_000), 0));
 
@@ -44,7 +48,7 @@ final class ChapterStartTest {
         eq("[0, 0]", Arrays.toString(ChapterStart.of(map, at(0, 7000), 0)));
         eq(null, ChapterStart.of(map, null, 1));
         // Not listened to between the two words
-        eq("[1, 0]", Arrays.toString(ChapterStart.of(map(new int[]{0, 1}), at(1, 80), 1)));
+        eq("[0, 52080]", Arrays.toString(ChapterStart.of(map(new int[]{0, 1}), at(1, 80), 1)));
         // The chapter starts with a word of the map, but the sound before it was not listened to: the word before is not the last one said
         SyncMap parts = oneFile(20_000, 60_000, new int[]{0, 1});
         eq(null, parts.timeBefore(new Position(1, 0)));
