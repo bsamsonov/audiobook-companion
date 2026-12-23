@@ -37,7 +37,15 @@ final class FolderPlace {
     }
 
     /** What the phone knows: its place (null while its file is missing), the writings it knows of and the last place it shared with the folder, with what its writer knew. */
-    record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen, String sharedName, long sharedMs) {}
+    record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen,
+                 int sharedFile, int sharedCount, String sharedName, long sharedMs) {
+        /** Whether the place is in the file of the shared one, which may have been renamed since. */
+        private boolean inSharedFile(List<String> names) {
+            if (sharedName == null) return false;
+            if (names.contains(sharedName)) return names.get(place.file()).equals(sharedName);
+            return sharedCount == names.size() && place.file() == sharedFile;
+        }
+    }
 
     /** copy: null if there is none or it is damaged; foreign: written by something else or a newer version, not to be touched. */
     record Found(String document, Copy copy, boolean foreign) {}
@@ -52,9 +60,8 @@ final class FolderPlace {
         // A book only opened and never listened to must not hide the place of another phone
         boolean here = local.saved && (shared || local.place.file() > 0 || local.place.ms() >= SAME_MS);
         if (copy == null) return here ? Choice.WRITE : Choice.NOTHING;
-        String name = names.get(local.place.file());
         long on = local.place.ms() - local.sharedMs;
-        boolean moved = here && !(shared && name.equals(local.sharedName) && on < SAME_MS && on > -BACK_MS);
+        boolean moved = here && !(shared && local.inSharedFile(names) && on < SAME_MS && on > -BACK_MS);
         if (knows(local.seen, copy.seen)) {
             // An earlier copy of the file came back, or one the reader has given up
             boolean older = here && !knows(copy.seen, local.sharedSeen);

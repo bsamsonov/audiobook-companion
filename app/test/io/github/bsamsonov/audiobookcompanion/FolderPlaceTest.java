@@ -21,7 +21,8 @@ final class FolderPlaceTest {
     }
 
     private static FolderPlace.Local local(int file, long ms, Map<String, Long> seen, String sharedName, long sharedMs) {
-        return new FolderPlace.Local(true, new BookPlaces.Place(file, ms), seen, seen, sharedName, sharedMs);
+        return new FolderPlace.Local(true, new BookPlaces.Place(file, ms), seen, seen,
+                sharedName == null ? 0 : NAMES.indexOf(sharedName), NAMES.size(), sharedName, sharedMs);
     }
 
     private static FolderPlace.Copy parsed(String text) {
@@ -61,7 +62,7 @@ final class FolderPlaceTest {
     }
 
     private static void choices() {
-        FolderPlace.Local none = new FolderPlace.Local(false, new BookPlaces.Place(0, 0), Map.of(), Map.of(), null, 0);
+        FolderPlace.Local none = new FolderPlace.Local(false, new BookPlaces.Place(0, 0), Map.of(), Map.of(), 0, 0, null, 0);
         eq(NOTHING, FolderPlace.choose(none, null, NAMES));
         eq(TAKE, FolderPlace.choose(none, copy(OTHER, 1, 50_000), NAMES));
         // Only opened here, by this version or an earlier one
@@ -87,14 +88,14 @@ final class FolderPlaceTest {
         eq(WRITE, FolderPlace.choose(still, copy(Map.of(A, 1L), 1, 7), NAMES));
         eq(WRITE, FolderPlace.choose(moved, copy(Map.of(A, 1L), 1, 7), NAMES));
         // The reader kept the place of this phone, however near: it is written
-        eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 45_000), FolderPlace.together(MINE, APART), Map.of(), null, 0),
+        eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 45_000), FolderPlace.together(MINE, APART), Map.of(), 0, 0, null, 0),
                 copy(APART, 1, 50_000), NAMES));
         // It follows both
         Map<String, Long> kept = FolderPlace.next(FolderPlace.together(MINE, APART), A);
         eq(Map.of(A, 3L, B, 1L), kept);
         eq(TAKE, FolderPlace.choose(local(2, 1, APART, "c.mp3", 1), copy(kept, 1, 50_000), NAMES));
         // The reader took a place that knew nothing of this phone: the next one from there follows it
-        FolderPlace.Local taken = new FolderPlace.Local(true, new BookPlaces.Place(2, 1), FolderPlace.together(MINE, Map.of(B, 1L)), Map.of(B, 1L), "c.mp3", 1);
+        FolderPlace.Local taken = new FolderPlace.Local(true, new BookPlaces.Place(2, 1), FolderPlace.together(MINE, Map.of(B, 1L)), Map.of(B, 1L), 2, 3, "c.mp3", 1);
         eq(NOTHING, FolderPlace.choose(taken, copy(Map.of(B, 1L), 2, 1), NAMES));
         eq(TAKE, FolderPlace.choose(taken, copy(Map.of(B, 2L), 1, 7), NAMES));
         eq(WRITE, FolderPlace.choose(taken, copy(MINE, 1, 7), NAMES));   // the one given up came back
@@ -108,8 +109,19 @@ final class FolderPlaceTest {
         // The same time in another file is another place
         eq(WRITE, FolderPlace.choose(local(2, 50_000, MINE, "b.mp3", 50_000), copy(MINE, 1, 50_000), NAMES));
 
+        // The files were renamed after the phones had shared the place, and the other one went on
+        FolderPlace.Local renamed = new FolderPlace.Local(true, new BookPlaces.Place(1, 50_300), MINE, MINE, 1, 3, "old.mp3", 50_000);
+        eq(TAKE, FolderPlace.choose(renamed, copy(OTHER, 2, 1), NAMES));
+        eq(NOTHING, FolderPlace.choose(renamed, new FolderPlace.Copy(MINE, 5, 1, 3, 50_000, "old.mp3"), NAMES));
+        // Listened to here as well: in that file or in another one
+        for (BookPlaces.Place on : List.of(new BookPlaces.Place(1, 60_000), new BookPlaces.Place(2, 50_000)))
+            eq(ASK, FolderPlace.choose(new FolderPlace.Local(true, on, MINE, MINE, 1, 3, "old.mp3", 50_000), copy(OTHER, 2, 1), NAMES));
+        // The number tells nothing if there are more files now, or if the file only has another number
+        eq(ASK, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_300), MINE, MINE, 1, 2, "old.mp3", 50_000), copy(OTHER, 2, 1), NAMES));
+        eq(ASK, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_300), MINE, MINE, 1, 3, "c.mp3", 50_000), copy(OTHER, 2, 1), NAMES));
+
         // The file of the place has not arrived: where the book is opened meanwhile is not a place
-        FolderPlace.Local away = new FolderPlace.Local(true, null, MINE, MINE, "b.mp3", 50_000);
+        FolderPlace.Local away = new FolderPlace.Local(true, null, MINE, MINE, 1, 3, "b.mp3", 50_000);
         for (FolderPlace.Copy c : new FolderPlace.Copy[]{null, copy(MINE, 1, 50_000), copy(OTHER, 2, 1), copy(APART, 2, 1)})
             eq(NOTHING, FolderPlace.choose(away, c, NAMES));
         eq(true, BookPlaces.missing("b.mp3", 3, List.of("a.mp3", "c.mp3")));

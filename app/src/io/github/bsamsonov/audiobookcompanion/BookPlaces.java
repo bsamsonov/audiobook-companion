@@ -10,7 +10,8 @@ import java.util.Map;
 final class BookPlaces {
     static final String FILE = ".file", MS = ".ms", OPENED = ".opened", MOVED = ".moved", NAME = ".name", COUNT = ".count";
     /** The writings of the place this phone knows of, and the last place shared with the folder of the book with what its writer knew. */
-    private static final String SEEN = ".seen", SHARED_SEEN = ".sharedSeen", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
+    private static final String SEEN = ".seen", SHARED_SEEN = ".sharedSeen", SHARED_FILE = ".sharedFile",
+            SHARED_COUNT = ".sharedCount", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
     private static final String DISCOVERED = ".discovered", TEXT_FROM = ".textFrom";
 
     record Place(int file, long ms) {}
@@ -61,6 +62,7 @@ final class BookPlaces {
         synchronized (prefs) {
             return new FolderPlace.Local(hasPosition(prefs.getAll(), key), missing(prefs, key, names) ? null : read(prefs, key, names),
                     seen(prefs, key + SEEN), seen(prefs, key + SHARED_SEEN),
+                    prefs.getInt(key + SHARED_FILE, 0), prefs.getInt(key + SHARED_COUNT, 0),
                     prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0));
         }
     }
@@ -80,7 +82,8 @@ final class BookPlaces {
     static void keep(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
         synchronized (prefs) {
             prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
-                    .remove(key + SHARED_SEEN).remove(key + SHARED_NAME).remove(key + SHARED_MS).apply();
+                    .remove(key + SHARED_SEEN).remove(key + SHARED_FILE).remove(key + SHARED_COUNT)
+                    .remove(key + SHARED_NAME).remove(key + SHARED_MS).apply();
         }
     }
 
@@ -88,7 +91,8 @@ final class BookPlaces {
     static void share(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
         synchronized (prefs) {
             prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
-                    .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putString(key + SHARED_NAME, copy.name())
+                    .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, copy.file())
+                    .putInt(key + SHARED_COUNT, copy.count()).putString(key + SHARED_NAME, copy.name())
                     .putLong(key + SHARED_MS, copy.ms()).apply();
         }
     }
@@ -134,7 +138,7 @@ final class BookPlaces {
             for (String old : copies) edit.putLong(old + MOVED, progress(saved, old).opened());
             edit.remove(key + MOVED).remove(key + FILE).remove(key + MS).remove(key + OPENED).remove(key + NAME)
                     .remove(key + COUNT).remove(key + TEXT_FROM).remove(key + SEEN).remove(key + SHARED_SEEN)
-                    .remove(key + SHARED_NAME).remove(key + SHARED_MS);
+                    .remove(key + SHARED_FILE).remove(key + SHARED_COUNT).remove(key + SHARED_NAME).remove(key + SHARED_MS);
             if (saved.get(source + FILE) instanceof Integer file) edit.putInt(key + FILE, file);
             if (saved.get(source + MS) instanceof Long ms) edit.putLong(key + MS, ms);
             if (saved.get(source + OPENED) instanceof Long opened) edit.putLong(key + OPENED, opened);
@@ -142,6 +146,8 @@ final class BookPlaces {
             if (saved.get(source + COUNT) instanceof Integer count) edit.putInt(key + COUNT, count);
             if (saved.get(source + SEEN) instanceof String seen) edit.putString(key + SEEN, seen);
             if (saved.get(source + SHARED_SEEN) instanceof String seen) edit.putString(key + SHARED_SEEN, seen);
+            if (saved.get(source + SHARED_FILE) instanceof Integer file) edit.putInt(key + SHARED_FILE, file);
+            if (saved.get(source + SHARED_COUNT) instanceof Integer count) edit.putInt(key + SHARED_COUNT, count);
             if (saved.get(source + SHARED_NAME) instanceof String name) edit.putString(key + SHARED_NAME, name);
             if (saved.get(source + SHARED_MS) instanceof Long ms) edit.putLong(key + SHARED_MS, ms);
             // The text may still wait for its copy from an even earlier folder
