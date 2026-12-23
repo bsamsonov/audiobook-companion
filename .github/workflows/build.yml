@@ -25,3 +25,5 @@ jobs:
         run: app/build.sh api29
       - name: Build the release APK
         run: app/build.sh release
+      - name: Build the app bundle
+        run: app/build.sh bundle
