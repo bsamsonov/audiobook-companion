@@ -907,7 +907,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.ready = l.map == null || folder.sync() == null ? null : new ReadyMap(folder.sync().name(), !byName.equals(folder.names()));
         l.names = folder.names();
         l.audio = folder.uris(tree);
-        l.documents = new DocumentFolder(cr, tree);
+        l.documents = new DocumentFolder(cr, tree, l.names);
         try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         if (l.book != null && l.map == null && SpeechModel.supported(this)) {

@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static android.provider.DocumentsContract.Document.*;
 
@@ -19,10 +21,13 @@ import static android.provider.DocumentsContract.Document.*;
 final class DocumentFolder implements FolderCopy.Folder {
     private final ContentResolver cr;
     private final Uri tree;
+    private final List<String> audio;
 
-    DocumentFolder(ContentResolver cr, Uri tree) {
+    /** audio: the names of the audio files of the book. */
+    DocumentFolder(ContentResolver cr, Uri tree, List<String> audio) {
         this.cr = cr;
         this.tree = tree;
+        this.audio = List.copyOf(audio);
     }
 
     private Uri uri(String id) { return BookDocuments.document(tree, id); }
@@ -35,6 +40,12 @@ final class DocumentFolder implements FolderCopy.Folder {
             if (files.isEmpty()) throw new IOException("The folder of the book is empty");
             return files;
         } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public boolean whole(List<FolderCopy.Document> files) {
+        Set<String> names = new HashSet<>();
+        for (var d : files) names.add(d.name());
+        return names.containsAll(audio);
     }
 
     @Override public byte[] read(String id) throws IOException {

@@ -25,6 +25,8 @@ final class FolderCopy {
         String rename(String id, String name) throws IOException;
         void delete(String id) throws IOException;
         boolean writable() throws IOException;
+        /** Whether all the audio of the book is in this list. If not, a file missing in it is not a deleted one. */
+        default boolean whole(List<Document> files) { return true; }
     }
 
     record Document(String id, String name) {}
@@ -260,10 +262,17 @@ final class FolderCopy {
             Copy internal;
             synchronized (FolderCopy.class) { internal = adopt(); }
             Main main;
-            try { main = main(folder.list()); }
-            catch (IOException e) { read(sound, internal); return; }
+            boolean whole;
+            try {
+                List<Document> documents = folder.list();
+                whole = folder.whole(documents);
+                main = main(documents);
+            } catch (IOException e) { read(sound, internal); return; }
             Copy copy = main.copy;
-            if (copy.kind == Kind.ABSENT && saved()) {
+            if (copy.kind == Kind.ABSENT && internal.kind == Kind.FOREIGN && saved()) {
+                // Some audio of the internal copy is missing: its files may be on their way, and it waits for them
+                mark("fresh");
+            } else if (copy.kind == Kind.ABSENT && saved() && whole) {
                 // Even if deletion fails, the old words must not be read again.
                 forget();
                 return;
@@ -321,8 +330,10 @@ final class FolderCopy {
     Result save(BooleanSupplier discarded) throws IOException {
         synchronized (lock(file)) {
             if (discarded.getAsBoolean()) return Result.NOTHING;
-            Main main = main(folder.list());
-            if (main.copy.kind == Kind.ABSENT && saved()) return Result.GONE;
+            List<Document> documents = folder.list();
+            Main main = main(documents);
+            // Not deleted if some audio is missing too: the folder is still being filled, and the copy may be on its way
+            if (main.copy.kind == Kind.ABSENT && saved()) return folder.whole(documents) ? Result.GONE : Result.NOTHING;
             if (main.blocked && main.id == null) mark("fresh");   // no exact name is left: not a deletion
             if (main.copy.kind == Kind.FOREIGN || main.copy.kind == Kind.UNREADABLE) return Result.NOTHING;
             Copy internal = local(file);
@@ -339,8 +350,11 @@ final class FolderCopy {
                 folder.write(tmp, internal.bytes);
                 if (!Arrays.equals(internal.bytes, folder.read(tmp))) throw new IOException("Incomplete copy");
                 // The reader or another phone may have changed the folder while the temporary was written.
-                String current = id(folder.list(), name);
-                if (!java.util.Objects.equals(current, main.id)) return current == null && saved() ? Result.GONE : Result.NOTHING;
+                List<Document> listed = folder.list();
+                String current = id(listed, name);
+                if (!java.util.Objects.equals(current, main.id)) {
+                    return current == null && saved() && folder.whole(listed) ? Result.GONE : Result.NOTHING;
+                }
                 if (discarded.getAsBoolean()) return Result.NOTHING;
                 replacing = true;
                 if (main.id != null) folder.delete(main.id);
@@ -359,13 +373,13 @@ final class FolderCopy {
                 // Delete can throw after removing the old document. Only clean up if it is still there,
                 // or if we never tried to remove it.
                 try {
-                    List<Document> documents = folder.list();
-                    String current = id(documents, name);
+                    List<Document> left = folder.list();
+                    String current = id(left, name);
                     if (!replacing || main.id != null && main.id.equals(current)) {
-                        String abandoned = tmp == null ? id(documents, temp) : tmp;
+                        String abandoned = tmp == null ? id(left, temp) : tmp;
                         if (abandoned != null) deleteQuietly(abandoned);
                         tmp = null;
-                    } else if (current == null && id(documents, temp) == null) {
+                    } else if (current == null && id(left, temp) == null) {
                         mark("fresh");
                         if (renamed != null) deleteQuietly(renamed);
                     }

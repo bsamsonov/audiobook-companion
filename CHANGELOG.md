@@ -7,6 +7,7 @@
 - A part that is not read aloud (a copyright page, a dedication), chosen in the contents: the text shows it, and the voice goes to the nearest chapter after it that is heard. Before, the app looked for it in the sound and said that it was not found. The parts before the first words of the voice are marked “Text only” at once.
 - A few words quoted in an introduction no longer hide the chapters before the quoted place: they are looked for in all of the sound and are found. Before, they stayed without a time until the voice had read a few minutes of the book in one go. Works with the maps already made.
 - The words of a book with audio only are not lost when the phone has no room for them while another book is opened: they are written as soon as there is room.
+- The map and the recognized words are no longer forgotten when the folder of the book is listed without some of its audio files, for example while a sync application is still bringing them. Only a file missing beside all the audio counts as deleted.
 
 ## 0.4.1 (2026-12-23)
 
