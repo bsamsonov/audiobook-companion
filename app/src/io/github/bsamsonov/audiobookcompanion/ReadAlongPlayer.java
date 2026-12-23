@@ -23,8 +23,6 @@ import java.nio.channels.FileChannel;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The audio files of one book played one after another by the platform MediaPlayer. One for the process, main thread only:
@@ -79,11 +77,7 @@ final class ReadAlongPlayer {
     private int openGen;
     /** The file whose index is being built or read for the opening in progress; its answer opens the file at the place of that moment. */
     private Uri indexingUri;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "mp3-index");
-        t.setDaemon(true);
-        return t;
-    });
+    private final KeyedSerial worker = new KeyedSerial("mp3-index");
     /** The file in the player (or being prepared) and the place in it that is yet to be reached. */
     private int file;
     private long pendingMs;
@@ -438,7 +432,7 @@ final class ReadAlongPlayer {
         }
         int gen = openGen;
         indexingUri = uri;
-        worker.execute(() -> {
+        worker.execute(String.valueOf(key), () -> {
             Mp3Index ix = null;
             try {
                 ix = loadIndex(uri);

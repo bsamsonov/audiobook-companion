@@ -113,7 +113,10 @@ public class ReadAlongActivity extends ThemedActivity {
     /** Survives the restart of the screen (day and night); the book is parsed once. */
     private static Loaded kept;
 
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    /** Opens books and changes their texts; see {@link #queue}. */
+    private static final KeyedSerial WORKER = new KeyedSerial("book-open");
+    /** Makes the text of the words heard; asks no folder. */
+    private static final ExecutorService ASSEMBLER = Executors.newSingleThreadExecutor();
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private ReadAlongPlayer player;
@@ -136,7 +139,8 @@ public class ReadAlongActivity extends ThemedActivity {
     private final Runnable liveListener = this::liveChanged, speechListener = this::startLive;
     private SharedPreferences prefs;
     private Loaded loaded;
-    private LoadGeneration generation;
+    /** Written on the main thread. */
+    private volatile LoadGeneration generation;
     private String requestedAccess = "";
     private boolean restoringPosition, loadingBook;
     private int libraryChoices;
@@ -720,6 +724,9 @@ public class ReadAlongActivity extends ThemedActivity {
         return !destroyed && request != null && request.isCurrent(generation, requestedAccess);
     }
 
+    /** One folder has one queue, whatever grant it is opened with. */
+    private static String queue(String access) { return String.valueOf(BookDocuments.identity(access)); }
+
     private void open(Uri tree) { open(tree, false); }
 
     private void open(Uri tree, boolean checkLibrary) {
@@ -730,7 +737,8 @@ public class ReadAlongActivity extends ThemedActivity {
         int choices = libraryChoices;
         showEmpty(loaded == null);
         showStatus(getString(R.string.book_loading));
-        WORKER.execute(() -> {
+        WORKER.execute(queue(requestedAccess), () -> {
+            if (request != generation) return;   // another choice was made while this one waited
             Loaded l = null;
             String error = null;
             boolean libraryFolder = false;
@@ -1200,7 +1208,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (android.os.SystemClock.elapsedRealtime() - assembledAt < Math.max(wait, assemblyMs * REMAKE_SHARE)) return;
         assembling = true;
         grown = false;
-        WORKER.execute(() -> {
+        ASSEMBLER.execute(() -> {
             long t = android.os.SystemClock.elapsedRealtime();
             Assembled made = null;
             try {
@@ -1457,9 +1465,9 @@ public class ReadAlongActivity extends ThemedActivity {
                     stopFinding(true);
                     maker.discard(l.liveFile);   // or it would write the map once more
                     l.outdated = true;
-                    WORKER.execute(() -> {
+                    WORKER.execute(queue(l.access), () -> {
                         BookPlaces.textChosen(prefs, l.key);
-                        synchronized (FolderCopy.class) { AddedText.remove(this, l.key); }
+                        synchronized (FolderCopy.lock(MapMaker.file(this, l.key))) { AddedText.remove(this, l.key); }
                     });
                     open(Uri.parse(l.access));
                 })
@@ -1491,7 +1499,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void addText(Loaded l, Uri text) {
         addingText = true;
         showStatus(getString(R.string.add_checking));
-        WORKER.execute(() -> {
+        WORKER.execute(queue(l.access), () -> {
             String error = null;
             try {
                 AddedText.add(getApplicationContext(), l.key, l.heard, text, () -> BookPlaces.textChosen(prefs, l.key));

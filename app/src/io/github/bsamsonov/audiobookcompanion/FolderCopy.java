@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -54,6 +56,15 @@ final class FolderCopy {
     static File privateFile(File noBackup, File file, String suffix) {
         return new File(new File(noBackup, file.getParentFile().getName()), file.getName() + suffix);
     }
+
+    private static final Map<String, Object> LOCKS = new ConcurrentHashMap<>();
+
+    /**
+     * Held while the copy of this file is read or written, inside the app and in the folder. Each file has its own: a folder that
+     * does not answer stops its own book only. {@link #adopt} looks at the files of other books and also takes the class; nobody
+     * may ask a folder while holding that.
+     */
+    static Object lock(File file) { return LOCKS.computeIfAbsent(file.getAbsolutePath(), path -> new Object()); }
 
     static void clearMark(File file, File noBackup) {
         privateFile(noBackup, file, ".mark").delete();
@@ -245,8 +256,9 @@ final class FolderCopy {
     }
 
     void restore(Listened<?> sound) throws IOException {
-        synchronized (FolderCopy.class) {
-            Copy internal = adopt();
+        synchronized (lock(file)) {
+            Copy internal;
+            synchronized (FolderCopy.class) { internal = adopt(); }
             Main main;
             try { main = main(folder.list()); }
             catch (IOException e) { read(sound, internal); return; }
@@ -307,7 +319,7 @@ final class FolderCopy {
     Result save() throws IOException { return save(() -> false); }
 
     Result save(BooleanSupplier discarded) throws IOException {
-        synchronized (FolderCopy.class) {
+        synchronized (lock(file)) {
             if (discarded.getAsBoolean()) return Result.NOTHING;
             Main main = main(folder.list());
             if (main.copy.kind == Kind.ABSENT && saved()) return Result.GONE;

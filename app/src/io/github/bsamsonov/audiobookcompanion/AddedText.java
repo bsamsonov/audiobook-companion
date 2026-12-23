@@ -108,7 +108,7 @@ final class AddedText {
             android.util.Log.d("AudiobookCompanion", "added text: " + found + " of " + said + " words found");
             if (said > ENOUGH_WORDS && found * 100L < said * (long) FOUND_PERCENT) throw new Refused(c.getString(R.string.add_mismatch));
             File map = MapMaker.file(c, key);
-            synchronized (FolderCopy.class) {
+            synchronized (FolderCopy.lock(map)) {
                 FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
                 MapMaker.write(live, map, c.getNoBackupFilesDir());
             }

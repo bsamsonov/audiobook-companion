@@ -12,8 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Carries the place of the open book between the preferences and its folder (see {@link FolderPlace}). The preferences are the
@@ -45,7 +43,7 @@ final class PlaceKeeper {
     private final ReadAlongPlayer player;
     private final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "book-place"));
+    private final KeyedSerial worker = new KeyedSerial("book-place");
     private final Runnable whilePlaying = this::whilePlaying, paused = this::paused;
     private final File noBackup;
     private String phone;
@@ -88,7 +86,7 @@ final class PlaceKeeper {
         Book b = book;
         if (b == null || screen == null || player.wanted()) return;
         int jumps = player.jumps();
-        worker.execute(() -> {
+        worker.execute(b.key, () -> {
             FolderPlace.Found found;
             try {
                 found = FolderPlace.read(b.folder);
@@ -156,7 +154,7 @@ final class PlaceKeeper {
     }
 
     /** Outside the backup: a phone restored from it is another one. On the worker. */
-    private String phone() throws IOException {
+    private synchronized String phone() throws IOException {
         if (phone == null) {
             File file = new File(noBackup, "phone");
             String saved = file.isFile() ? new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8) : "";
@@ -172,7 +170,7 @@ final class PlaceKeeper {
     private void publish(Book b) {
         if (b == null) return;
         if (b.key.equals(player.key())) player.save();
-        worker.execute(() -> {
+        worker.execute(b.key, () -> {
             try {
                 FolderPlace.Found found = FolderPlace.read(b.folder);
                 if (found.foreign()) return;

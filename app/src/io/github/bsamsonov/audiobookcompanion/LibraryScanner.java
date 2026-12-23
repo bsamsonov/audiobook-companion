@@ -15,20 +15,30 @@ import io.github.bsamsonov.listenreadkit.text.Books;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 /** Scans only the selected library's immediate subfolders and previously granted individual books. */
 final class LibraryScanner {
     static final String PREF_ROOT = "library_tree";
     private static final String TAG = "AudiobookCompanion";
     private record Metadata(BookDocuments.Document text, BookDocuments.Document audio, String title, String author) {}
-    // All scans run on the same executor. Explicit refresh discards the cache, including provider metadata with no timestamp.
-    private static final Map<LibraryCatalog.Identity, Metadata> METADATA = new LinkedHashMap<>();
+    // Explicit refresh discards the cache, including provider metadata with no timestamp.
+    private static final Map<LibraryCatalog.Identity, Metadata> METADATA = Collections.synchronizedMap(new HashMap<>());
+    private static final FolderCalls CALLS = new FolderCalls();
+    /** A folder on the network may need seconds; after one that gave no answer the others of its provider get less. */
+    private static final long PATIENCE_MS = 10_000, SHORT_PATIENCE_MS = 3_000;
+
+    private record Root(String name, List<BookDocuments.Document> children) {}
+    /** What a folder says about its book. */
+    private record Found(LibraryCatalog.Identity id, String key, String folder, Metadata metadata, long modified) {}
 
     record Result(String rootName, boolean rootEmpty, boolean rootFailed, boolean partial,
                   List<LibraryCatalog.Entry> books) {}
@@ -36,10 +46,12 @@ final class LibraryScanner {
     private final Context context;
     private final ContentResolver cr;
     private final SharedPreferences prefs;
+    /** The providers that gave no answer in this scan. */
+    private final Set<String> silent = new HashSet<>();
 
     LibraryScanner(Context context, SharedPreferences prefs) {
         this.context = context.getApplicationContext();
-        cr = context.getContentResolver();
+        cr = this.context.getContentResolver();   // a call without an answer must not hold the screen
         this.prefs = prefs;
     }
 
@@ -57,8 +69,9 @@ final class LibraryScanner {
         if (!root.isEmpty()) {
             Uri tree = Uri.parse(root);
             try {
-                rootName = BookDocuments.name(cr, tree);
-                for (BookDocuments.Document child : BookDocuments.children(cr, tree)) {
+                Root found = ask("library", tree, () -> new Root(BookDocuments.name(cr, tree), BookDocuments.children(cr, tree)));
+                rootName = found.name;
+                for (BookDocuments.Document child : found.children) {
                     if (Thread.currentThread().isInterrupted()) break;
                     if (!child.directory()) continue;
                     Uri access = BookDocuments.document(tree, child.id());
@@ -96,15 +109,12 @@ final class LibraryScanner {
             LibraryCatalog.Identity id = BookDocuments.identity(access.toString());
             if (id == null || id.equals(rootId) || books.containsKey(id)) continue;
             try {
-                String folder;
                 try {
-                    folder = BookDocuments.name(cr, access);
+                    add(books, access, null, saved, now, discovered);
                 } catch (BookDocuments.MissingFolderException e) {
                     if (id.equals(currentId) || libraryFolders.contains(id)) throw e;
                     if (missing.add(id)) Log.i(TAG, "a granted folder is missing");
-                    continue;
                 }
-                add(books, access, folder, saved, now, discovered);
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "cannot scan granted folder: " + Trace.of(e));
                 partial = true;
@@ -114,7 +124,7 @@ final class LibraryScanner {
         if (books.isEmpty() && !Thread.currentThread().isInterrupted()) {
             Uri sample = SampleBook.tree();
             try {
-                add(books, sample, BookDocuments.name(cr, sample), saved, now, discovered);
+                add(books, sample, null, saved, now, discovered);
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "cannot scan sample book: " + Trace.of(e));
                 partial = true;
@@ -124,8 +134,29 @@ final class LibraryScanner {
         return new Result(rootName, rootEmpty, rootFailed, partial, new ArrayList<>(books.values()));
     }
 
+    private <T> T ask(String what, Uri access, Callable<T> call) throws IOException {
+        String provider = String.valueOf(access.getAuthority());
+        try {
+            return CALLS.ask(List.of(what, access.toString()), silent.contains(provider) ? SHORT_PATIENCE_MS : PATIENCE_MS, call);
+        } catch (FolderCalls.NoAnswerException e) {
+            silent.add(provider);
+            throw e;
+        }
+    }
+
+    /** @param folder its name; null if it is yet to be asked for */
     private void add(Map<LibraryCatalog.Identity, LibraryCatalog.Entry> books, Uri access, String folder,
                      Map<String, ?> saved, long now, SharedPreferences.Editor discovered) throws IOException {
+        Found found = ask("book", access, () -> look(access, folder == null ? BookDocuments.name(cr, access) : folder));
+        if (found == null) return;
+        Metadata metadata = found.metadata;
+        long firstSeen = BookPlaces.discovered(saved, discovered, found.key, now);
+        books.put(found.id, new LibraryCatalog.Entry(found.id, access.toString(), found.key, found.folder,
+                metadata.title.isEmpty() ? found.folder : metadata.title, metadata.author, firstSeen, found.modified));
+    }
+
+    /** Null if there is no book in the folder. May go on after the scan has stopped waiting: changes nothing of the scan. */
+    private Found look(Uri access, String folder) throws IOException {
         List<BookDocuments.Document> files = BookDocuments.children(cr, access);
         BookDocuments.Document audio = null, text = null;
         int rank = 99;
@@ -136,7 +167,7 @@ final class LibraryScanner {
             if (FolderCopy.ownName(document.name()) || document.name().toLowerCase(java.util.Locale.ROOT).endsWith(".md")) continue;
             modified = Math.max(modified, document.modified());
             if (BookDocuments.audio(document)) {
-                if (document.size() == 0) return;
+                if (document.size() == 0) return null;
                 audioNames.add(document.name());
                 if (audio == null || BookDocuments.naturalOrder(document.name(), audio.name()) < 0) audio = document;
             }
@@ -146,7 +177,7 @@ final class LibraryScanner {
                 rank = r;
             }
         }
-        if (audio == null || text != null && text.size() == 0) return;
+        if (audio == null || text != null && text.size() == 0) return null;
         String key = BookDocuments.positionKey(context, access, prefs, audioNames);
 
         LibraryCatalog.Identity id = BookDocuments.identity(access.toString());
@@ -154,12 +185,7 @@ final class LibraryScanner {
         if (metadata == null || !Objects.equals(metadata.text, text) || !metadata.audio.equals(audio)) {
             metadata = metadata(id, access, text, audio);
         }
-        String title = metadata.title.isEmpty() ? folder : metadata.title;
-        String author = metadata.author;
-
-        long firstSeen = BookPlaces.discovered(saved, discovered, key, now);
-        books.put(id, new LibraryCatalog.Entry(id, access.toString(), key, folder,
-                title, author, firstSeen, modified));
+        return new Found(id, key, folder, metadata, modified);
     }
 
     private Metadata metadata(LibraryCatalog.Identity id, Uri access,

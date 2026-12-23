@@ -22,8 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
@@ -125,7 +123,7 @@ final class MapMaker {
     private final PowerManager.WakeLock awake;
     private final Runnable pulse = this::look;
     private final Object lock = new Object();
-    private final ExecutorService folders = Executors.newSingleThreadExecutor(r -> new Thread(r, "book-folder"));
+    private final KeyedSerial folders = new KeyedSerial("book-folder");
     private final Set<Job> pending = ConcurrentHashMap.newKeySet();
     private Runnable listener;
     /** Written on the main thread, under the lock. */
@@ -171,7 +169,7 @@ final class MapMaker {
 
     /** Save a still open job for this file before reading it again. Not on the main thread. */
     static void restore(FolderCopy folder, Listened<?> sound) throws IOException {
-        synchronized (FolderCopy.class) {
+        synchronized (FolderCopy.lock(folder.file)) {
             MapMaker maker = instance;
             if (maker != null) {
                 for (Job last : maker.jobs()) if (last.file.equals(folder.file)) {
@@ -231,9 +229,9 @@ final class MapMaker {
             if (!j.queued.compareAndSet(false, true)) return;
             pending.add(j);
         }
-        folders.execute(() -> {
+        folders.execute(j.key, () -> {
             try {
-                synchronized (FolderCopy.class) {
+                synchronized (FolderCopy.lock(j.file)) {
                     j.queued.set(false);
                     if (j.discarded) return;
                     if (j.unsaved) save(j);

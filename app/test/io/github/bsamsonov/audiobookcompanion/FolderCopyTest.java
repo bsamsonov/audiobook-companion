@@ -11,6 +11,10 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static io.github.bsamsonov.audiobookcompanion.FolderCopy.Result.*;
@@ -29,11 +33,16 @@ final class FolderCopyTest {
     private static final class Memory implements FolderCopy.Folder {
         final Map<String, Data> documents = new LinkedHashMap<>();
         final List<String> calls = new ArrayList<>();
-        int serial, failure;
+        int serial, failure, silentAt;
+        final CountDownLatch reached = new CountDownLatch(1), answer = new CountDownLatch(1);
         boolean after, readOnly, badRename, badCreate, badWrite, noList, noRead, noRename, noDelete;
 
         private void before(String call) throws IOException {
             calls.add(call);
+            if (calls.size() == silentAt) {
+                reached.countDown();
+                try { answer.await(); } catch (InterruptedException e) { throw new IOException(e); }
+            }
             if (!after && calls.size() == failure) throw new IOException(call);
         }
         private void after() throws IOException {
@@ -170,6 +179,7 @@ final class FolderCopyTest {
                 failures(heard, true, true);
                 failuresWithExtraTemp(heard);
                 badProvider(heard);
+                silentFolder(heard);
             }
             for (String name : List.of("readalong.heard.tsv", "readalong.map.tsv", "readalong.heard.tmp.tsv", "readalong.map.tmp (1).tsv", "readalong.map.tsv (1)")) eq(true, FolderCopy.ownName(name));
             eq(false, FolderCopy.ownName("book.sync.tsv"));
@@ -194,6 +204,46 @@ final class FolderCopyTest {
         Listened<?> again = empty(heard, NAMES, SIZES, WORDS);
         eq(true, again.read(new ByteArrayInputStream(bytes(sound))));
         eq(700L, again.covered());
+    }
+
+    /** The folder of one book stops answering in the middle of a save, at each call in turn. */
+    private static void silentFolder(boolean heard) throws Exception {
+        byte[] small = progress(heard, 100), big = progress(heard, 200);
+        for (int call = 1; ; call++) {
+            Book a = book(heard);
+            a.remote(small);
+            a.mark("saved");
+            a.internal(big);
+            a.folder.silentAt = call;
+            FutureTask<FolderCopy.Result> save = start(() -> a.copy().save());
+            while (a.folder.reached.getCount() > 0 && !save.isDone()) Thread.sleep(1);
+            if (a.folder.reached.getCount() > 0) {
+                eq(true, call > 5);
+                return;
+            }
+            // Another book, whose map is next to it inside the app, is read and saved
+            Book b = new Book(heard, new Memory(), new File(a.file.getParentFile(), "other.tsv"));
+            b.internal(small);
+            eq(100L, start(() -> b.restore().covered()).get(10, TimeUnit.SECONDS));
+            eq(SAVED, start(() -> b.copy().save()).get(10, TimeUnit.SECONDS));
+            // The same book waits: between delete and rename its copy would pass for deleted
+            FutureTask<Long> restore = start(() -> a.restore().covered());
+            Thread.sleep(5);
+            eq(false, restore.isDone());
+            a.folder.answer.countDown();
+            eq(SAVED, save.get(10, TimeUnit.SECONDS));
+            eq(200L, restore.get(10, TimeUnit.SECONDS));
+            a.checkLocal(big);
+            a.checkRemote(big);
+        }
+    }
+
+    private static <T> FutureTask<T> start(Callable<T> call) {
+        FutureTask<T> task = new FutureTask<>(call);
+        Thread t = new Thread(task);
+        t.setDaemon(true);
+        t.start();
+        return task;
     }
 
     private static void restoreAndSave(boolean heard) throws Exception {
