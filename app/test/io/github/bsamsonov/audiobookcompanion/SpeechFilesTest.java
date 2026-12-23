@@ -214,6 +214,26 @@ final class SpeechFilesTest {
             eq("he", Files.readString(part.toPath()));
         }
 
+        // A server without ranges breaks off now earlier, now later: no more of the file than before
+        Files.deleteIfExists(part.toPath());
+        asked.clear();
+        pauses.clear();
+        try {
+            patiently(folder, asked, pauses, cancelled, reply(200, null, broken("hel")), reply(200, null, broken("h")),
+                    reply(200, null, broken("hel")), reply(200, null, broken("h")), reply(200, null, broken("hel")));
+            throw new AssertionError("No download, no error");
+        } catch (IOException expected) {
+            eq(4, asked.size());
+        }
+
+        // An empty reply is a broken connection too
+        Files.deleteIfExists(part.toPath());
+        asked.clear();
+        patiently(folder, asked, pauses, cancelled, reply(200, null, input("")), reply(200, null, input("hello")));
+        eq(List.of(0L, 0L), asked);
+        eq("hello", Files.readString(tokens));
+        Files.delete(tokens);
+
         // No use to ask again: there is no such file, or it is another one
         for (SpeechFiles.Reply reply : List.of(reply(404, null, null), reply(200, null, input("world")))) {
             Files.deleteIfExists(part.toPath());

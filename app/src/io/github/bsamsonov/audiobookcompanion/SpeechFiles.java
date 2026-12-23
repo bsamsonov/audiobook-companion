@@ -131,12 +131,12 @@ final class SpeechFiles {
 
     /**
      * {@link #fetch} that goes on by itself after a silent server or a broken connection. It gives up when the attempts after
-     * all the {@link #PAUSES_MS} bring nothing; one that brings more of the file starts the count again.
+     * all the {@link #PAUSES_MS} bring nothing; one that brings more of the file than ever starts the count again.
      */
     void fetchPatiently(Source source, File folder, String name, BooleanSupplier cancelled, LongConsumer progress,
             Pause pause) throws IOException {
+        long most = kept(folder, name);   // not of the last attempt: a server without ranges starts anew each time
         for (int failed = 0; ; ) {
-            long before = kept(folder, name);
             try {
                 fetch(source, folder, name, cancelled, progress);
                 return;
@@ -144,7 +144,11 @@ final class SpeechFiles {
                 throw e;
             } catch (IOException e) {
                 checkCancelled(cancelled);
-                if (kept(folder, name) > before) failed = 0;
+                long kept = kept(folder, name);
+                if (kept > most) {
+                    most = kept;
+                    failed = 0;
+                }
                 if (failed == PAUSES_MS.length) throw e;
                 pause.sleep(PAUSES_MS[failed++]);
                 checkCancelled(cancelled);
@@ -214,7 +218,7 @@ final class SpeechFiles {
             }
         }
         // Fewer bytes than there are: as after a broken connection, the next download goes on from here
-        if (copied < size && copied > from) throw new IOException("The reply ended early: " + name);
+        if (copied < size && (copied > from || from == 0)) throw new IOException("The reply ended early: " + name);
         if (copied != size || !hex(digest).equals(checksums[index(name)])) return from > 0 ? Outcome.AGAIN : Outcome.WRONG;
         try (FileOutputStream out = new FileOutputStream(part, true)) {
             out.getFD().sync();
