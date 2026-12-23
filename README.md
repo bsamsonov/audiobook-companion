@@ -14,7 +14,9 @@ Tap an unfamiliar word to look it up in an offline dictionary and save it for st
 - Saves words with selected meanings and an example sentence to a local TSV file. It exports a copy to Downloads as
   `audiobook_companion_words.tsv` when possible and adds cards with translations to AnkiDroid when available.
 - Opens Google Translate or ChatGPT when you tap the respective button in the word card.
-- Takes a translation of your own for a phrase or a word that is not in the dictionary, and saves it like the others.
+- Takes a translation of your own for a phrase or a word that is not in the dictionary, saves it like the others and shows it first
+  the next time you tap the word. Your translations are kept in a separate file, with a copy in Downloads as
+  `audiobook_companion_own_translations.tsv`.
 - Provides a searchable and sortable library, a table of contents, playback controls in the notification, font size and day/night themes.
 
 The Russian dictionary is bundled with the app. English–Ukrainian, German, French, Spanish and Polish dictionaries
@@ -82,7 +84,8 @@ A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it li
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
 - AnkiDroid database access is requested when saving or transferring cards. Saved words are stored in the app's `words.tsv` and
-  exported to Downloads when possible. The default Anki deck for Russian is `English::Audiobooks`. You can change the deck in Settings.
+  exported to Downloads when possible, and so are your own translations (`own_translations.tsv`). The default Anki deck
+  for Russian is `English::Audiobooks`. You can change the deck in Settings.
 
 There is no account, advertising or analytics. The app reads local books and stores listening progress locally. It does not upload them.
 Android may back up app data. External apps have their own privacy policies.

@@ -19,6 +19,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
             .modelName("English Audiobooks (audiobook_companion)")
             .tags("english audiobooks")
             .exportName("audiobook_companion_words.tsv")
+            .ownExportName("audiobook_companion_own_translations.tsv")
             .closeLabel(R.string.close)
             .build();
     private static final String PREF_FONT = "font_sp";

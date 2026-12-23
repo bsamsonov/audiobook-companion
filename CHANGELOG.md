@@ -9,6 +9,7 @@
 - The list of books can be sorted: new first, recently opened, by title, author, folder or date added. The choice is kept.
 - The library screen has icons in its header for sorting, refreshing and choosing the folder, and a button to clear the search. A book shows its author before the folder name.
 - A phrase, or a word that is not in the dictionary, can be saved with a translation of your own: **Own translation** in the word card opens a field to type or paste it. It goes to the file and to AnkiDroid like a translation of the dictionary.
+- A translation of your own is kept as soon as the card closes, also when the word is not saved. The next time the card of this word or phrase shows it first, with **Edit** and **Delete**, in every book. A copy of all of them is in Downloads as `audiobook_companion_own_translations.tsv`.
 
 ## 0.2.0 (2026-12-23)
 
