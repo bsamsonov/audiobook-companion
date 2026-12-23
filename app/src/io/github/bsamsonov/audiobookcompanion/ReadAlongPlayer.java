@@ -42,6 +42,8 @@ final class ReadAlongPlayer {
     private static final long SAVE_MS = 5000;
     /** How far the headset's next and previous buttons jump when the screen with the sentences is gone. */
     static final long JUMP_MS = 15_000;
+    /** The CPU is kept on at most this long while a file is being opened. */
+    private static final long OPENING_AWAKE_MS = 60_000;
 
     interface Listener { void changed(); }
 
@@ -112,6 +114,8 @@ final class ReadAlongPlayer {
     private float speed;
     private String error = "";
     private AudioFocusRequest focus;
+    /** From one file to the next, and to a place jumped to: a MediaPlayer keeps the CPU on only while it plays. */
+    private final PowerManager.WakeLock awake;
     private final Runnable saver = new Runnable() {
         @Override public void run() {
             save();
@@ -124,6 +128,8 @@ final class ReadAlongPlayer {
         audio = app.getSystemService(AudioManager.class);
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         speed = prefs.getFloat("speed", 1f);
+        awake = app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AudiobookCompanion:opening");
+        awake.setReferenceCounted(false);
     }
 
     // ---------------------------------------------------------------- the book
@@ -419,6 +425,7 @@ final class ReadAlongPlayer {
 
     /** Opens the current file at {@code pendingMs}; it starts when ready if the owner wants it. */
     private void prepare() {
+        if (loaded() && playing()) awake.acquire(OPENING_AWAKE_MS);
         // The index of this very file is on its way: starting over would only read it twice; it opens at the place of its arrival
         if (mp == null && loaded() && uris.get(file).equals(indexingUri)) return;
         release();
@@ -540,7 +547,8 @@ final class ReadAlongPlayer {
                 p.seekTo(rest, MediaPlayer.SEEK_CLOSEST);
             }
             if (settled) save();
-            if (wantPlay && !lostTransient) start();
+            if (playing()) start();
+            else letSleep();
             changed();
         });
         player.setOnSeekCompleteListener(p -> { if (mp == p) seeking = false; });
@@ -637,6 +645,11 @@ final class ReadAlongPlayer {
         } catch (IllegalStateException e) {
             Log.w(TAG, "start: " + Trace.of(e));
         }
+        letSleep();   // the player itself keeps the CPU on now
+    }
+
+    private void letSleep() {
+        if (awake.isHeld()) awake.release();
     }
 
     /** Only while playing: on some versions a speed set to a paused player starts it. */
@@ -671,7 +684,9 @@ final class ReadAlongPlayer {
         return audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
 
+    /** Nothing is going to play. */
     private void abandonFocus() {
+        letSleep();
         ducked = false;
         if (focus != null) audio.abandonAudioFocusRequest(focus);
     }
