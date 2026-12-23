@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-23)
 
 - After a word card is closed without listening, another phone no longer asks where to continue only because the voice went back to the start of a long sentence.
 - A damaged or unreadable text file in the book folder no longer keeps the audio from playing; the app says that the text was not read. The library shows such a book under the name of its folder.
