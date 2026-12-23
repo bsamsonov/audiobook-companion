@@ -90,6 +90,8 @@ public class ReadAlongActivity extends ThemedActivity {
         SyncMap map;
         /** The map made on this phone, when the book comes without one. */
         LiveMap live;
+        /** The first words of the chapters, to be found in the sound; only with live. */
+        int[] chapters;
         /** The words heard, when there is no text; book, sentences and map are made of them and replaced as they grow. */
         HeardText heard;
         HeardBook heardBook;
@@ -908,6 +910,7 @@ public class ReadAlongActivity extends ThemedActivity {
             BookWords words = AddedText.words(l.book);
             if (words.english()) {
                 l.live = new LiveMap(words, l.folder, l.names, folder.sizes());
+                l.chapters = Chapters.words(words, l.book.toc);
                 l.liveFile = MapMaker.file(this, l.key);
                 LiveMap live = l.live;
                 l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
@@ -1068,7 +1071,7 @@ public class ReadAlongActivity extends ThemedActivity {
         Loaded l = loaded;
         if (l == null || l.outdated) return;   // outdated: its words must not be written again
         if (l.heard != null) {
-            maker.open(l.key, l.heard, l.audio, l.liveFile, l.folderCopy);
+            maker.open(l.key, l.heard, l.audio, l.liveFile, l.folderCopy, new int[0]);
             updateCover();
             return;
         }
@@ -1076,7 +1079,7 @@ public class ReadAlongActivity extends ThemedActivity {
             maker.close();
             return;
         }
-        maker.open(l.key, l.live, l.audio, l.liveFile, l.folderCopy);
+        maker.open(l.key, l.live, l.audio, l.liveFile, l.folderCopy, l.chapters);
         boolean had = l.map != null;
         if (speech.installed() || l.live.snapshot().size() > 0) {
             l.map = l.live.snapshot();
@@ -1103,6 +1106,7 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         grown = true;
         refreshMap();
+        if (contentsDialog != null && l != null && l.live != null) contentsDialog.refresh();
     }
 
     private void refreshMap() {
@@ -1451,7 +1455,7 @@ public class ReadAlongActivity extends ThemedActivity {
         int block = audio >= 0 ? audio : list.getFirstVisiblePosition();
         contentsDialog = TocDialog.show(this, l.book.toc, block,
                 chapter -> l.heardBook != null ? Chapters.clock(l.map, l.heardBook.timeOf(chapter))
-                        : Chapters.startClock(l.map, l.book.toc, chapter),
+                        : Chapters.startClock(l.map, l.live, l.book.toc, chapter),
                 chapter -> l.heardBook == null && Chapters.textOnly(l.map, l.book.toc, chapter),
                 chapter -> {
                     if (loaded != l) return;
@@ -1572,7 +1576,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The heading goes to the top; the player, playing or paused, to the start of the chapter if the audio has it. */
     private void goToChapter(TocEntry chapter) {
-        long[] at = loaded.map == null ? null : Chapters.timeOf(loaded.map, loaded.book.toc, chapter);
+        long[] at = Chapters.timeOf(loaded.map, loaded.live, loaded.book.toc, chapter);
         list.smoothScrollBy(0, 0);   // a scroll still going on would carry the text past the heading
         Position start = new Position(chapter.block, 0);
         if (at == null && loaded.live != null && loaded.map != null && speech.installed() && !loaded.map.knows(start)) {

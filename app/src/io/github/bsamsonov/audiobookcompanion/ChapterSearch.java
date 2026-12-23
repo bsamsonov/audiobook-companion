@@ -1,0 +1,100 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.util.Arrays;
+import java.util.function.IntPredicate;
+
+/**
+ * Where to listen next for the starts of the chapters that are not found yet: those after the voice first, then back from it.
+ * Every chapter gets a few probes, and a few more when its neighbours are known. Not thread-safe.
+ */
+final class ChapterSearch {
+    /** word: the first one of the chapter. */
+    record Target(int word, Listened.Point from) {}
+
+    /** Probes of one chapter in the first round and in both. */
+    private static final int[] ROUNDS = {3, 6};
+    /** In place of the number of probes: found, or nowhere left to look. */
+    private static final int DONE = Integer.MAX_VALUE;
+    /** A chapter often begins with a file: so near to the start of one, the start is likelier. */
+    private static final long FILE_START_MS = 120_000;
+    /** So many probes without a word of the text around a chapter tell that it is not read aloud. */
+    private static final int HOPELESS = 3;
+    private static final long PROBE_MS = 60_000;
+    /** The word is further than a probe can reach: the next guess will be nearer. */
+    private static final int WALK_WORDS = 150;
+
+    private final LiveMap live;
+    private final int[] words, probes;
+    private boolean begun;
+
+    /** words: the first one of every chapter, in the order of the text, each once. */
+    ChapterSearch(LiveMap live, int[] words) {
+        this.live = live;
+        this.words = words.clone();
+        probes = new int[words.length];
+    }
+
+    /**
+     * The next probe for a voice at this place, null if there is none. It counts from the moment it is given, whatever comes of
+     * it: a probe that leaves no trace in the map is not repeated for ever. broken: files not to listen to. Reads no files.
+     */
+    Target next(int file, long ms, IntPredicate broken) {
+        SyncMap map = live.snapshot();
+        if (map.size() == 0) return null;   // the text and the sound may not belong together
+        if (!begun) {
+            begun = true;
+            for (int i = 0; i < words.length; i++) if (live.emptyAround(words[i]) >= HOPELESS) probes[i] = DONE;
+        }
+        Position voice = map.at(file, ms);
+        int ahead = 0;
+        if (voice != null) {
+            int at = Arrays.binarySearch(words, live.book().indexFrom(voice.block, voice.offset));
+            ahead = at < 0 ? -1 - at : at + 1;
+        }
+        for (int limit : ROUNDS) {
+            for (int k = 0; k < words.length; k++) {
+                int i = ahead + k < words.length ? ahead + k : words.length - 1 - k;
+                if (probes[i] >= limit) continue;
+                // Neither changes once it is so: later the map only knows more
+                Listened.Point from = live.timeOf(words[i]) != null ? null : live.guess(words[i], live::duration);
+                if (from == null) {
+                    probes[i] = DONE;
+                    continue;
+                }
+                from = fileStart(words[i], from, broken);
+                if (broken.test(from.file())) continue;
+                probes[i]++;
+                return new Target(words[i], from);
+            }
+        }
+        return null;
+    }
+
+    /** The nearest start of a file not listened to yet, if the place is near to one; else the place itself. */
+    private Listened.Point fileStart(int word, Listened.Point place, IntPredicate broken) {
+        Listened.Point best = place;
+        long nearest = FILE_START_MS, at = place.ms();
+        for (int f = 0; f < place.file(); f++) {
+            if (live.duration(f) <= 0) return place;
+            at += live.duration(f);
+        }
+        long start = 0;
+        for (int f = 0; f < live.files(); f++) {
+            Listened.Point p = new Listened.Point(f, 0);
+            long far = Math.abs(start - at);
+            // Not a start on the other side of a word found: the chapter cannot be there
+            if (far < nearest && !broken.test(f) && p.equals(live.missing(f, 0)) && live.fits(word, p)) {
+                nearest = far;
+                best = p;
+            }
+            if (live.duration(f) <= 0) break;
+            start += live.duration(f);
+        }
+        return best;
+    }
+
+    /** Whether the probe has told all it can. last: the last word found in it, -1 if none; lost: pieces without a word of the text. */
+    static boolean over(int word, int last, int lost, long heardMs) {
+        return last >= word || last >= 0 && word - last > WALK_WORDS || lost >= MapMaker.PROBE_PIECES || heardMs >= PROBE_MS;
+    }
+}

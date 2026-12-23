@@ -40,20 +40,37 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
  */
 final class TocDialog {
     final Dialog dialog;
-    private final ListView list;
+    private final Rows list;
+    private final Function<TocEntry, String> timeOf;
+    private final Predicate<TocEntry> textOnly;
     private TocTree tree;
     private List<TocTree.Node> visible;
-    private boolean touched, scrolling;
+    private boolean scrolling, refreshLater;
 
-    private TocDialog(Dialog dialog, ListView list, TocTree tree) {
+    private TocDialog(Dialog dialog, Rows list, TocTree tree, Function<TocEntry, String> timeOf, Predicate<TocEntry> textOnly) {
         this.dialog = dialog;
         this.list = list;
         this.tree = tree;
+        this.timeOf = timeOf;
+        this.textOnly = textOnly;
         visible = tree.visible();
     }
 
     /** No finger is on the list and it does not move: the rows may change. */
-    boolean calm() { return !touched && !scrolling; }
+    boolean calm() { return !list.touched && !scrolling; }
+
+    /** More times are known now. The rows stay as they are, or a press and the place in the list would be lost. */
+    void refresh() {
+        refreshLater = !calm();
+        if (refreshLater) return;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (list.getChildAt(i) instanceof ChapterRow row) row.show(timeOf.apply(row.entry), textOnly.test(row.entry));
+        }
+    }
+
+    private void calmed() {
+        if (refreshLater) refresh();
+    }
 
     /** More chapters are known now; moved: the new number of an entry, by which the rows on the screen stay where they are. */
     void update(List<TocEntry> toc, int currentBlock, ToIntFunction<TocEntry> moved) {
@@ -83,19 +100,19 @@ final class TocDialog {
 
         content.addView(Ui.header(a, R.string.contents, dialog::dismiss), MATCH_PARENT, WRAP_CONTENT);
 
-        ListView list = new ListView(a);
+        Rows list = new Rows(a);
         list.setDivider(new ColorDrawable(divider));
         list.setDividerHeight(Ui.dp(a, 1));
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));
         list.setItemsCanFocus(true);
         Ui.scrollbar(list, text);
-        TocDialog shown = new TocDialog(dialog, list, new TocTree(toc, currentBlock));
-        list.setOnTouchListener((v, e) -> {
-            shown.touched = e.getActionMasked() != MotionEvent.ACTION_UP && e.getActionMasked() != MotionEvent.ACTION_CANCEL;
-            return false;
-        });
+        TocDialog shown = new TocDialog(dialog, list, new TocTree(toc, currentBlock), timeOf, textOnly);
+        list.released = shown::calmed;
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(AbsListView view, int state) { shown.scrolling = state != SCROLL_STATE_IDLE; }
+            @Override public void onScrollStateChanged(AbsListView view, int state) {
+                shown.scrolling = state != SCROLL_STATE_IDLE;
+                shown.calmed();
+            }
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {}
         });
         BaseAdapter rows = new BaseAdapter() {
@@ -153,6 +170,25 @@ final class TocDialog {
         return shown;
     }
 
+    /** The list with a finger on it known. The rows take the touches for themselves: a listener of the list hears only of scrolling. */
+    private static final class Rows extends ListView {
+        boolean touched;
+        Runnable released;
+
+        Rows(Context context) { super(context); }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent e) {
+            boolean up = e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL;
+            if (!up) touched = true;
+            boolean taken = super.dispatchTouchEvent(e);
+            if (up) {   // the list may move on by itself now
+                touched = false;
+                released.run();
+            }
+            return taken;
+        }
+    }
+
     private static TextView label(Context context, int sizeSp, int color) {
         TextView view = new TextView(context);
         view.setTextSize(sizeSp);
@@ -169,6 +205,7 @@ final class TocDialog {
     private static final class ChapterRow extends LinearLayout {
         private final TextView marker, title, time, textOnly;
         private final int rippleColor;
+        private TocEntry entry;
 
         ChapterRow(Context context, int rippleColor) {
             super(context);
@@ -197,6 +234,7 @@ final class TocDialog {
 
         void bind(TocTree.Node node, String start, boolean onlyText, boolean active, Runnable toggle, Runnable go) {
             Context context = getContext();
+            entry = node.entry;
             setPaddingRelative(Ui.dp(context, 20 * Math.min(node.depth, 6)), Ui.dp(context, 4),
                     Ui.dp(context, 12), Ui.dp(context, 4));
             setOnClickListener(v -> go.run());
@@ -215,7 +253,11 @@ final class TocDialog {
             title.setTypeface(weight);
             title.setText(node.entry.title);
             time.setTypeface(weight);
-            time.setText(start);
+            show(start, onlyText);
+        }
+
+        void show(String start, boolean onlyText) {
+            if (!start.contentEquals(time.getText())) time.setText(start);
             time.setVisibility(start.isEmpty() ? GONE : VISIBLE);
             textOnly.setVisibility(onlyText ? VISIBLE : GONE);
         }

@@ -27,12 +27,39 @@ final class Chapters {
         Position start = new Position(chapter.block, 0);
         Position word = map.wordFrom(start);
         if (word == null) return null;
+        return word.block >= end(toc, chapter) ? null : map.timeOf(start);
+    }
+
+    /**
+     * The same for a map that may still be made (live; else null). The first words of a chapter are often not made out: one soon
+     * after them is enough, but not one of the next chapter, or a title page would get the time of the first chapter.
+     */
+    static long[] timeOf(SyncMap map, LiveMap live, List<TocEntry> toc, TocEntry chapter) {
+        if (map == null) return null;
+        long[] at = timeOf(map, toc, chapter);
+        if (at != null || live == null) return at;
+        LiveMap.Found found = live.find(live.book().indexFrom(chapter.block, 0));
+        return found == null || live.book().block(found.word()) >= end(toc, chapter) ? null
+                : new long[]{found.at().file(), found.at().ms()};
+    }
+
+    /** The block where the chapter ends. */
+    private static int end(List<TocEntry> toc, TocEntry chapter) {
         // The nearest such entry in the text, not in the list: a contents may list chapters out of the text order
         int end = Integer.MAX_VALUE;
         for (TocEntry next : toc) {
             if (next.level <= chapter.level && next.block > chapter.block) end = Math.min(end, next.block);
         }
-        return word.block >= end ? null : map.timeOf(start);
+        return end;
+    }
+
+    /**
+     * The first words of the chapters in the order of the text, each once. A chapter with no words of its own adds none: the
+     * first word after it is that of the next chapter.
+     */
+    static int[] words(BookWords book, List<TocEntry> toc) {
+        return toc.stream().mapToInt(chapter -> book.indexFrom(chapter.block, 0)).filter(word -> word < book.size())
+                .sorted().distinct().toArray();
     }
 
     /** True when the map confirms that the chapter is not read aloud. */
@@ -42,7 +69,11 @@ final class Chapters {
 
     /** When the chapter starts, from the start of the book: m:ss, or h:mm:ss from an hour on; empty when not known. */
     static String startClock(SyncMap map, List<TocEntry> toc, TocEntry chapter) {
-        return map == null ? "" : clock(map, timeOf(map, toc, chapter));
+        return startClock(map, null, toc, chapter);
+    }
+
+    static String startClock(SyncMap map, LiveMap live, List<TocEntry> toc, TocEntry chapter) {
+        return map == null ? "" : clock(map, timeOf(map, live, toc, chapter));
     }
 
     static String clock(SyncMap map, long[] at) {

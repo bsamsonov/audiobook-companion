@@ -83,14 +83,23 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     }
 
     /** Where the word is heard: its own time or that of one soon after it; null if not known. */
-    synchronized Point timeOf(int word) {
+    Point timeOf(int word) {
+        Found found = find(word);
+        return found == null ? null : found.at;
+    }
+
+    /** word: the one whose time it is. */
+    record Found(int word, Point at) {}
+
+    /** The same with the word that was made out. */
+    synchronized Found find(int word) {
         for (Stretch s : stretches) {
             int i = Arrays.binarySearch(s.places, word);
             if (i < 0) i = -1 - i;
             if (i < s.places.length && s.places[i] - word <= NEAR_WORDS && (i > 0 || s.places[i] - word <= unheardBefore(s))) {
                 // Not made out at the start of a file: it is played from its start
                 boolean start = i == 0 && s.places[0] - word > 3 && unheardBefore(s) == START_WORDS;
-                return new Point(s.file, start ? 0 : s.times[i]);
+                return new Found(s.places[i], new Point(s.file, start ? 0 : s.times[i]));
             }
         }
         return null;
@@ -109,6 +118,25 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
             from = s.from;
         }
         return from <= JOIN_MS ? START_WORDS : 3;
+    }
+
+    /** How many stretches without a word of the text lie between the words found before and after this one. */
+    synchronized int emptyAround(int word) {
+        int empty = 0;
+        for (Stretch s : stretches) {
+            if (s.places.length == 0) empty++;
+            else if (s.places[s.places.length - 1] < word) empty = 0;
+            else break;
+        }
+        return empty;
+    }
+
+    /** Whether the place is after all the words found that come before this one, and before the others. */
+    synchronized boolean fits(int word, Point p) {
+        for (Stretch s : stretches) {
+            if (s.places.length > 0 && before(s, p.file(), p.ms()) != s.places[s.places.length - 1] < word) return false;
+        }
+        return true;
     }
 
     /**

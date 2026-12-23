@@ -62,7 +62,62 @@ final class ChaptersTest {
         eq("[0, 65000]", Arrays.toString(Chapters.timeOf(map, List.of(title, sub, TWO), title)));
         // A contents out of the text order: the preface ends at the part, not at the notes listed right after it.
         eq("null", Arrays.toString(Chapters.timeOf(map, List.of(PREFACE, NOTES, PART, ONE), PREFACE)));
+        whileMade(map);
+        words();
         System.out.println("ChaptersTest: ok");
+    }
+
+    /** A map still being made: the headings are not made out, the words after them are. */
+    private static void whileMade(SyncMap whole) {
+        TocEntry title = new TocEntry("Title", 1, 0), part = new TocEntry("Part", 1, 1), one = new TocEntry("One", 2, 2);
+        TocEntry two = new TocEntry("Two", 2, 4), end = new TocEntry("End", 1, 6);
+        List<TocEntry> toc = List.of(title, part, one, two, end);
+        BookWords book = new BookWords(List.of("The Road", "Part First", "Chapter One",
+                "red blue green gold white black pink gray brown silver", "Chapter Two",
+                "north south east west near far high low left right", "The End"));
+        LiveMap live = new LiveMap(book, "Book", List.of("a", "b"), new long[]{1000, 1000});
+        eq("", Chapters.startClock(live.snapshot(), live, toc, one));
+        live.setDuration(0, 100_000);
+        hear(live, book, 0, 0, 3000, "red blue green gold white black pink gray brown silver");
+        hear(live, book, 1, 20_000, 20_000, "north south east west near far high low left right");
+        SyncMap map = live.snapshot();
+        eq(null, Chapters.timeOf(map, toc, one));   // by the words of the map alone nothing is known
+        eq("[0, 3000]", Arrays.toString(Chapters.timeOf(map, live, toc, one)));
+        eq("[0, 0]", Arrays.toString(Chapters.timeOf(map, live, toc, part)));   // more is not made out at the start of the file
+        eq("[1, 20000]", Arrays.toString(Chapters.timeOf(map, live, toc, two)));
+        eq("2:00", Chapters.startClock(map, live, toc, two));
+        // The words found near the title are those of the first chapter
+        eq("[0, 0]", Arrays.toString(new long[]{live.timeOf(0).file(), live.timeOf(0).ms()}));
+        eq(null, Chapters.timeOf(map, live, toc, title));
+        eq("", Chapters.startClock(map, live, toc, title));
+        eq(null, Chapters.timeOf(map, live, toc, end));
+        eq(null, Chapters.timeOf(null, live, toc, one));
+        eq("", Chapters.startClock(null, live, toc, one));
+        // A whole map, from a file: as without the other one
+        for (TocEntry chapter : TOC) {
+            eq(Arrays.toString(Chapters.timeOf(whole, TOC, chapter)), Arrays.toString(Chapters.timeOf(whole, null, TOC, chapter)));
+            eq(Chapters.startClock(whole, TOC, chapter), Chapters.startClock(whole, null, TOC, chapter));
+        }
+    }
+
+    private static void hear(LiveMap live, BookWords book, int file, long from, long ms, String text) {
+        HeardWords heard = new HeardWords();
+        for (String word : text.split(" ")) heard.add(book.id(word), ms + heard.size * 500L);
+        MapRun run = live.run(file, from);
+        eq(true, run.add(heard));
+        live.update(live.begin(file, from), run, ms + 5000, false);
+    }
+
+    private static void words() {
+        BookWords book = new BookWords(Arrays.asList("one two", null, "three", null, null, "four five", "", "six"));
+        eq("[]", Arrays.toString(Chapters.words(book, List.of())));
+        // A picture of a cover, two entries on one word, one out of the order of the text, one after the last word
+        eq("[0, 2, 3, 5]", Arrays.toString(Chapters.words(book, List.of(new TocEntry("Six", 1, 7), new TocEntry("One", 1, 0),
+                new TocEntry("Three", 1, 1), new TocEntry("Three again", 1, 2), new TocEntry("Picture", 1, 3),
+                new TocEntry("Four", 1, 5), new TocEntry("After", 1, 8)))));
+        // A part without words of its own has those of its chapter; the picture before a chapter of its level has none
+        eq("[2, 3]", Arrays.toString(Chapters.words(book, List.of(new TocEntry("Part", 1, 1), new TocEntry("Three", 2, 2),
+                new TocEntry("Picture", 2, 3), new TocEntry("Four", 2, 5)))));
     }
 
     private static String start(SyncMap map, TocEntry chapter) {
