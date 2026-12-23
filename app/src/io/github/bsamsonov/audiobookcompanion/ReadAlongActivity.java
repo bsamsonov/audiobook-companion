@@ -717,7 +717,8 @@ public class ReadAlongActivity extends ThemedActivity {
     private void selectBook(Uri access) {
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
-        if (bookReady() && !loaded.outdated && (loaded.folderText != FolderText.State.UNREAD || player.wanted()) && (loaded.access.equals(access.toString())
+        if (bookReady() && !loaded.outdated && (loaded.book != null || loaded.folderText == null || player.wanted())
+                && (loaded.access.equals(access.toString())
                 || player.wanted() && BookDocuments.identity(loaded.access)
                         .equals(BookDocuments.identity(access.toString())))) {
             requestedAccess = loaded.access;
@@ -2130,9 +2131,12 @@ public class ReadAlongActivity extends ThemedActivity {
         if (s < 0) return;
         long[] start = Sentences.restart(stop, loaded.timeOf(loaded.sentences.start(s)), CARD_RESTART_MAX_MS);
         if (start == null || start[1] == stop[1]) return;
-        player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
-        // After the seek, which saves the place: the second phone must not take this way back for listening
-        BookPlaces.returned(prefs, player.key(), (int) start[0], stop[1], start[1]);
+        // The seek saves the place, so the way back is noted after it: the second phone must not take it for listening.
+        // Both under the lock of BookPlaces, or the worker that writes the place into the folder could see one without the other
+        synchronized (prefs) {
+            player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
+            BookPlaces.returned(prefs, player.key(), (int) start[0], stop[1], start[1]);
+        }
         tick();
     }
 
