@@ -42,6 +42,7 @@ final class LibraryDialog {
     private final View folderIcon;
     private BookList.Sort sort;
     private List<LibraryCatalog.Entry> books = List.of();
+    private LibraryCatalog.Repeated repeated = LibraryCatalog.Repeated.of(books);
     private List<LibraryCatalog.Entry> visible = List.of();
     private Map<String, ?> saved = Map.of();
     private LibraryCatalog.Identity current;
@@ -137,6 +138,7 @@ final class LibraryDialog {
                 if (!dialog.isShowing() || request != generation) return;
                 loading = false;
                 books = result.books();
+                repeated = LibraryCatalog.Repeated.of(books);
                 offerFolder(tree.isEmpty() || result.rootFailed());
                 boolean found = !tree.isEmpty() && !result.rootFailed();
                 view.setFolder(found ? activity.getString(R.string.library_root_path, result.rootName()) : "",
@@ -164,7 +166,7 @@ final class LibraryDialog {
         visible = LibraryCatalog.visible(books, current, view.query(), saved, sort);
         List<BookListView.Row> rows = new ArrayList<>();
         for (LibraryCatalog.Entry book : visible) {
-            rows.add(new BookListView.Row(book.title(), details(book), state(book), book.identity().equals(current)));
+            rows.add(new BookListView.Row(book.title(), LibraryCatalog.details(book, repeated, sort), state(book), book.identity().equals(current)));
         }
         view.setRows(rows);
         // While the folder is read the search stays, so that the screen does not jump.
@@ -178,23 +180,6 @@ final class LibraryDialog {
     }
 
     private int dp(int n) { return Ui.dp(activity, n); }
-
-    private String location(LibraryCatalog.Entry book) {
-        for (LibraryCatalog.Entry other : books) {
-            if (!other.identity().equals(book.identity()) && other.folder().equals(book.folder())) {
-                return book.folder() + " · " + book.identity().authority() + "/" + book.identity().documentId();
-            }
-        }
-        return book.folder();
-    }
-
-    private String details(LibraryCatalog.Entry book) {
-        String folder = location(book);
-        if (folder.equals(book.title())) folder = "";
-        String first = sort == BookList.Sort.FOLDER ? folder : book.author();
-        String second = sort == BookList.Sort.FOLDER ? book.author() : folder;
-        return first.isEmpty() ? second : second.isEmpty() ? first : first + " · " + second;
-    }
 
     static String position(Activity activity, int file, long ms) {
         long seconds = ms / 1000;

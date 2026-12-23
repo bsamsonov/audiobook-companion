@@ -4,6 +4,7 @@ import io.github.bsamsonov.listenreadkit.core.BookList;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,34 @@ final class LibraryCatalog {
 
     record Progress(int file, long ms, boolean saved, long opened) {}
 
+    /** Titles and folder names that more than one book has. */
+    record Repeated(Set<String> titles, Set<String> folders) {
+        static Repeated of(List<Entry> books) {
+            return new Repeated(repeated(books, Entry::title), repeated(books, Entry::folder));
+        }
+
+        private static Set<String> repeated(List<Entry> books, Function<Entry, String> name) {
+            Map<String, Identity> first = new HashMap<>();
+            Set<String> repeated = new HashSet<>();
+            for (Entry book : books) {
+                Identity other = first.putIfAbsent(name.apply(book), book.identity);
+                if (other != null && !other.equals(book.identity)) repeated.add(name.apply(book));
+            }
+            return repeated;
+        }
+    }
+
     private LibraryCatalog() {}
+
+    /** Under the title: author and folder; the folder goes first where it tells books apart, as the end of the line may be cut. */
+    static String details(Entry book, Repeated repeated, BookList.Sort sort) {
+        String folder = !repeated.folders.contains(book.folder) ? book.folder
+                : book.folder + " · " + book.identity.authority + "/" + book.identity.documentId;
+        if (folder.equals(book.title)) folder = "";
+        boolean folderFirst = sort == BookList.Sort.FOLDER || repeated.titles.contains(book.title);
+        String first = folderFirst ? folder : book.author, second = folderFirst ? book.author : folder;
+        return first.isEmpty() ? second : second.isEmpty() ? first : first + " · " + second;
+    }
 
     /**
      * Keep the original preference key when a folder was previously opened through a different grant.
