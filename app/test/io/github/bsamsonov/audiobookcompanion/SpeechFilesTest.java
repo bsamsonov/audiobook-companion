@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,10 +29,142 @@ final class SpeechFilesTest {
         return new ByteArrayInputStream(value.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static SpeechFiles.Reply reply(int code, String range, InputStream body) {
+        return new SpeechFiles.Reply(code, range, () -> body, () -> {});
+    }
+
+    /** A server that gives these replies in turn and notes what it was asked for. */
+    private static SpeechFiles.Source server(List<Long> asked, SpeechFiles.Reply... replies) {
+        return from -> {
+            asked.add(from);
+            return replies[asked.size() - 1];
+        };
+    }
+
+    private static void get(File folder, String name, String value) throws IOException {
+        MODEL.fetch(server(new ArrayList<>(), reply(200, null, input(value))), folder, name, () -> false, n -> {});
+    }
+
+    private static void fails(SpeechFiles.Source source, File folder, String name) {
+        try {
+            MODEL.fetch(source, folder, name, () -> false, n -> {});
+            throw new AssertionError("Bad download accepted");
+        } catch (IOException expected) {
+            // refused
+        }
+    }
+
     private static void refused(File folder, String value) throws IOException {
-        eq(false, MODEL.accept(input(value), folder, "encoder", () -> false, n -> {}));
+        List<Long> asked = new ArrayList<>();
+        fails(server(asked, reply(200, null, input(value))), folder, "encoder");
+        eq(List.of(0L), asked);
         eq("abc", Files.readString(new File(folder, "encoder").toPath()));
         eq(false, new File(folder, "encoder.part").exists());
+    }
+
+    /** A connection that breaks after these bytes. */
+    private static InputStream broken(String value) {
+        return new SequenceInputStream(input(value), new InputStream() {
+            @Override public int read() throws IOException { throw new IOException("Connection lost"); }
+        });
+    }
+
+    /** The reply to a request that goes on from {@code part} of "hello", or none if nothing is to be asked. */
+    private static void resumed(File folder, String part, List<Long> expected, SpeechFiles.Reply... replies)
+            throws IOException {
+        Files.writeString(new File(folder, "tokens.txt.part").toPath(), part);
+        List<Long> asked = new ArrayList<>();
+        MODEL.fetch(server(asked, replies), folder, "tokens.txt", () -> false, n -> {});
+        eq(expected, asked);
+        eq("hello", Files.readString(new File(folder, "tokens.txt").toPath()));
+        eq(false, new File(folder, "tokens.txt.part").exists());
+        Files.delete(new File(folder, "tokens.txt").toPath());
+    }
+
+    private static void resuming(File folder) throws IOException {
+        File part = new File(folder, "tokens.txt.part");
+        Files.deleteIfExists(new File(folder, "tokens.txt").toPath());
+
+        // A broken connection keeps what came, the next download asks for the rest
+        fails(server(new ArrayList<>(), reply(200, null, broken("he"))), folder, "tokens.txt");
+        eq("he", Files.readString(part.toPath()));
+        eq(2L, MODEL.kept(folder, "tokens.txt"));
+        List<Long> asked = new ArrayList<>();
+        List<Long> progress = new ArrayList<>();
+        MODEL.fetch(server(asked, reply(206, "bytes 2-4/5", input("llo"))), folder, "tokens.txt", () -> false,
+                progress::add);
+        eq(List.of(2L), asked);
+        eq(List.of(2L, 5L), progress);
+        eq("hello", Files.readString(new File(folder, "tokens.txt").toPath()));
+        eq(false, part.exists());
+        Files.delete(new File(folder, "tokens.txt").toPath());
+
+        // A reply without the range, or an error of the server, leaves the part as it is
+        Files.writeString(part.toPath(), "he");
+        fails(server(new ArrayList<>(), reply(503, null, null)), folder, "tokens.txt");
+        eq("he", Files.readString(part.toPath()));
+
+        // The whole file, a range that is refused or starts elsewhere
+        resumed(folder, "he", List.of(2L), reply(200, null, input("hello")));
+        resumed(folder, "he", List.of(2L, 0L), reply(416, null, null), reply(200, null, input("hello")));
+        resumed(folder, "he", List.of(2L, 0L), reply(206, "bytes 0-4/5", input("hello")), reply(200, null, input("hello")));
+        resumed(folder, "he", List.of(2L, 0L), reply(206, null, input("llo")), reply(200, null, input("hello")));
+        // A damaged part is found by the checksum of the whole file, once
+        resumed(folder, "hX", List.of(2L, 0L), reply(206, "bytes 2-4/5", input("llo")), reply(200, null, input("hello")));
+        Files.writeString(part.toPath(), "hX");
+        asked.clear();
+        fails(server(asked, reply(206, "bytes 2-4/5", input("llo")), reply(200, null, input("world"))), folder, "tokens.txt");
+        eq(List.of(2L, 0L), asked);
+        eq(false, part.exists());
+        // All of it is there: nothing to ask for, unless it is damaged
+        resumed(folder, "hello", List.of());
+        resumed(folder, "hellX", List.of(0L), reply(200, null, input("hello")));
+        // Longer than the file
+        eq(0L, MODEL.kept(folder, "encoder"));
+        resumed(folder, "hello!", List.of(0L), reply(200, null, input("hello")));
+
+        // A cancel removes the part, also when it is noticed as a broken connection
+        Files.writeString(part.toPath(), "he");
+        AtomicBoolean cancelled = new AtomicBoolean();
+        try {
+            MODEL.fetch(server(new ArrayList<>(), reply(206, "bytes 2-4/5", input("llo"))), folder, "tokens.txt",
+                    cancelled::get, n -> cancelled.set(true));
+            throw new AssertionError("Cancelled download accepted");
+        } catch (InterruptedIOException expected) {
+            eq(false, part.exists());
+        }
+        cancelled.set(false);
+        InputStream closed = new InputStream() {
+            @Override public int read() throws IOException {
+                cancelled.set(true);
+                throw new IOException("Socket closed");
+            }
+        };
+        Files.writeString(part.toPath(), "he");
+        try {
+            MODEL.fetch(server(new ArrayList<>(), reply(206, "bytes 2-4/5", closed)), folder, "tokens.txt",
+                    cancelled::get, n -> {});
+            throw new AssertionError("Cancelled download accepted");
+        } catch (IOException expected) {
+            eq(false, part.exists());
+        }
+
+        eq(0L, SpeechFiles.start(200, null, 0));
+        eq(0L, SpeechFiles.start(200, null, 7));
+        eq(7L, SpeechFiles.start(206, "bytes 7-9/10", 7));
+        eq(7L, SpeechFiles.start(206, "bytes 7-9/*", 7));
+        eq(-1L, SpeechFiles.start(206, "bytes 70-99/100", 7));
+        eq(-1L, SpeechFiles.start(206, "bytes */10", 7));
+        eq(-1L, SpeechFiles.start(206, null, 7));
+        eq(-1L, SpeechFiles.start(416, null, 7));
+        for (int[] refusal : new int[][]{{416, 0}, {206, 0}, {404, 7}, {503, 0}}) {
+            try {
+                SpeechFiles.start(refusal[0], null, refusal[1]);
+                throw new AssertionError("HTTP " + refusal[0] + " accepted");
+            } catch (IOException expected) {
+                // refused
+            }
+        }
     }
 
     public static void main(String[] args) throws IOException {
@@ -52,7 +185,8 @@ final class SpeechFilesTest {
             eq("ab", Files.readString(encoder));
 
             List<Long> progress = new ArrayList<>();
-            eq(true, MODEL.accept(input("abc"), folder, "encoder", () -> false, progress::add));
+            MODEL.fetch(server(new ArrayList<>(), reply(200, null, input("abc"))), folder, "encoder", () -> false,
+                    progress::add);
             eq(List.of(3L), progress);
             eq("abc", Files.readString(encoder));
             eq(List.of("tokens.txt"), MODEL.missing(folder));
@@ -61,24 +195,25 @@ final class SpeechFilesTest {
             refused(folder, "xyz");
             refused(folder, "abcd");
             refused(folder, "ab");
-            eq(false, MODEL.accept(input("abc"), folder, "tokens.txt", () -> false, n -> {}));
+            fails(server(new ArrayList<>(), reply(200, null, input("abc"))), folder, "tokens.txt");
             eq(false, Files.exists(tokens));
 
             AtomicBoolean cancelled = new AtomicBoolean();
             try {
-                MODEL.accept(input("hello"), folder, "tokens.txt", cancelled::get, n -> cancelled.set(true));
+                MODEL.fetch(server(new ArrayList<>(), reply(200, null, input("hello"))), folder, "tokens.txt",
+                        cancelled::get, n -> cancelled.set(true));
                 throw new AssertionError("Cancelled download accepted");
             } catch (InterruptedIOException expected) {
                 eq(List.of("tokens.txt"), MODEL.missing(folder));
                 eq(false, Files.exists(root.resolve("tokens.txt.part")));
             }
-            eq(true, MODEL.accept(input("hello"), folder, "tokens.txt", () -> false, n -> {}));
+            get(folder, "tokens.txt", "hello");
             eq(true, MODEL.missing(folder).isEmpty());
             eq(true, MODEL.valid(folder, "tokens.txt", () -> false));
             Files.writeString(tokens, "world");
             eq(true, MODEL.missing(folder).isEmpty());
             eq(false, MODEL.valid(folder, "tokens.txt", () -> false));
-            eq(true, MODEL.accept(input("hello"), folder, "tokens.txt", () -> false, n -> {}));
+            get(folder, "tokens.txt", "hello");
 
             Files.writeString(part, "leftover");
             Path unrelated = Files.writeString(root.resolve("other"), "keep");
@@ -91,6 +226,7 @@ final class SpeechFilesTest {
             eq(List.of("encoder", "tokens.txt"), MODEL.missing(folder));
             eq(false, Files.exists(part));
             eq("keep", Files.readString(unrelated));
+            resuming(folder);
         } finally {
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.delete(path);

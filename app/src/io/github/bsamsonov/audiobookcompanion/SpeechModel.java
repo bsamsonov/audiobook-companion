@@ -20,7 +20,6 @@ import dalvik.system.BaseDexClassLoader;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
@@ -64,15 +63,18 @@ final class SpeechModel {
         File folder = app.getExternalFilesDir(FOLDER);
         installed = FILES.missing(folder).isEmpty();
         percent = installed ? 100 : 0;
-        worker.execute(() -> {
-            synchronized (fileLock) {
-                try {
-                    FILES.clean(folder);
-                } catch (IOException | RuntimeException e) {
-                    Log.w(TAG, "Cannot clean model folder", e);
-                }
+        // An unfinished download of a model that is not there is kept to be gone on with.
+        if (installed) worker.execute(this::clean);
+    }
+
+    private void clean() {
+        synchronized (fileLock) {
+            try {
+                FILES.clean(app.getExternalFilesDir(FOLDER));
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Cannot clean model folder", e);
             }
-        });
+        }
     }
 
     /** Any thread, cheap. */
@@ -109,6 +111,7 @@ final class SpeechModel {
     void cancel() {
         if (active == null) return;
         cancelActive();
+        worker.execute(this::clean);   // after the cancelled job, before the next one
         changed();
     }
 
@@ -142,20 +145,22 @@ final class SpeechModel {
                 job.check();
                 File folder = app.getExternalFilesDir(FOLDER);
                 if (folder == null) throw new IOException("No model folder");
-                FILES.clean(folder);
                 List<String> missing = new ArrayList<>();
                 long done = 0;
                 for (String name : FILES.names) {
                     job.check();
                     if (FILES.valid(folder, name, () -> job.cancelled)) {
                         done += FILES.size(name);
+                        Files.deleteIfExists(new File(folder, name + ".part").toPath());
                     } else {
                         // A same-size file with a bad hash must not survive an interrupted repair.
                         Files.deleteIfExists(new File(folder, name).toPath());
                         missing.add(name);
                     }
                 }
-                job.progress(done);
+                long kept = 0;
+                for (String name : missing) kept += FILES.kept(folder, name);
+                job.progress(done + kept);
                 for (String name : missing) {
                     job.check();
                     fetchFile(job, folder, name, done);
@@ -181,8 +186,18 @@ final class SpeechModel {
     }
 
     private void fetchFile(Download job, File folder, String name, long done) throws IOException {
+        try {
+            FILES.fetch(from -> request(job, name, from), folder, name, () -> job.cancelled,
+                    bytes -> job.progress(done + bytes));
+        } finally {
+            job.connection = null;
+        }
+    }
+
+    private SpeechFiles.Reply request(Download job, String name, long from) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(SpeechFiles.URL + name).openConnection();
         job.connection = connection;
+        boolean replied = false;
         try {
             job.check();
             connection.setInstanceFollowRedirects(true);
@@ -190,18 +205,16 @@ final class SpeechModel {
             connection.setConnectTimeout(15_000);
             connection.setReadTimeout(20_000);
             connection.setRequestProperty("Accept-Encoding", "identity");
+            if (from > 0) connection.setRequestProperty("Range", "bytes=" + from + "-");
             job.check();
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK
-                    || !"https".equals(connection.getURL().getProtocol())) throw new IOException("Download failed");
-            job.check();
-            try (InputStream in = connection.getInputStream()) {
-                if (!FILES.accept(in, folder, name, () -> job.cancelled, bytes -> job.progress(done + bytes))) {
-                    throw new IOException("Wrong size or checksum: " + name);
-                }
-            }
+            int code = connection.getResponseCode();
+            if (!"https".equals(connection.getURL().getProtocol())) throw new IOException("Download failed");
+            SpeechFiles.Reply reply = new SpeechFiles.Reply(code, connection.getHeaderField("Content-Range"),
+                    connection::getInputStream, connection::disconnect);
+            replied = true;
+            return reply;
         } finally {
-            job.connection = null;
-            connection.disconnect();
+            if (!replied) connection.disconnect();
         }
     }
 
