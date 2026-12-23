@@ -87,8 +87,8 @@ With write access to the book folder, the app saves its own files there:
 - `readalong.map.tmp.tsv` and `readalong.heard.tmp.tsv` — temporary files used while saving.
 
 Copy the book folder, or keep it synchronized between devices, to take the recognition progress and the listening position with you.
-The app also keeps these data in its own storage. If a book was listened to on two devices since the last exchange, the app asks
-where to continue.
+The app also keeps these data in its own storage. The file holds one position, written by the device that listened last: a book
+opened on another device goes on from it.
 
 To start over, pause the book and delete the file: the app forgets the recognized words or the listening position too.
 
