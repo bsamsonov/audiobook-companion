@@ -31,6 +31,7 @@ final class ChapterSearchTest {
         findsAll();
         order();
         voiceBeforeFirstWord();
+        wrongLength();
         fileStarts();
         otherSideOfFoundWord();
         notRead();
@@ -179,6 +180,23 @@ final class ChapterSearchTest {
         eq(2500, new ChapterSearch(map, new int[]{500, 1500, 2500}).next(1, ms - 2_000, NONE).word());
         // Words found far ahead tell nothing about the place of the voice
         eq(500, new ChapterSearch(map, words).next(1, ms - 200_000, NONE).word());
+    }
+
+    /** One file joined from several: it tells the length of the first of them, and nothing further can be found until it is counted. */
+    private static void wrongLength() {
+        Sound sound = new Sound(1, 0, 0);
+        int[] words = {0, 1500, 3000, 4500, 5700};
+        for (boolean counted : new boolean[]{false, true}) {
+            LiveMap map = sound.map();
+            map.setDuration(0, 120_000);
+            if (counted) check(map.counted(0, sound.length()), "the length is not corrected");
+            sound.listen(map, new Listened.Point(0, 0), -1, 40_000);
+            run(new ChapterSearch(map, words), map, sound, 0, 10_000);
+            for (int i = 1; i < words.length; i++) eq(counted, map.timeOf(words[i]) != null);
+        }
+        LiveMap map = sound.map();
+        check(!map.counted(0, sound.length() + 900), "a little difference is a new length");
+        eq(sound.length(), map.duration(0));
     }
 
     private static void fileStarts() {

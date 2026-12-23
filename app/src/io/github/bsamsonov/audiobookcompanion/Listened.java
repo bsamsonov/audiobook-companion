@@ -26,6 +26,8 @@ abstract class Listened<S extends Listened.Stretch> {
         }
     }
 
+    private static final long LENGTH_DIFFERS_MS = 1000;
+
     final List<String> names;
     final long[] sizes, durations;
     final List<S> stretches = new ArrayList<>();
@@ -80,6 +82,16 @@ abstract class Listened<S extends Listened.Stretch> {
     synchronized long duration(int file) { return durations[file]; }
 
     synchronized void setDuration(int file, long ms) { durations[file] = ms; }
+
+    /**
+     * The length counted by the sound itself. An MP3 joined from several tells only the length of its first part, and all the rest
+     * of the book was looked for there. A little difference is usual and changes nothing: false.
+     */
+    synchronized boolean counted(int file, long ms) {
+        if (Math.abs(durations[file] - ms) <= LENGTH_DIFFERS_MS) return false;
+        durations[file] = ms;
+        return true;
+    }
 
     final S insert(S s) {
         int i = 0;

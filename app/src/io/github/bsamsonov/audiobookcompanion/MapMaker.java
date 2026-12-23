@@ -556,6 +556,19 @@ final class MapMaker {
         return j.sound.duration(file);
     }
 
+    /** What the index counted: the file itself may tell something else. */
+    private long exact(Job j, int file, long ms) {
+        length(j, file);
+        if (j.sound.counted(file, ms)) {
+            j.unsaved = true;
+            if (j.live != null && unmeasured(j) < 0) {
+                j.live.rebuild();
+                changed();
+            }
+        }
+        return ms;
+    }
+
     private LiveMap.Point search(Search s, SpeechModel.Recognizer model) throws IOException {
         Job j = s.job;
         long start = SystemClock.elapsedRealtime();
@@ -598,7 +611,7 @@ final class MapMaker {
         boolean chapter = task.kind == Kind.CHAPTER;
         long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
         Mp3Index ix = player.loadIndex(j.uris.get(file));
-        long all = ix != null ? ix.durationMs() : j.sound.duration(file);
+        long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
         if (skipped && start >= Math.min(all > 0 ? all - 200 : Long.MAX_VALUE, j.sound.nextFrom(file, from.ms()))) {
             j.troubles.giveUp(file);   // no sound after the damaged place: what was not heard is not marked as heard
