@@ -81,6 +81,7 @@ final class PlayerPlace {
     /** The same for a Play that came before the length was known. If the first file does not open, the book stays at its end. */
     boolean startOver(long length) {
         if (!ended(length)) return false;
+        ended = true;   // known now, and still so if the first file does not open
         markJump(ms);
         jumps++;
         ended = false;
