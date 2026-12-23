@@ -1,12 +1,11 @@
 package io.github.bsamsonov.audiobookcompanion;
 
-import io.github.bsamsonov.listenreadkit.core.Whitespace;
+import io.github.bsamsonov.listenreadkit.core.BookList;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -133,25 +132,38 @@ final class LibraryCatalog {
     }
 
     static List<Entry> visible(List<Entry> books, Identity current, String query, Map<String, ?> prefs) {
-        String[] words = Whitespace.strip(query).toLowerCase(Locale.ROOT).split("\\s+");
-        List<Entry> result = new ArrayList<>();
-        for (Entry book : books) {
-            String searchable = (book.title + " " + book.author + " " + book.folder).toLowerCase(Locale.ROOT);
-            boolean matches = true;
-            for (String word : words) if (!searchable.contains(word)) matches = false;
-            if (matches) result.add(book);
-        }
-        // Current first; unread books newest first; previously opened books newest visit first.
-        result.sort(Comparator.comparing((Entry b) -> !b.identity.equals(current))
-                .thenComparing(b -> progress(prefs, b.key).saved || progress(prefs, b.key).opened != 0)
-                .thenComparing(Comparator.comparingLong((Entry b) -> {
-                    Progress p = progress(prefs, b.key);
-                    return p.opened == 0 ? b.discovered : p.opened;
-                }).reversed())
-                .thenComparing(Comparator.comparingLong(Entry::modified).reversed())
-                .thenComparing(b -> b.title, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(b -> b.folder, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(b -> b.key));
-        return result;
+        return visible(books, current, query, prefs, BookList.Sort.NEW);
+    }
+
+    static List<Entry> visible(List<Entry> books, Identity current, String query, Map<String, ?> prefs,
+                               BookList.Sort sort) {
+        return BookList.visible(books, query, b -> b.title + " " + b.author + " " + b.folder,
+                b -> b.identity.equals(current), order(sort, prefs));
+    }
+
+    private static Comparator<Entry> order(BookList.Sort sort, Map<String, ?> prefs) {
+        Comparator<String> names = BookList.names();
+        Comparator<Entry> title = Comparator.comparing(Entry::title, names);
+        Comparator<Entry> modified = Comparator.comparingLong(Entry::modified).reversed();
+        Comparator<Entry> order = switch (sort) {
+            // Unread books newest first; previously opened books newest visit first.
+            case NEW -> Comparator.comparing((Entry b) -> progress(prefs, b.key).saved || progress(prefs, b.key).opened != 0)
+                    .thenComparing(Comparator.comparingLong((Entry b) -> {
+                        Progress p = progress(prefs, b.key);
+                        return p.opened == 0 ? b.discovered : p.opened;
+                    }).reversed())
+                    .thenComparing(modified)
+                    .thenComparing(b -> b.title, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(b -> b.folder, String.CASE_INSENSITIVE_ORDER);
+            case OPENED -> Comparator.comparingLong((Entry b) -> progress(prefs, b.key).opened).reversed()
+                    .thenComparing(title);
+            case TITLE -> title.thenComparing(Entry::author, names);
+            case AUTHOR -> Comparator.comparing(Entry::author, names).thenComparing(title);
+            case FOLDER -> Comparator.comparing(Entry::folder, names);
+            // The first scan gives all books one date.
+            case ADDED -> Comparator.comparingLong(Entry::discovered).reversed().thenComparing(modified)
+                    .thenComparing(title);
+        };
+        return order.thenComparing(Entry::key);
     }
 }

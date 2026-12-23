@@ -14,7 +14,7 @@ Tap an unfamiliar word to look it up in an offline dictionary and save it for st
 - Saves words with selected meanings and an example sentence to a local TSV file. It exports a copy to Downloads as
   `audiobook_companion_words.tsv` when possible and adds cards with translations to AnkiDroid when available.
 - Opens Google Translate or ChatGPT when you tap the respective button in the word card.
-- Provides a searchable library, a table of contents, playback controls in the notification, font size and day/night themes.
+- Provides a searchable and sortable library, a table of contents, playback controls in the notification, font size and day/night themes.
 
 The Russian dictionary is bundled with the app. English–Ukrainian, German, French, Spanish and Polish dictionaries
 can be downloaded in Settings. The interface is available in English and Russian.

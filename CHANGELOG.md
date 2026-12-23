@@ -6,6 +6,8 @@
 - A damaged or unreadable text file in the book folder no longer keeps the audio from playing; the app says that the text was not read.
 - On a new installation the text of a book is 22 sp on every screen; before, it was much larger on tablets. A size already in use does not change.
 - Back by a sentence also counts the time of a sentence that began in the previous file. Forward in the last sentence no longer leads back to its start: it goes on by 15 seconds.
+- The list of books can be sorted: new first, recently opened, by title, author, folder or date added. The choice is kept.
+- The library screen has icons in its header for sorting, refreshing and choosing the folder, and a button to clear the search. A book shows its author before the folder name.
 
 ## 0.2.0 (2026-12-23)
 

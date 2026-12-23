@@ -79,7 +79,6 @@
     <string name="library">Books</string>
     <string name="library_choose_root">Choose library folder</string>
     <string name="library_refresh">Refresh</string>
-    <string name="library_search">Search books</string>
     <string name="library_single">Open individual book folder</string>
     <string name="library_no_root">No library folder selected</string>
     <string name="library_loading">Scanning books…</string>

@@ -79,7 +79,6 @@
     <string name="library">Книги</string>
     <string name="library_choose_root">Выбрать папку библиотеки</string>
     <string name="library_refresh">Обновить</string>
-    <string name="library_search">Поиск книг</string>
     <string name="library_single">Открыть отдельную папку книги</string>
     <string name="library_no_root">Папка библиотеки не выбрана</string>
     <string name="library_loading">Поиск книг…</string>

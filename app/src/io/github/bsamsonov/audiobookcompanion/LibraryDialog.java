@@ -3,24 +3,18 @@ package io.github.bsamsonov.audiobookcompanion;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.SharedPreferences;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ListView;
-import android.widget.TextView;
 
+import io.github.bsamsonov.listenreadkit.core.BookList;
+import io.github.bsamsonov.listenreadkit.ui.BookListView;
 import io.github.bsamsonov.listenreadkit.ui.Ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,15 +30,17 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 /** A refreshable book picker. The player continues while the library and system picker are open. */
 final class LibraryDialog {
     private static final ExecutorService SCANNER = Executors.newSingleThreadExecutor();
+    private static final String SORT = "library_sort";
 
     private final Activity activity;
     private final SharedPreferences prefs;
     private final Supplier<String> selected;
     private final Dialog dialog;
-    private final TextView root, message;
-    private final EditText search;
-    private final ListView list;
-    private final Rows rows = new Rows();
+    private final BookListView view;
+    /** The big button and the icon that choose the library folder: one of them at a time. */
+    private final Button choose;
+    private final View folderIcon;
+    private BookList.Sort sort;
     private List<LibraryCatalog.Entry> books = List.of();
     private List<LibraryCatalog.Entry> visible = List.of();
     private Map<String, ?> saved = Map.of();
@@ -61,61 +57,31 @@ final class LibraryDialog {
         dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setTitle(R.string.library);
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackgroundColor(activity.getColor(R.color.kit_background));
-        content.setFitsSystemWindows(true);
-        content.addView(Ui.header(activity, R.string.library, dialog::dismiss), MATCH_PARENT, WRAP_CONTENT);
-        int pad = dp(16);
-        root = label(14, R.color.kit_muted);
-        root.setPadding(pad, dp(8), pad, 0);
-        content.addView(root, MATCH_PARENT, WRAP_CONTENT);
-
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setPadding(dp(8), dp(4), dp(8), dp(4));
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setBaselineAligned(false);
-        Button directory = Ui.button(activity, false);
-        directory.setText(R.string.library_choose_root);
-        directory.setMaxLines(Integer.MAX_VALUE);
-        directory.setMinimumHeight(dp(56));
-        directory.setOnClickListener(v -> chooseRoot.run());
-        actions.addView(directory, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-        Button refresh = Ui.button(activity, false);
-        refresh.setText(R.string.library_refresh);
-        refresh.setMinimumHeight(dp(56));
-        refresh.setOnClickListener(v -> refresh());
-        actions.addView(refresh, WRAP_CONTENT, WRAP_CONTENT);
-        content.addView(actions, MATCH_PARENT, WRAP_CONTENT);
-
-        search = new EditText(activity);
-        search.setTextSize(16);
-        search.setSingleLine(true);
-        search.setHint(R.string.library_search);
-        search.setContentDescription(activity.getString(R.string.library_search));
-        search.setTextColor(activity.getColor(R.color.kit_text));
-        search.setHintTextColor(activity.getColor(R.color.kit_muted));
-        search.setMinimumHeight(dp(52));
-        LinearLayout.LayoutParams searchWidth = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-        searchWidth.setMargins(pad, 0, pad, 0);
-        content.addView(search, searchWidth);
-
-        message = label(14, R.color.kit_muted);
-        message.setPadding(pad, dp(8), pad, dp(8));
-        content.addView(message, MATCH_PARENT, WRAP_CONTENT);
-
-        list = new ListView(activity);
-        list.setDivider(new ColorDrawable(0x40000000 | (activity.getColor(R.color.kit_text) & 0xffffff)));
-        list.setDividerHeight(dp(1));
-        Ui.scrollbar(list, activity.getColor(R.color.kit_text));
-        list.setAdapter(rows);
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            if (position >= visible.size()) return;
+        view = new BookListView(activity, R.string.library, dialog::dismiss);
+        view.setFitsSystemWindows(true);
+        sort = BookList.Sort.of(prefs.getString(SORT, null), BookList.Sort.NEW);
+        view.setSort(List.of(BookList.Sort.values()), sort, chosen -> {
+            sort = chosen;
+            prefs.edit().putString(SORT, chosen.name()).apply();
+            render();
+        });
+        view.addAction(R.drawable.kit_ic_refresh, R.string.library_refresh, this::refresh);
+        folderIcon = view.addAction(R.drawable.kit_ic_folder, R.string.library_choose_root, chooseRoot);
+        choose = Ui.bigButton(activity, true);
+        choose.setText(R.string.library_choose_root);
+        choose.setMaxLines(2);
+        choose.setMinimumHeight(dp(Ui.BIG));
+        choose.setPadding(dp(8), dp(8), dp(8), dp(8));
+        choose.setOnClickListener(v -> chooseRoot.run());
+        LinearLayout.LayoutParams chooseWidth = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        chooseWidth.setMargins(dp(12), dp(8), dp(12), dp(8));
+        view.addAboveList(choose, chooseWidth);
+        view.onQuery(this::render);
+        view.onOpen(position -> {
             LibraryCatalog.Entry book = visible.get(position);
             dialog.dismiss();
             open.accept(book);
         });
-        content.addView(list, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
 
         Button single = Ui.bigButton(activity, false);
         single.setText(R.string.library_single);
@@ -126,25 +92,18 @@ final class LibraryDialog {
         single.setOnClickListener(v -> chooseSingle.run());
         LinearLayout.LayoutParams singleWidth = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
         singleWidth.setMargins(dp(12), dp(8), dp(12), dp(8));
-        content.addView(single, singleWidth);
+        view.addView(single, singleWidth);
 
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { render(); }
-            @Override public void afterTextChanged(Editable s) {}
-        });
         dialog.setOnDismissListener(d -> {
             generation++;
             if (scan != null) scan.cancel(true);
             closed.run();
         });
-        dialog.setContentView(content);
+        dialog.setContentView(view);
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(activity.getColor(R.color.kit_background)));
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        content.setFocusableInTouchMode(true);
-        content.requestFocus();
         dialog.show();
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
         Ui.systemBars(window);
@@ -168,10 +127,9 @@ final class LibraryDialog {
         String access = selected.get();
         loading = true;
         books = List.of();
+        offerFolder(tree.isEmpty());
+        view.setFolder("", activity.getString(tree.isEmpty() ? R.string.library_no_root : R.string.library_loading));
         render();
-        root.setText(tree.isEmpty() ? R.string.library_no_root : R.string.library_loading);
-        message.setText(R.string.library_loading);
-        message.setVisibility(View.VISIBLE);
         scan = SCANNER.submit(() -> {
             LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata);
             boolean write = tree.isEmpty() || DocumentFolder.writeGrant(activity.getContentResolver(), android.net.Uri.parse(tree));
@@ -179,10 +137,12 @@ final class LibraryDialog {
                 if (!dialog.isShowing() || request != generation) return;
                 loading = false;
                 books = result.books();
-                root.setText(tree.isEmpty() ? activity.getString(R.string.library_no_root)
+                offerFolder(tree.isEmpty() || result.rootFailed());
+                boolean found = !tree.isEmpty() && !result.rootFailed();
+                view.setFolder(found ? activity.getString(R.string.library_root_path, result.rootName()) : "",
+                        tree.isEmpty() ? activity.getString(R.string.library_no_root)
                         : result.rootFailed() ? activity.getString(R.string.library_root_failed)
-                        : activity.getString(R.string.library_root_path, result.rootName()));
-                if (!write) root.append("\n" + activity.getString(R.string.folder_write_hint));
+                        : write ? "" : activity.getString(R.string.folder_write_hint));
                 warning = result.rootEmpty() ? activity.getString(R.string.library_empty_root) : "";
                 if (result.partial()) {
                     if (!warning.isEmpty()) warning += "\n";
@@ -195,26 +155,29 @@ final class LibraryDialog {
 
     private String warning = "";
 
+    private void offerFolder(boolean big) {
+        choose.setVisibility(big ? View.VISIBLE : View.GONE);
+        folderIcon.setVisibility(big ? View.GONE : View.VISIBLE);
+    }
+
     private void render() {
-        visible = LibraryCatalog.visible(books, current, search.getText().toString(), saved);
-        rows.notifyDataSetChanged();
+        visible = LibraryCatalog.visible(books, current, view.query(), saved, sort);
+        List<BookListView.Row> rows = new ArrayList<>();
+        for (LibraryCatalog.Entry book : visible) {
+            rows.add(new BookListView.Row(book.title(), details(book), state(book), book.identity().equals(current)));
+        }
+        view.setRows(rows);
+        // While the folder is read the search stays, so that the screen does not jump.
+        view.setSearchable(loading || !books.isEmpty());
         String info = loading ? activity.getString(R.string.library_loading) : warning;
         if (!loading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
             String empty = activity.getString(books.isEmpty() ? R.string.library_empty : R.string.library_no_matches);
             info = info.isEmpty() ? empty : info + "\n" + empty;
         }
-        message.setText(info);
-        message.setVisibility(info.isEmpty() ? View.GONE : View.VISIBLE);
+        view.setMessage(info);
     }
 
     private int dp(int n) { return Ui.dp(activity, n); }
-
-    private TextView label(int sp, int color) {
-        TextView text = new TextView(activity);
-        text.setTextSize(sp);
-        text.setTextColor(activity.getColor(color));
-        return text;
-    }
 
     private String location(LibraryCatalog.Entry book) {
         for (LibraryCatalog.Entry other : books) {
@@ -223,6 +186,14 @@ final class LibraryDialog {
             }
         }
         return book.folder();
+    }
+
+    private String details(LibraryCatalog.Entry book) {
+        String folder = location(book);
+        if (folder.equals(book.title())) folder = "";
+        String first = sort == BookList.Sort.FOLDER ? folder : book.author();
+        String second = sort == BookList.Sort.FOLDER ? book.author() : folder;
+        return first.isEmpty() ? second : second.isEmpty() ? first : first + " · " + second;
     }
 
     static String position(Activity activity, int file, long ms) {
@@ -240,38 +211,5 @@ final class LibraryDialog {
             status += " · " + position(activity, progress.file(), progress.ms());
         }
         return status;
-    }
-
-    private final class Rows extends BaseAdapter {
-        @Override public int getCount() { return visible.size(); }
-        @Override public LibraryCatalog.Entry getItem(int position) { return visible.get(position); }
-        @Override public long getItemId(int position) { return position; }
-
-        @Override public View getView(int position, View recycled, ViewGroup parent) {
-            LinearLayout row;
-            if (recycled == null) {
-                row = new LinearLayout(activity);
-                row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(dp(16), dp(12), dp(16), dp(12));
-                row.setMinimumHeight(dp(88));
-                row.addView(label(19, R.color.kit_text));
-                row.addView(label(15, R.color.kit_muted));
-                row.addView(label(14, R.color.kit_accent));
-            } else row = (LinearLayout) recycled;
-            LibraryCatalog.Entry book = getItem(position);
-            boolean active = book.identity().equals(current);
-            row.setBackgroundColor(activity.getColor(active ? R.color.kit_selected : R.color.kit_background));
-            TextView title = (TextView) row.getChildAt(0);
-            title.setText(book.title());
-            title.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            TextView details = (TextView) row.getChildAt(1);
-            String folder = location(book);
-            String subtitle = folder.equals(book.title()) ? book.author()
-                    : folder + (book.author().isEmpty() ? "" : " · " + book.author());
-            details.setText(subtitle);
-            details.setVisibility(subtitle.isEmpty() ? View.GONE : View.VISIBLE);
-            ((TextView) row.getChildAt(2)).setText(state(book));
-            return row;
-        }
     }
 }
