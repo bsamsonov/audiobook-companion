@@ -134,7 +134,9 @@ final class MapMaker {
     private volatile Job worked;
     private volatile Search search;
     private volatile Place place;
-    private volatile boolean visible, modelFailed;
+    private volatile boolean visible;
+    /** {@link ReadAlongPlayer#moves} for which the model did not load; -1: none. The next Play or jump is a new try. */
+    private volatile int modelFailed = -1;
     /** Where the sound listened to now, or last, ends. The worker's own. */
     private long heardTo;
 
@@ -147,7 +149,7 @@ final class MapMaker {
         awake.setReferenceCounted(false);
         player.addListener(this::look);
         speech.addListener(() -> {
-            if (!speech.installed()) modelFailed = false;
+            if (!speech.installed()) modelFailed = -1;
             look();
         });
         Thread t = new Thread(this::work, "map-maker");
@@ -197,7 +199,7 @@ final class MapMaker {
         Job old = job;
         synchronized (lock) {
             job = new Job(key, sound, List.copyOf(uris), file, folder);
-            modelFailed = false;
+            modelFailed = -1;
         }
         publish(old);
         publish(job);
@@ -266,7 +268,7 @@ final class MapMaker {
 
     /** Nothing of the text is heard at this place; without a text: the voice is not English. */
     boolean mismatch() { return job != null && job.mismatch == player.moves(); }
-    boolean failed() { return modelFailed; }
+    boolean failed() { return modelFailed == player.moves(); }
     boolean unreadable(int file) { return job != null && job.troubles.gaveUp(file, player.moves()); }
     /** Why the file could not be read; null if it could. */
     String trouble(int file) { return job == null ? null : job.troubles.why(file); }
@@ -387,7 +389,7 @@ final class MapMaker {
                         model = speech.open();
                     } catch (IOException e) {
                         Log.w(TAG, "the model does not load: " + Trace.of(e));
-                        modelFailed = true;
+                        modelFailed = moves;
                         changed();
                         continue;
                     }
@@ -449,7 +451,7 @@ final class MapMaker {
     /** Where to listen now, null if nowhere; working: in the middle of a round. */
     private LiveMap.Point next(Job j, boolean working) {
         Place p = place;
-        if (j == null || j.discarded || j != job || p == null || modelFailed || !speech.installed() || j.mismatch == p.moves) return null;
+        if (j == null || j.discarded || j != job || p == null || modelFailed == p.moves || !speech.installed() || j.mismatch == p.moves) return null;
         return next(j.sound, p.file, p.ms, p.playing, visible, working, f -> j.troubles.gaveUp(f, p.moves));
     }
 
@@ -473,7 +475,7 @@ final class MapMaker {
     private Task chore(Job j) {
         Place p = place;
         if (j == null || j.discarded || j != job || j.heard == null || p == null || !p.playing && !visible
-                || modelFailed || !speech.installed() || j.mismatch == p.moves) return null;
+                || modelFailed == p.moves || !speech.installed() || j.mismatch == p.moves) return null;
         for (int f = 0; f < j.uris.size(); f++) {
             if (j.troubles.gaveUp(f, p.moves)) continue;
             Listened.Point start = j.edges.contains(f * 2) ? null : j.sound.missing(f, 0);
