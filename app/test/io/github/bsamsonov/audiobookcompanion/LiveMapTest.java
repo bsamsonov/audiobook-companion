@@ -42,6 +42,8 @@ public final class LiveMapTest {
         otherWordsInstead();
         goesOnAfterTail();
         rejectedStaysRejected();
+        goesOnInShortPieces();
+        phraseAgain();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -368,6 +370,50 @@ public final class LiveMapTest {
         check(run.size() == 20 && run.place(19) == 19, "still another text: " + run.size());
         run.add(said(50_000, places(20, 40)));
         check(run.size() == 40, "goes on");
+        // The same with a place so near that it is looked for without the whole book
+        run = map().run(0, 0);
+        run.add(said(0, places(0, 20)));
+        for (int i = 0; i < 6; i++) other[20 + i] = 60 + i;
+        check(!run.add(said(20_000, other)), "another text with near words");
+        run.add(new HeardWords());
+        check(run.size() == 20, "silence after near words: " + run.size());
+    }
+
+    /** After other words the text goes on in short pieces; what they bring is not lost with the next long one. */
+    static void goesOnInShortPieces() {
+        MapRun run = map().run(0, 0);
+        run.add(said(0, places(0, 40)));
+        int[] other = new int[100];
+        java.util.Arrays.fill(other, -1);
+        run.add(said(20_000, other));
+        run.add(said(70_000, -1, 40, 41, -1, -1, -1));
+        check(run.size() == 40, "two of six words: " + run.size());
+        run.add(said(73_000, 40, 41, 42));
+        check(run.size() == 43, "a short piece: " + run.size());
+        run.add(said(74_500, 43, 44, 45));
+        check(run.size() == 46, "one more: " + run.size());
+        int[] on = places(46, 90);
+        java.util.Arrays.fill(on, 0, 15, -1);
+        run.add(said(76_000, on));
+        check(run.size() >= 46 + 28, "a long piece: " + run.size());   // the last word may wait for the next piece
+        for (int i = 1; i < run.size(); i++) check(run.place(i) > run.place(i - 1) && run.time(i) > run.time(i - 1), "in order");
+    }
+
+    /** A phrase of the words found last comes again further on: it does not hide the place where the text goes on. */
+    static void phraseAgain() {
+        StringBuilder text = new StringBuilder("one two three four five six seven eight nine ten one two three four five six seven eight nine");
+        for (int i = 0; i < 200; i++) text.append(" left").append(Integer.toString(i, 36)).append('x');
+        text.append(" red blue green gold silver copper iron");
+        text.append(" lead tin one two three four five six seven eight nine");
+        BookWords b = new BookWords(List.of(text.toString()));
+        MapRun run = new MapRun(b, 0, b.size(), 0);
+        long at = 0;
+        for (String piece : List.of("one two three four five six seven eight nine", "red blue green gold silver copper iron")) {
+            HeardWords heard = new HeardWords();
+            for (String word : piece.split(" ")) heard.add(b.id(word), at += 500);
+            run.add(heard);
+        }
+        check(run.size() == 16 && run.place(15) == b.size() - 12, "the text goes on: " + run.size());
     }
 
     /** As MapMaker looks for a chapter. */

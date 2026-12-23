@@ -88,7 +88,7 @@ final class MapRun {
     private int[] locate() {
         int min = size > 0 ? places[size - 1] + 1 : low;   // the reader does not go back
         List<int[]> votes = new ArrayList<>();
-        for (int i = 0; i + N <= pending.size; i++) {
+        for (int i = tail; i + N <= pending.size; i++) {
             int j = book.only(pending.ids, i);
             if (j >= min && j + N <= high) votes.add(new int[]{j - i, i, j});
         }
@@ -115,11 +115,11 @@ final class MapRun {
     private boolean match(int from, int to, boolean first, int old, int added) {
         int[] heard = pending.ids;
         int count = pending.size;
-        List<int[]> chain = anchors(heard, count, from, to, first);
         List<int[]> pairs = new ArrayList<>();
         // At a new place what was found after the last anchor stays
         int kept = first ? size : settled;
         int[] last = {first ? tail : 0, from};
+        List<int[]> chain = anchors(heard, last[0], count, from, to, first);
         boolean known = !first;   // the word before from is the last one found
         int settledPairs = 0, anchorI = 0, anchorJ = -1;
         for (int[] anchor : chain) {
@@ -138,22 +138,23 @@ final class MapRun {
             anchorI = last[0];
             anchorJ = last[1];
         }
+        boolean again = false;
         if (known) {
             last = after(heard, last[0], count, last[1], to, pairs);
             // The voice goes on after something else where it stopped
             for (int i = Math.max(old - 1, last[0]); i + 1 < count && last[1] + 1 < to; i++) {
                 if (heard[i] != book.word(last[1]) || heard[i + 1] != book.word(last[1] + 1)) continue;
                 after(heard, i, count, last[1], to, pairs);
+                again = true;
                 break;
             }
         }
         int fresh = 0;
         for (int[] pair : pairs) if (pair[0] >= old) fresh++;
-        // A few common words fit anywhere; a short piece may well have no anchor of its own
-        if (added >= FEW ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added
-                : first && (anchorJ < 0 || fresh == 0 || fresh * 2 < added)) return false;
-        // A short piece with nothing new: what is found stays, unless an old sequence has become unique and none of it is lost
-        if (fresh == 0 && (anchorJ < 0 || settled + pairs.size() < size)) return false;
+        // A few common words fit anywhere; a long piece without an anchor, or a short one, needs more of them
+        if (fresh * (added >= FEW && anchorJ >= 0 ? 4 : 2) < added || first && (anchorJ < 0 || fresh == 0)) return false;
+        // Nothing new: what is found stays, unless one of its sequences has become unique and none of it is lost
+        if (fresh == 0 && (anchorJ < 0 || anchorI > tail || kept + pairs.size() < size)) return false;
         settled = kept;
         size = kept;   // the words after the last anchor are among the pending ones and matched anew
         for (int[] pair : pairs) put(pending.times[pair[0]], pair[1]);
@@ -163,6 +164,7 @@ final class MapRun {
             pending.removeFirst(anchorI);
         }
         tail = pairs.isEmpty() ? 0 : Math.max(0, pairs.get(pairs.size() - 1)[0] + 1 - (anchorJ >= 0 ? anchorI : 0));
+        if (again) settle();   // the other words before it would keep the next piece away
         return true;
     }
 
@@ -176,14 +178,14 @@ final class MapRun {
     }
 
     /** The longest chain of sequences that occur once in from..to, going forward in both; without the ones that stand alone. */
-    private List<int[]> anchors(int[] heard, int count, int from, int to, boolean first) {
+    private List<int[]> anchors(int[] heard, int start, int count, int from, int to, boolean first) {
         Map<Long, Integer> where = new HashMap<>();
         for (int j = from; j + N <= to; j++) {
             Integer before = where.put(key(j), j);
             if (before != null) where.put(key(j), -1);
         }
         List<int[]> pairs = new ArrayList<>();
-        for (int i = 0; i + N <= count; i++) {
+        for (int i = start; i + N <= count; i++) {
             if (heard[i] < 0 || heard[i + 1] < 0 || heard[i + 2] < 0 || heard[i + 3] < 0) continue;
             Integer j = where.get(key(heard[i], heard[i + 1], heard[i + 2], heard[i + 3]));
             if (j != null && j >= 0) pairs.add(new int[]{i, j});
