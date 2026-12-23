@@ -1,0 +1,249 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
+
+/** The place that is saved after jumps, failures, the end of the book and another book: never zero, never a place not reached. */
+final class PlayerPlaceTest {
+    private static final long LENGTH = 600_000;
+
+    public static void main(String[] args) {
+        playing();
+        jumpIntoFile();
+        fileDoesNotOpen();
+        jumpsAddUp();
+        placeFromFolder();
+        anotherBook();
+        nextFile();
+        endOfBook();
+        endOfBookAfterRestart();
+        notTheEnd();
+        counters();
+        System.out.println("PlayerPlaceTest: OK");
+    }
+
+    private static PlayerPlace book(int file, long ms) {
+        PlayerPlace p = new PlayerPlace();
+        p.open(new BookPlaces.Place(file, ms), 3);
+        return p;
+    }
+
+    private static BookPlaces.Place at(int file, long ms) { return new BookPlaces.Place(file, ms); }
+
+    /** PLACE-02: the place of the player is the one saved, also after the player is gone. */
+    private static void playing() {
+        PlayerPlace p = book(1, 50_000);
+        eq(at(1, 50_000), p.toSave(p.ms()));
+        eq(false, p.opened());
+        eq(false, p.play(50_000, LENGTH));
+        eq(at(1, 90_000), p.toSave(90_000));
+        p.at(90_000);
+        eq(at(1, 90_000), p.toSave(p.ms()));
+        // Within the file the place asked for is known at once
+        p.seek(1, 20_000, 90_000, false);
+        eq(at(1, 20_000), p.toSave(p.ms()));
+    }
+
+    /** PLACE-03: a place in another file is saved only when that file has opened. */
+    private static void jumpIntoFile() {
+        PlayerPlace p = book(0, 50_000);
+        p.seek(2, 7_000, 90_000, false);
+        eq(2, p.file());
+        eq(7_000L, p.ms());
+        eq(null, p.toSave(p.ms()));
+        eq(true, p.opened());
+        eq(at(2, 7_000), p.toSave(p.ms()));
+        eq(false, p.opened());
+    }
+
+    private static void fileDoesNotOpen() {
+        PlayerPlace p = book(0, 50_000);
+        p.seek(2, 7_000, 90_000, false);
+        p.failed();
+        eq(at(0, 90_000), p.toSave(p.ms()));
+
+        // Several jumps before a file opens: back to where the voice was, not to a place on the way
+        p.seek(1, 1_000, 90_000, false);
+        p.seek(2, 2_000, p.ms(), false);
+        p.seek(2, 3_000, p.ms(), false);
+        eq(null, p.toSave(p.ms()));
+        p.failed();
+        eq(at(0, 90_000), p.toSave(p.ms()));
+
+        // The place of a jump whose file has not told its length is not known: nothing of it stays
+        p.seek(Relative.of(1, false, 5_000), 90_000);
+        p.failed();
+        eq(at(0, 90_000), p.toSave(p.ms()));
+        eq(null, p.pending());
+
+        // A file that opened and broke later: the book stays where it broke
+        p.seek(1, 1_000, 90_000, false);
+        p.opened();
+        p.at(30_000);
+        p.failed();
+        eq(at(1, 30_000), p.toSave(p.ms()));
+    }
+
+    /** SEEK-03: over the edges of files, also short ones, with the jumps made while a file opens. */
+    private static void jumpsAddUp() {
+        PlayerPlace p = book(2, 5_000);
+        eq(false, p.add(-15_000));
+        p.seek(Relative.skip(2, 5_000, LENGTH, -15_000, 3), 5_000);
+        eq(1, p.file());
+        eq(null, p.toSave(p.ms()));
+        eq(true, p.add(-15_000));
+        eq(null, p.toSave(p.ms()));
+        eq(false, p.resolve(4_000));   // 25 s before the end of a file of 4 s: the rest is in the one before it
+        eq(0, p.file());
+        eq(0L, p.ms());
+        eq(null, p.toSave(p.ms()));
+        eq(true, p.resolve(60_000));
+        eq(39_000L, p.ms());
+        eq(null, p.toSave(p.ms()));   // found, but not open yet
+        eq(true, p.opened());
+        eq(at(0, 39_000), p.toSave(p.ms()));
+        eq(true, p.resolve(60_000));   // nothing waits: nothing changes
+        eq(at(0, 39_000), p.toSave(p.ms()));
+    }
+
+    /** A place taken from the folder of the book is the saved one already: it stays when its file does not open. */
+    private static void placeFromFolder() {
+        PlayerPlace p = book(0, 50_000);
+        p.seek(2, 7_000, 50_000, true);
+        eq(null, p.toSave(p.ms()));
+        p.failed();
+        eq(at(2, 7_000), p.toSave(p.ms()));
+
+        // Also on top of a jump into the same file still on its way
+        p = book(0, 50_000);
+        p.seek(2, 1_000, 50_000, false);
+        p.seek(2, 7_000, p.ms(), true);
+        p.failed();
+        eq(at(2, 7_000), p.toSave(p.ms()));
+    }
+
+    /** PLACE-01: nothing of the book before is left, whatever was on its way. */
+    private static void anotherBook() {
+        PlayerPlace p = book(0, 50_000);
+        p.seek(Relative.of(1, false, 5_000), 90_000);
+        p.open(at(1, 3_000), 2);
+        eq(null, p.pending());
+        eq(at(1, 3_000), p.toSave(p.ms()));
+        p.failed();
+        eq(at(1, 3_000), p.toSave(p.ms()));
+
+        p.finished(LENGTH);
+        eq(true, p.ended());
+        p.open(at(0, 3_000), 2);
+        eq(false, p.ended());
+        eq(false, p.play(3_000, LENGTH));
+
+        p.close();
+        eq(null, p.toSave(p.ms()));
+    }
+
+    /** PLAY-01 */
+    private static void nextFile() {
+        PlayerPlace p = book(0, 50_000);
+        p.play(50_000, LENGTH);
+        eq(true, p.finished(LENGTH));
+        eq(at(1, 0), p.toSave(p.ms()));
+        eq(false, p.ended());
+    }
+
+    /** PLAY-03: the place stays at the end, Play starts from the beginning. */
+    private static void endOfBook() {
+        PlayerPlace p = book(2, 50_000);
+        p.play(50_000, LENGTH);
+        eq(false, p.finished(LENGTH));
+        eq(true, p.ended());
+        eq(at(2, LENGTH), p.toSave(p.ms()));
+        eq(true, p.play(p.ms(), 0));
+        eq(false, p.ended());
+        eq(at(0, 0), p.toSave(p.ms()));
+
+        // A jump from the end goes on from there
+        p = book(2, 50_000);
+        p.finished(LENGTH);
+        p.seek(2, LENGTH - 15_000, p.ms(), false);
+        eq(false, p.ended());
+        eq(false, p.play(p.ms(), LENGTH));
+        eq(at(2, LENGTH - 15_000), p.toSave(p.ms()));
+    }
+
+    /** PLAY-03, problem 4: the same after the app has been started again, when only the place tells of the end. */
+    private static void endOfBookAfterRestart() {
+        PlayerPlace p = book(2, LENGTH);
+        eq(at(2, LENGTH), p.toSave(p.ms()));
+        eq(true, p.play(LENGTH, LENGTH));
+        eq(at(0, 0), p.toSave(p.ms()));
+        eq(false, p.startOver(0, LENGTH));
+
+        // Play before the length is known
+        p = book(2, LENGTH);
+        eq(false, p.play(p.ms(), 0));
+        eq(true, p.startOver(p.ms(), LENGTH));
+        eq(at(0, 0), p.toSave(p.ms()));
+
+        // The end of the book taken from the folder: listened to on another phone
+        p = book(0, 50_000);
+        p.seek(2, LENGTH, 50_000, true);
+        p.opened();
+        eq(true, p.play(LENGTH, LENGTH));
+        eq(at(0, 0), p.toSave(p.ms()));
+    }
+
+    private static void notTheEnd() {
+        eq(false, book(2, LENGTH - 5_000).play(LENGTH - 5_000, LENGTH));   // the last words
+        eq(false, book(1, LENGTH).play(LENGTH, LENGTH));   // the end of a file in the middle
+        eq(false, book(2, 0).play(0, 500));
+        // The player knows only the first part of the file: starting over would lose the place
+        PlayerPlace p = book(2, LENGTH);
+        eq(false, p.play(LENGTH, 60_000));
+        eq(at(2, LENGTH), p.toSave(p.ms()));
+
+        // Paused near the end after playing: Play goes on
+        p = book(2, 50_000);
+        p.play(50_000, LENGTH);
+        eq(false, p.play(LENGTH - 300, LENGTH));
+        // The same after a file whose length the player never told
+        p = book(1, 50_000);
+        p.play(50_000, 0);
+        p.finished(0);
+        eq(false, p.play(LENGTH - 300, LENGTH));
+        // The reader has gone to the end: it is played, not the beginning
+        p = book(2, 50_000);
+        p.seek(2, LENGTH, 50_000, false);
+        eq(false, p.play(LENGTH, LENGTH));
+        p = book(2, 50_000);
+        p.seek(Relative.of(2, false, LENGTH), 50_000);
+        p.resolve(LENGTH);
+        p.opened();
+        eq(false, p.play(LENGTH, LENGTH));
+    }
+
+    /** The card and the screen tell by the counters whether the voice has been moved. */
+    private static void counters() {
+        PlayerPlace p = book(0, 50_000);
+        p.play(50_000, LENGTH);
+        eq(1, p.moves());
+        eq(0, p.jumps());
+        p.seek(2, 7_000, 50_000, false);
+        eq(2, p.moves());
+        eq(1, p.jumps());
+        p.failed();   // back: the place has changed, but nobody asked for it
+        eq(2, p.moves());
+        eq(2, p.jumps());
+        p.failed();
+        eq(2, p.jumps());
+        p.seek(Relative.of(1, false, 5_000), 50_000);
+        p.add(15_000);
+        eq(4, p.moves());
+        eq(4, p.jumps());
+        p.open(at(0, 0), 1);   // another book does not set them back
+        eq(4, p.moves());
+        p.finished(LENGTH);
+        p.play(LENGTH, 0);
+        eq(5, p.moves());
+        eq(5, p.jumps());
+    }
+}

@@ -78,18 +78,8 @@ final class ReadAlongPlayer {
     /** The file whose index is being built or read for the opening in progress; its answer opens the file at the place of that moment. */
     private Uri indexingUri;
     private final KeyedSerial worker = new KeyedSerial("mp3-index");
-    /** The file in the player (or being prepared) and the place in it that is yet to be reached. */
-    private int file;
-    private long pendingMs;
-    /** Set: the place is given relative to a file whose length is not known yet; the jumps made meanwhile add up in it. */
-    private Relative pending;
-    /**
-     * Set by a jump into another file until that file is prepared: the place is not saved meanwhile, and if the file cannot be
-     * played the book goes back to where it stood before the jump ({@link #settledFile}, {@link #settledMs}).
-     */
-    private boolean rollback;
-    private int settledFile;
-    private long settledMs;
+    /** The file in the player (or being prepared), the place in it and the jumps on their way. */
+    private final PlayerPlace place = new PlayerPlace();
     /** What the owner wants; the player may be unable to do it yet (preparing) or for a while (a call). */
     private boolean wantPlay;
     /** The last Play did not get the audio focus. */
@@ -97,12 +87,6 @@ final class ReadAlongPlayer {
     /** Paused by another app for a moment: goes on by itself when it ends. */
     private boolean lostTransient;
     private boolean ducked;
-    /** The last file has ended: Play starts the book from the beginning. */
-    private boolean ended;
-    /** Counts the commands that move the voice (play, seeks): the card tells by it if the reader moved the book meanwhile. */
-    private int moves;
-    /** Counts only the changes of the place, also the one back after a file that did not open; a play from the same place is none. */
-    private int jumps;
     /** A seek is under way: the player still tells the old place. */
     private boolean seeking;
     private float speed;
@@ -141,12 +125,7 @@ final class ReadAlongPlayer {
         this.uris = List.copyOf(uris);
         this.names = List.copyOf(names);
         error = "";
-        ended = false;
-        BookPlaces.Place place = BookPlaces.read(prefs, key, this.names);
-        file = place.file();
-        pendingMs = place.ms();
-        pending = null;
-        rollback = false;
+        place.open(BookPlaces.read(prefs, key, this.names), this.uris.size());
         prepare();
         changed();
     }
@@ -158,10 +137,7 @@ final class ReadAlongPlayer {
         title = "";
         uris = List.of();
         names = List.of();
-        file = 0;
-        pendingMs = 0;
-        pending = null;
-        rollback = false;
+        place.close();
         error = "";
         changed();
     }
@@ -169,7 +145,7 @@ final class ReadAlongPlayer {
     boolean loaded() { return key != null && !uris.isEmpty(); }
     String key() { return key; }
     String title() { return title; }
-    String fileName() { return file < names.size() ? names.get(file) : ""; }
+    String fileName() { return file() < names.size() ? names.get(file()) : ""; }
     String error() { return error; }
     int files() { return uris.size(); }
 
@@ -177,23 +153,25 @@ final class ReadAlongPlayer {
 
     boolean playing() { return wantPlay && !lostTransient; }
     boolean wanted() { return wantPlay; }
-    boolean ended() { return ended; }
-    int moves() { return moves; }
-    int jumps() { return jumps; }
+    boolean ended() { return place.ended(); }
+    /** See {@link PlayerPlace#moves}. */
+    int moves() { return place.moves(); }
+    /** See {@link PlayerPlace#jumps}. */
+    int jumps() { return place.jumps(); }
     /** The player stands at its place; false while it is on the way there and {@link #ms} tells the place asked for. */
     boolean settled() { return mp != null && prepared && !seeking; }
     boolean refused() { return refused; }
-    int file() { return file; }
+    int file() { return place.file(); }
 
     long ms() {
         if (mp != null && prepared && !seeking) {
             try {
                 return baseMs + mp.getCurrentPosition();
             } catch (IllegalStateException e) {
-                return pendingMs;
+                return place.ms();
             }
         }
-        return pendingMs;
+        return place.ms();
     }
 
     /** 0 until the file is known: from the frame index, else from the prepared player. */
@@ -233,15 +211,7 @@ final class ReadAlongPlayer {
             return;
         }
         error = "";
-        moves++;
-        if (ended) {
-            jumps++;
-            ended = false;
-            file = 0;
-            pendingMs = 0;
-            pending = null;
-            release();
-        }
+        if (place.play(ms(), duration())) release();
         wantPlay = true;
         lostTransient = false;
         if (mp == null) prepare();
@@ -274,63 +244,34 @@ final class ReadAlongPlayer {
         else play();
     }
 
-    void seek(int f, long ms) {
+    void seek(int f, long ms) { seek(f, ms, false); }
+
+    /** To a place that is already the saved one: it stays also if its file cannot be opened now. */
+    void moveTo(int f, long ms) { seek(f, ms, true); }
+
+    private void seek(int f, long ms, boolean saved) {
         if (!loaded() || f < 0 || f >= uris.size()) return;
         ms = Math.max(0, ms);
-        moves++;
-        jumps++;
-        ended = false;
-        pending = null;
-        if (f == file && index() != null) {
-            // The player starts over from the frame before the time: no seek of the platform to be off.
-            pendingMs = ms;
-            prepare();
-        } else if (f == file && mp != null && prepared) {
+        boolean here = f == file();
+        place.seek(f, ms, ms(), saved);
+        if (here && index() == null && mp != null && prepared) {
             try {
-                pendingMs = ms;
                 seeking = true;
                 mp.seekTo(ms, MediaPlayer.SEEK_CLOSEST);
             } catch (IllegalStateException e) {
                 Log.w(TAG, "seek: " + Trace.of(e));
             }
         } else {
-            if (f != file) markJump();   // the same file still opening: its place is the one asked for now
-            file = f;
-            pendingMs = ms;
+            // With an index also in the same file: the player starts over from the frame before the time, no seek of the platform to be off
             prepare();
         }
         save();
         changed();
     }
 
-    /** To a place that is already the saved one: it stays also if its file cannot be opened now. */
-    void moveTo(int f, long ms) {
-        if (!loaded() || f < 0 || f >= uris.size()) return;
-        if (f != file || rollback) {   // also with a jump into this file still on its way
-            settledFile = f;
-            settledMs = ms;
-            rollback = true;
-        }
-        seek(f, ms);
-    }
-
-    /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */
-    private void markJump() {
-        if (rollback) return;
-        settledFile = file;
-        settledMs = ms();
-        rollback = true;
-    }
-
-    /** Opens the file of {@code r} and goes to the place when its length is known (see {@link #onPrepared}). */
+    /** Opens the file of {@code r} and goes to the place when its length is known. */
     private void seekRelative(Relative r) {
-        moves++;
-        jumps++;
-        ended = false;
-        markJump();
-        file = r.file;
-        pendingMs = 0;
-        pending = r;
+        place.seek(r, ms());
         prepare();
         changed();   // not saved: the place is not known yet
     }
@@ -341,15 +282,11 @@ final class ReadAlongPlayer {
      */
     void seekBy(long delta) {
         if (!loaded()) return;
-        Log.d(TAG, "seekBy " + delta + " file=" + file + " ms=" + ms() + (pending == null ? "" : " waiting, "
+        Relative pending = place.pending();
+        Log.d(TAG, "seekBy " + delta + " file=" + file() + " ms=" + ms() + (pending == null ? "" : " waiting, "
                 + (pending.fromEnd ? "before the end of file " : "after the start of file ") + pending.file + ": " + pending.offset));
-        if (pending != null) {
-            moves++;
-            jumps++;
-            pending = pending.by(delta);
-            return;
-        }
-        Relative r = Relative.skip(file, ms(), duration(), delta, uris.size());
+        if (place.add(delta)) return;
+        Relative r = Relative.skip(file(), ms(), duration(), delta, uris.size());
         if (r.isDone()) seek(r.file, r.ms());
         else seekRelative(r);   // another file, or this one while its length is not known
     }
@@ -374,18 +311,14 @@ final class ReadAlongPlayer {
     }
 
     void save() {
-        if (!loaded() || pending != null || rollback) return;   // the place is not known or not playable yet; saved when it is
-        savePosition(ms());
-    }
-
-    private void savePosition(long ms) {
-        BookPlaces.save(prefs, key, file, ms, names);
+        BookPlaces.Place kept = loaded() ? place.toSave(ms()) : null;
+        if (kept != null) BookPlaces.save(prefs, key, kept.file(), kept.ms(), names);
     }
 
     /** Release the files; the place is kept. */
     void stop() {
         if (key != null) {
-            pendingMs = ms();   // the player is gone below: a second save must not write an older place
+            place.at(ms());   // the player is gone below: a second save must not write an older place
             save();
         }
         wantPlay = false;
@@ -415,17 +348,17 @@ final class ReadAlongPlayer {
 
     /** The frame index of the current file, if there is one. */
     private Mp3Index index() {
-        return indexed != null && file < uris.size() && uris.get(file).equals(indexUri) ? indexed : null;
+        return indexed != null && file() < uris.size() && uris.get(file()).equals(indexUri) ? indexed : null;
     }
 
-    /** Opens the current file at {@code pendingMs}; it starts when ready if the owner wants it. */
+    /** Opens the current file at its place; it starts when ready if the owner wants it. */
     private void prepare() {
         stayAwake();
         // The index of this very file is on its way: starting over would only read it twice; it opens at the place of its arrival
-        if (mp == null && loaded() && uris.get(file).equals(indexingUri)) return;
+        if (mp == null && loaded() && uris.get(file()).equals(indexingUri)) return;
         release();
         if (!loaded()) return;
-        Uri uri = uris.get(file);
+        Uri uri = uris.get(file());
         if (uri.equals(indexUri)) {
             open();
             return;
@@ -494,20 +427,12 @@ final class ReadAlongPlayer {
         }
     }
 
-    /** With the index of the file known (or known to be missing): the player on the file at {@code pendingMs}. */
+    /** With the index of the file known (or known to be missing): the player on the file at its place. */
     private void open() {
         Mp3Index ix = index();
-        boolean resolved = false;
-        if (pending != null && ix != null) {   // the length is known: no need to wait for the player
-            Relative r = pending.settle(ix.durationMs(), uris.size());
-            file = r.file;
-            pendingMs = r.isDone() ? r.ms() : 0;
-            pending = r.isDone() ? null : r;
-            if (pending != null) {   // a short file: the rest of the distance is in the next one
-                prepare();
-                return;
-            }
-            resolved = true;
+        if (ix != null && !place.resolve(ix.durationMs())) {   // the length is known: no need to wait for the player
+            prepare();
+            return;
         }
         MediaPlayer player = new MediaPlayer();
         mp = player;
@@ -517,31 +442,18 @@ final class ReadAlongPlayer {
         player.setOnPreparedListener(p -> {
             if (mp != p) return;
             prepared = true;
-            boolean settled = false;
-            if (pending != null) {   // a file without an index: the length is known only now
-                Relative r = pending.settle(p.getDuration(), uris.size());
-                if (!r.isDone()) {   // a short file: the rest of the distance is in the next one
-                    file = r.file;
-                    pendingMs = 0;
-                    pending = r;
-                    prepare();
-                    return;
-                }
-                file = r.file;
-                pendingMs = r.ms();
-                pending = null;
-                settled = true;
+            // A file without an index: its length is known only now. So is the end of the book for a Play that came before
+            if (!place.resolve(p.getDuration()) || wantPlay && place.startOver(place.ms(), duration())) {
+                prepare();
+                return;
             }
-            if (rollback) {   // the file of the jump plays: its place may be kept now
-                rollback = false;
-                settled = true;
-            }
-            long rest = pendingMs - baseMs;   // with an index: a frame or a few
+            boolean jumped = place.opened();
+            long rest = place.ms() - baseMs;   // with an index: a frame or a few
             if (rest > 0) {
                 seeking = true;
                 p.seekTo(rest, MediaPlayer.SEEK_CLOSEST);
             }
-            if (settled) save();
+            if (jumped) save();
             if (playing()) start();
             else letSleep();
             changed();
@@ -549,20 +461,14 @@ final class ReadAlongPlayer {
         player.setOnSeekCompleteListener(p -> { if (mp == p) seeking = false; });
         player.setOnCompletionListener(p -> {
             if (mp != p) return;
-            if (file + 1 < uris.size()) {
-                file++;
-                pendingMs = 0;
-                pending = null;
+            if (place.finished(duration())) {
                 prepare();
             } else {
-                // The end of the book: the place stays at the end, Play starts from the beginning.
-                pendingMs = duration();
-                ended = true;
                 wantPlay = false;
                 release();
                 abandonFocus();
                 main.removeCallbacks(saver);
-                savePosition(pendingMs);
+                save();
             }
             changed();
         });
@@ -576,23 +482,23 @@ final class ReadAlongPlayer {
                 prepare();
                 return true;
             }
-            pendingMs = ms();
+            place.at(ms());
             fail(app.getString(R.string.file_not_played, fileName()));
             return true;
         });
         try {
             if (ix != null) {
-                pendingMs = Math.min(pendingMs, ix.durationMs());
-                try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uris.get(file), "r")) {
+                place.at(Math.min(place.ms(), ix.durationMs()));
+                try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uris.get(file()), "r")) {
                     if (afd == null) throw new IOException("no file descriptor");
-                    int frame = SoundReader.startFrame(afd, ix, pendingMs);
+                    int frame = SoundReader.startFrame(afd, ix, place.ms());
                     baseMs = ix.timeMs(frame);
-                    Log.d(TAG, "open at " + pendingMs + " ms: frame " + frame + " starts at " + baseMs + " ms");
+                    Log.d(TAG, "open at " + place.ms() + " ms: frame " + frame + " starts at " + baseMs + " ms");
                     long at = ix.offset(frame);
                     player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + at, ix.audioEnd() - at);
                 }
             } else {
-                player.setDataSource(app, uris.get(file));
+                player.setDataSource(app, uris.get(file()));
             }
             player.prepareAsync();
         } catch (Exception e) {
@@ -601,27 +507,19 @@ final class ReadAlongPlayer {
                 // The file does not open from the middle: once more as it is, as when the player fails later
                 Log.w(TAG, "playing without the frame index");
                 indexed = null;
-                if (resolved) save();
                 prepare();
                 return;
             }
             fail(app.getString(R.string.file_not_opened, fileName()));
             return;
         }
-        if (resolved) save();
         changed();
     }
 
     /** The file cannot be played: stopped, with the jump that was waiting for it (it would never be settled). */
     private void fail(String message) {
         error = message;
-        if (rollback) {   // the jump was never made: the place saved is still the one before it
-            jumps++;
-            file = settledFile;
-            pendingMs = settledMs;
-            rollback = false;
-        }
-        pending = null;
+        place.failed();
         indexUri = null;   // a retry reads the file again (the failure may have been for a moment)
         indexed = null;
         wantPlay = false;
