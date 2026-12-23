@@ -67,6 +67,8 @@ import java.util.concurrent.Executors;
  */
 public class ReadAlongActivity extends ThemedActivity {
     private static final String TAG = "AudiobookCompanion";
+    /** On a tablet the lines of the text do not get longer than this, dp. */
+    private static final int MAX_WIDTH = 720;
     private static final int REQ_TREE = 10, REQ_NOTIFICATIONS = 11, REQ_LIBRARY_TREE = 12, REQ_TEXT = 13;
     private static final String PREF_TREE = "last_tree", PREF_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final int TICK_MS = 75;
@@ -181,6 +183,8 @@ public class ReadAlongActivity extends ThemedActivity {
     private Words shown;
     private int shownBlock = -1;
     private int markedTop = KEEP;
+    /** The screen is turned or the window resized: this layout may leave the marked word under the card. */
+    private boolean resized;
     private long lastLogged = -1;
     /** The word heard now: underlined in place, the line is not rebuilt for it. */
     private final UnderlineSpan underline = new UnderlineSpan();
@@ -260,11 +264,13 @@ public class ReadAlongActivity extends ThemedActivity {
                         setSelectionFromTop(markedBlock, markedTop - getListPaddingTop());
                         markedTop = KEEP;
                     }
+                    if (resized) afterLayoutForBook(() -> showMarked());
                 } else if (headingAsked >= 0) {   // the status line has come or gone in the same moment
                     setSelectionFromTop(headingAsked, 0);
                 } else if (autoScroll && !restoringPosition) {
                     postForBook(() -> follow(true));
                 }
+                resized = false;
             }
 
             @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -464,10 +470,23 @@ public class ReadAlongActivity extends ThemedActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         column.addView(bottom);
 
-        FrameLayout root = new FrameLayout(this);
+        FrameLayout root = new FrameLayout(this) {
+            private int lastRoom, lastHeight;
+
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+                column.getLayoutParams().width = Math.min(room, dp(MAX_WIDTH));
+                int height = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();   // the bars come later
+                if (room != lastRoom || height != lastHeight) resized = true;
+                lastRoom = room;
+                lastHeight = height;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         root.setFitsSystemWindows(true);   // Android 15 draws edge to edge: the bars are padded here
         root.setBackgroundColor(getColor(R.color.kit_background));
-        root.addView(column);
+        root.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
         setContentView(root);
         night = isNight(getResources().getConfiguration());
         Ui.systemBars(getWindow());
@@ -1976,12 +1995,24 @@ public class ReadAlongActivity extends ThemedActivity {
         int top = textTop + l.getLineTop(firstLine), bottom = textTop + l.getLineBottom(lastLine);
         if (card.isOpen()) {
             // Keep the start in sight if the selection is taller than the text area.
-            if (top < 0) list.scrollListBy(top);
-            else if (bottom > list.getHeight()) list.scrollListBy(Math.min(bottom - list.getHeight(), top));
+            int by = top < 0 ? top : Math.min(Math.max(0, bottom - list.getHeight()), top);
+            // Not scrollListBy: it goes no further than one height of the list, which is small after a turn of the screen
+            if (by != 0) list.setSelectionFromTop(hit.block, text.getTop() - by - list.getListPaddingTop());
         } else {
             int height = (list.getHeight() + navigation.getHeight() - dp(WordCard.TRANSLATION_BAR_HEIGHT)) / 2;
             int need = bottom + text.getLineHeight() - height;
             markedTop = top < 0 || need > 0 ? text.getTop() - Math.min(Math.max(0, need), top) : KEEP;
+        }
+    }
+
+    /** After the screen is turned: the word of the open card back into sight. */
+    private void showMarked() {
+        if (!card.isOpen() || shown == null) return;
+        Hit hit = new Hit(shown, shownBlock);
+        if (list.getChildAt(shownBlock - list.getFirstVisiblePosition()) != null) bringInSight(hit);
+        else {
+            list.setSelection(shownBlock);
+            afterLayoutForBook(() -> { if (card.isOpen() && shown == hit.words) bringInSight(hit); });
         }
     }
 

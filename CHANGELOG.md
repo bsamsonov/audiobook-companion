@@ -4,6 +4,7 @@
 
 - The listening position is also kept in the book folder: it survives a new installation and goes to another device with the folder.
 - The contents dialog no longer saves the recognized text as a Markdown file. Files saved before stay where they are.
+- Built for Android 16. On tablets the text keeps a readable width, and the word of an open card stays in sight when the screen is turned.
 - The tool for making sync maps on a PC is removed. The app still reads `*.sync.tsv` maps made with it.
 - When the access to the folder of a book is lost, the app says so and asks to choose the folder again.
 
