@@ -37,6 +37,8 @@ public final class LiveMapTest {
         skips();
         noWayBack();
         tailStays();
+        notInTheText();
+        shortPieceAfterGap();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -257,6 +259,56 @@ public final class LiveMapTest {
         check(run.add(on), "goes on after it");
         for (int i = 1; i < run.size(); i++) check(run.place(i) > run.place(i - 1) && run.time(i) >= run.time(i - 1), "each word once");
         check(run.size() > size && run.place(run.size() - 1) == 79, "up to the last word");
+    }
+
+    /**
+     * Another text is read in the middle of the book, with a few words that happen to follow each other in the book too: none of it
+     * gets a time, and the words before and after it keep theirs. Next to the text such words cannot be told from it. skipped: words of the book that are not read after it.
+     */
+    static void notInTheText() {
+        for (int pieces : new int[]{1, 3, 6, 12}) for (int skipped : new int[]{0, 100, 240}) {
+            String what = pieces + " other pieces, " + skipped + " words left out: ";
+            MapRun run = map().run(0, 0);
+            run.add(hear(0, 0, 20_000));
+            run.add(hear(0, 20_000, 39_000));
+            check(run.place(run.size() - 1) == 77, what + "up to the other text");
+            int before = run.size();
+            for (int piece = 0; piece < pieces; piece++) {
+                HeardWords other = new HeardWords();
+                for (int i = 0; i < 40; i++) {
+                    // Pairs of words from the part left out, and from what follows
+                    int pair = 78 + (piece * 37 + i / 10 * 23) % (skipped + 40);
+                    boolean known = i > 12 && i < 28 && (i % 10 == 4 || i % 10 == 5);
+                    other.add(known ? book.id(words[pair + i % 10 - 4]) : -1, 100_000 + piece * 20_000 + i * 500);
+                }
+                run.add(other);
+            }
+            for (int piece = 0; piece < 3; piece++) {
+                HeardWords on = hear(0, 39_000 + skipped * 500 + piece * 20_000, 59_000 + skipped * 500 + piece * 20_000);
+                for (int i = 0; i < on.size; i++) on.times[i] += 1_000_000;
+                check(run.add(on), what + "goes on after it");
+            }
+            int after = 0;
+            for (int i = 0; i < run.size(); i++) {
+                long time = run.time(i);
+                check(time < 39_000 || time >= 1_000_000, what + "word " + run.place(i) + " in the other text at " + time);
+                check(run.place(i) == (time < 1_000_000 ? time : time - 1_000_000) / 500, what + "word " + run.place(i) + " at " + time);
+                if (time >= 1_000_000) after++;
+            }
+            check(run.size() - after == before, what + "words before it: " + (run.size() - after) + " of " + before);
+            check(after >= 104, what + "words after it: " + after);
+        }
+    }
+
+    /** The voice leaves out a part of the text, and a piece of a few words is the last one: it is looked for in the whole book too. */
+    static void shortPieceAfterGap() {
+        MapRun run = map().run(0, 0);
+        run.add(hear(0, 0, 20_000));
+        int size = run.size();
+        HeardWords last = new HeardWords();
+        check(run.add(last), "silence is not another text");
+        for (int i = 1004; i < 1011; i++) last.add(book.id(words[i]), i * 500);
+        check(run.add(last) && run.size() == size + 7 && run.place(size) == 1004, "a short piece after a gap: " + run.size() + " of " + (size + 7));
     }
 
     /** As MapMaker looks for a chapter. */

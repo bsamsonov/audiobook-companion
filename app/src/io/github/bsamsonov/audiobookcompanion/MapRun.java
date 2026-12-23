@@ -13,6 +13,10 @@ import java.util.Map;
  * found, and are looked for in the whole book again when they do not. Inside a window,
  * 4-word sequences that occur once anchor the text, the words between two anchors are matched by their longest common runs.
  * What follows the last anchor is matched anew together with the next piece, so the last few marks may still change.
+ * <p>
+ * The voice may say something that is not in the book, or leave a part of it out. So where two anchors do not follow each other, and
+ * before the first and after the last one, only the words close to what is found already are matched: among many words some pairs
+ * always fit by chance.
  */
 final class MapRun {
     private static final int N = BookWords.N;
@@ -20,6 +24,10 @@ final class MapRun {
     private static final int VOTES = 3;
     /** Words the reader or the recogniser may add or lose between two anchors that still belong together. */
     private static final int DRIFT = 12;
+    /** Beside an anchor the next words found are at most so many words away, in the sound and in the book. */
+    private static final int REACH = 12;
+    /** A piece of fewer words may have none that can be found. */
+    private static final int FEW = 8;
     /** Words not found yet that are kept to be matched with the next piece. */
     private static final int PENDING = 200;
 
@@ -33,6 +41,8 @@ final class MapRun {
     private long[] times = new long[256];
     private int[] places = new int[256];
     private int size, settled;
+    /** So many of the pending words are up to the last one found, which may still change. */
+    private int tail;
 
     /** expected: the word that should come first, or -1. */
     MapRun(BookWords book, int low, int high, int expected) {
@@ -50,7 +60,7 @@ final class MapRun {
     /** The number of the word in the book. */
     int place(int i) { return places[i]; }
 
-    /** Adds the words of the next piece; returns whether any of them were found. */
+    /** Adds the words of the next piece; returns false if they are not in the book. A few words or silence after a place found tell nothing: true. */
     boolean add(HeardWords piece) {
         pending.addAll(piece);
         int old = pending.size - piece.size;
@@ -58,13 +68,25 @@ final class MapRun {
         // Lost, or the first piece: the whole book
         int[] found = locate();
         if (found != null && match(found[0], found[1], true, old, piece.size)) return true;
-        if (pending.size > PENDING) pending.removeFirst(pending.size - PENDING);
-        return false;
+        if (pending.size > PENDING) {
+            settle();   // what is found among the words that go would be lost with the next place
+            if (pending.size > PENDING) pending.removeFirst(pending.size - PENDING);
+        }
+        return next >= 0 && piece.size < FEW;
+    }
+
+    /** The words found after the last anchor will not change any more. */
+    private void settle() {
+        if (size == settled) return;
+        settled = size;
+        next = places[size - 1] + 1;
+        pending.removeFirst(tail);
+        tail = 0;
     }
 
     /** {from, to} of the part of the book where most of the unique sequences of the pending words are; null if too few. */
     private int[] locate() {
-        int min = settled > 0 ? places[settled - 1] + 1 : low;   // the reader does not go back
+        int min = size > 0 ? places[size - 1] + 1 : low;   // the reader does not go back
         List<int[]> votes = new ArrayList<>();
         for (int i = 0; i + N <= pending.size; i++) {
             int j = book.only(pending.ids, i);
@@ -95,38 +117,50 @@ final class MapRun {
         int count = pending.size;
         List<int[]> chain = anchors(heard, count, from, to, first);
         List<int[]> pairs = new ArrayList<>();
-        int lastI = 0, lastJ = from;
+        // At a new place what was found after the last anchor stays
+        int kept = first ? size : settled;
+        int[] last = {first ? tail : 0, from};
+        boolean known = !first;   // the word before from is the last one found
         int settledPairs = 0, anchorI = 0, anchorJ = -1;
-        for (int k = 0; k <= chain.size(); k++) {
-            boolean end = k == chain.size(), start = first && lastI == 0;
-            int i = end ? count : chain.get(k)[0], j = end ? to : chain.get(k)[1];
-            if (i < lastI || j < lastJ) continue;   // overlaps the previous anchor
-            int a = lastJ;
-            if (start && !end) a = Math.max(a, j - 2 * (i - lastI) - 10);
-            if (end) j = Math.min(j, lastJ + 2 * (i - lastI) + 10);
-            boolean small = i - lastI <= 10 && j - a <= 10 && !start && !end;
-            common(heard, lastI, i, a, j, small ? 1 : 2, pairs);
-            if (end) break;
+        for (int[] anchor : chain) {
+            int i = anchor[0], j = anchor[1];
+            if (i < last[0] || j < last[1]) continue;   // overlaps the previous anchor
+            if (known && near(last, anchor)) {
+                common(heard, last[0], i, last[1], j, i - last[0] <= 10 && j - last[1] <= 10 ? 1 : 2, pairs);
+            } else {
+                int[] begin = known ? after(heard, last[0], i, last[1], j, pairs) : last;
+                before(heard, begin[0], i, begin[1], j, pairs);
+            }
             for (int n = 0; n < N; n++) pairs.add(new int[]{i + n, j + n});
-            lastI = i + N;
-            lastJ = j + N;
+            last = new int[]{i + N, j + N};
+            known = true;
             settledPairs = pairs.size();
-            anchorI = lastI;
-            anchorJ = lastJ;
+            anchorI = last[0];
+            anchorJ = last[1];
+        }
+        if (known) {
+            int found = pairs.size();
+            after(heard, last[0], count, last[1], to, pairs);
+            // The voice goes on after something else where it stopped
+            for (int i = Math.max(old, last[0]); pairs.size() == found && i + 1 < count && last[1] + 1 < to; i++) {
+                if (heard[i] == book.word(last[1]) && heard[i + 1] == book.word(last[1] + 1)) after(heard, i, count, last[1], to, pairs);
+            }
         }
         int fresh = 0;
         for (int[] pair : pairs) if (pair[0] >= old) fresh++;
         // A few common words fit anywhere; a short piece may well have no anchor of its own
-        if (added >= 8 ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added : first && anchorJ < 0) return false;
+        if (added >= FEW ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added : first && anchorJ < 0) return false;
         // A short piece with nothing new: what is found stays, unless an old sequence has become unique and none of it is lost
-        if (fresh == 0 && (anchorJ < 0 || settled + pairs.size() < size)) return true;
-        size = settled;   // the words after the last anchor are among the pending ones and matched anew
+        if (fresh == 0 && (anchorJ < 0 || kept + pairs.size() < size)) return false;
+        settled = kept;
+        size = kept;   // the words after the last anchor are among the pending ones and matched anew
         for (int[] pair : pairs) put(pending.times[pair[0]], pair[1]);
         if (anchorJ >= 0) {
             settled += settledPairs;
             next = anchorJ;
             pending.removeFirst(anchorI);
         }
+        tail = pairs.isEmpty() ? 0 : Math.max(0, pairs.get(pairs.size() - 1)[0] + 1 - (anchorJ >= 0 ? anchorI : 0));
         return true;
     }
 
@@ -186,6 +220,31 @@ final class MapRun {
 
     private static long key(long a, long b, long c, long d) {
         return ((a * 0x9E3779B97F4A7C15L ^ b) * 0xC2B2AE3D27D4EB4FL ^ c) * 0x165667B19E3779F9L ^ d;
+    }
+
+    /** Adds the pairs that go on from heard a and book c, up to b and d; returns where they end. */
+    private int[] after(int[] heard, int a, int b, int c, int d, List<int[]> pairs) {
+        for (;;) {
+            int found = pairs.size();
+            common(heard, a, Math.min(b, a + REACH), c, Math.min(d, c + REACH), 2, pairs);
+            if (pairs.size() == found) return new int[]{a, c};
+            int[] last = pairs.get(pairs.size() - 1);
+            a = last[0] + 1;
+            c = last[1] + 1;
+        }
+    }
+
+    /** Adds the pairs that lead up to heard b and book d, from a and c on. */
+    private void before(int[] heard, int a, int b, int c, int d, List<int[]> pairs) {
+        int at = pairs.size();
+        for (;;) {
+            List<int[]> found = new ArrayList<>();
+            common(heard, Math.max(a, b - REACH), b, Math.max(c, d - REACH), d, 2, found);
+            if (found.isEmpty()) return;
+            pairs.addAll(at, found);
+            b = found.get(0)[0];
+            d = found.get(0)[1];
+        }
     }
 
     /** Adds the pairs of the longest common run of heard a..b and book c..d of at least so many words, and of what is left on both sides. */
