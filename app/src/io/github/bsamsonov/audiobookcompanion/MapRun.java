@@ -36,7 +36,7 @@ final class MapRun {
     /** Another place is believed when so many words are found there, and so many times more than are given up for it. */
     private static final int ENOUGH = 30, OUTWEIGHS = 2;
     /** Words of other stretches are given up only for a longer text than a quotation: they may be short samples of many chapters. */
-    private static final int ENOUGH_FOR_OTHERS = 200;
+    static final int ENOUGH_FOR_OTHERS = 200;
     /** A quotation may be followed by others, each from an earlier place: so many are followed at a time. */
     private static final int PLACES = 16;
 
