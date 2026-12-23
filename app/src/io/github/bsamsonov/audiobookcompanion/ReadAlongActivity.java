@@ -1705,7 +1705,7 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         stopFinding(true);
         // Behind a dark screen the text of the sound is not made anew: it ends before the voice
-        boolean unmade = loaded.heardBook != null && loaded.heardBook.gapAt(player.file(), player.ms()) != null;
+        boolean unmade = loaded.heardBook != null && loaded.heardBook.unmade(player.file(), player.ms());
         long[] t = unmade ? null
                 : loaded.sentences.skip(loaded.map, loaded::timeOf, loaded.sound(), player.file(), player.ms(), direction);
         if (t == null) {

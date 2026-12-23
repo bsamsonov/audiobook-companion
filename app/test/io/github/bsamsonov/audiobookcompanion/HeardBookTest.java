@@ -135,8 +135,11 @@ final class HeardBookTest {
         eq(List.of("Gap 1500", "first.", "Gap 2000", "second.", "Gap 1500", "Gap 500", "Gap -1", "last."), texts(b));
         eq(List.of(new HeardBook.Gap(0, 0, 0, 1500), new HeardBook.Gap(2, 0, 3500, 5500),
                 new HeardBook.Gap(4, 0, 6500, 8000), new HeardBook.Gap(5, 1, 0, 500), new HeardBook.Gap(6, 2, 0, -1)), b.gaps);
-        eq(4, b.gapAt(0, 7000).block());   // the voice is past the text made so far
-        eq(null, b.gapAt(0, 6000));
+        // The voice is past the text made so far; the end of a file and the silence before a word count too
+        for (long ms : new long[]{0, 1500, 4000, 5550, 7000, 8000, 8020}) eq(true, b.unmade(0, ms));
+        for (long ms : new long[]{1600, 3400, 5600, 6400}) eq(false, b.unmade(0, ms));
+        eq(true, b.unmade(3, 50));
+        eq(false, b.unmade(3, 2500));
         for (HeardBook.Gap gap : b.gaps) {
             Position p = new Position(gap.block(), 0);
             eq(false, b.map.knows(p));

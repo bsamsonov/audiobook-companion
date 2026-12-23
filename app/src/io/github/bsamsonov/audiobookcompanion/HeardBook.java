@@ -68,6 +68,16 @@ final class HeardBook {
         return null;
     }
 
+    /** Whether a gap began after the last word before this moment: the text does not show what the voice said last. */
+    boolean unmade(int file, long ms) {
+        Position word = map.at(file, ms);
+        for (Gap g : gaps) {
+            if (g.file > file || g.file == file && g.from > ms) break;
+            if (word == null || g.block > word.block) return true;
+        }
+        return false;
+    }
+
     /** So much text there is from this moment on without a gap; a file with text up to its end has enough. */
     long ahead(int file, long ms) {
         for (Gap g : gaps) if (g.file == file && (g.to < 0 || g.to > ms)) return Math.max(0, g.from - ms);
