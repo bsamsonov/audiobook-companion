@@ -90,6 +90,8 @@ Copy the book folder, or keep it synchronized between devices, to take the recog
 The app also keeps these data in its own storage. If a book was listened to on two devices since the last exchange, the app asks
 where to continue.
 
+To start over, pause the book and delete the file: the app forgets the recognized words or the listening position too.
+
 A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it lies beside the audio and text.
 
 ## Permissions and privacy
