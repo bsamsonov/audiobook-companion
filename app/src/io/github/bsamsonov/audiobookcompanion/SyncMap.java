@@ -255,10 +255,14 @@ final class SyncMap {
         return i == size || !knows(p, i) ? null : new Position(blocks[i], offsets[i]);
     }
 
-    /** {file, ms} of the last word of the map before the position; null if there is none, or it is not known what is said after it. */
+    /**
+     * {file, ms} of the last word of the map before the position; null if the sound between it and the position was not listened to.
+     * Before the first word of a complete map: a file before the first one.
+     */
     long[] timeBefore(Position p) {
         int i = indexFrom(p);
-        return i == 0 || !knows(p, i) ? null : new long[]{files[i - 1], times[i - 1]};
+        if (i == 0) return complete() ? new long[]{-1, 0} : null;
+        return i == size || !complete() && Arrays.binarySearch(breaks, i) >= 0 ? null : new long[]{files[i - 1], times[i - 1]};
     }
 
     private int indexFrom(Position p) {

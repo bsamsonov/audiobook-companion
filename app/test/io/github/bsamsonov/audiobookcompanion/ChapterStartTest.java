@@ -45,6 +45,20 @@ final class ChapterStartTest {
         eq(null, ChapterStart.of(map, null, 1));
         // Not listened to between the two words
         eq("[1, 0]", Arrays.toString(ChapterStart.of(map(new int[]{0, 1}), at(1, 80), 1)));
+        // The chapter starts with a word of the map, but the sound before it was not listened to: the word before is not the last one said
+        SyncMap parts = oneFile(20_000, 60_000, new int[]{0, 1});
+        eq(null, parts.timeBefore(new Position(1, 0)));
+        eq("[0, 59700]", Arrays.toString(ChapterStart.of(parts, at(0, 60_000), 1)));
+        eq("[0, 57000]", Arrays.toString(ChapterStart.of(oneFile(20_000, 60_000, null), at(0, 60_000), 1)));
+        // Nothing of the book is heard before its first chapter, and all the sound was listened to: the title may be there
+        eq("[0, 12000]", Arrays.toString(ChapterStart.of(oneFile(20_000, 60_000, null), at(0, 20_000), 0)));
+        eq("[0, 19700]", Arrays.toString(ChapterStart.of(oneFile(20_000, 60_000, new int[]{0}), at(0, 20_000), 0)));
+    }
+
+    /** A word in the middle of block 0 and the first word of block 1, in one file. */
+    private static SyncMap oneFile(long first, long second, int[] breaks) {
+        return new SyncMap("Book", List.of("a"), new long[]{600_000}, new int[]{0, 0}, new long[]{first, second}, new int[]{0, 1},
+                new int[]{9, 0}, 2, breaks);
     }
 
     private static SyncMap map(int[] breaks) {
