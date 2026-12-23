@@ -39,6 +39,7 @@ final class ChapterSearchTest {
         nothingToGoBy();
         introduction();
         otherBook();
+        firstPlaces();
         introductionOfEveryFile();
         brokenFile();
         endOfProbe();
@@ -360,6 +361,33 @@ final class ChapterSearchTest {
         for (int i = 0; i < 5; i++) check(search.first(1, NONE) != null, "probe " + i);
         eq(null, search.first(1, NONE));
         eq(3000, search.first(2, NONE).word());
+    }
+
+    /** What was listened to at a place or before it does not count as a try of the place itself, unless it was enough. */
+    private static void firstPlaces() {
+        Sound sound = new Sound(3, WORDS - 1, 990_000);
+        sound.at[WORDS - 1] = Long.MAX_VALUE;
+        // A probe broken off after a few seconds: it goes on from there
+        LiveMap map = sound.map();
+        ChapterSearch.Target t = new ChapterSearch(map, new int[]{0}).first(1, NONE);
+        sound.listen(map, t.from(), -1, 5_000);
+        ChapterSearch.Target more = new ChapterSearch(map, new int[]{0}).first(1, NONE);
+        eq(t.word(), more.word());
+        eq(new Listened.Point(t.from().file(), t.from().ms() + 5_000), more.from());
+        // Files of unknown length: a place in another file is its start, not listened to yet
+        map = new LiveMap(book, "Book", List.of("a", "b", "c"), sizes(3));
+        sound.listen(map, new Listened.Point(0, 0), -1, 180_000);
+        eq(new Listened.Point(1, 0), new ChapterSearch(map, new int[]{0}).first(1, NONE).from());
+        // The end of the book is listened to: not the start of it instead
+        map = sound.map();
+        sound.listen(map, new Listened.Point(2, 100_000), -1, 900_000);
+        ChapterSearch search = new ChapterSearch(map, new int[]{0});
+        int probes = 0;
+        for (; (t = search.first(1, NONE)) != null; probes++) {
+            check(t.from().file() != 2 && t.from().ms() > 0, "a place of its own: " + t);
+            sound.listen(map, t.from(), t.word(), 0);
+        }
+        eq(4, probes);
     }
 
     /** "This is a recording of...", in every file. */

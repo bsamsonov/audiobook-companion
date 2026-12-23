@@ -151,6 +151,20 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         return true;
     }
 
+    /** Where the word is if the whole text is read at one pace, whatever is found or listened to. length: as below. */
+    Point evenly(int word, java.util.function.IntToLongFunction length) {
+        double all = 0;
+        for (long size : sizes) all += size;
+        return place(all / Math.max(1, book.size()) * Math.max(0, word - LEAD_WORDS), length);
+    }
+
+    /** The place with so much of the sizes of the files before it. */
+    private Point place(double x, java.util.function.IntToLongFunction length) {
+        int file = 0;
+        while (file < sizes.length - 1 && x >= sizes[file]) x -= sizes[file++];
+        return new Point(file, sizes[file] <= 0 ? 0 : (long) (x / sizes[file] * length.applyAsLong(file)));
+    }
+
     /**
      * Where to look for the word, by its place among the words already found and the sizes of the files. null: there is nothing
      * left to listen to between the words found around it. length: of a file, 0 if it is not known; must be quick.
@@ -197,9 +211,9 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
                 x = Math.max(0, Math.min(x, all * 0.99));
             }
         }
-        int file = 0;
-        while (file < sizes.length - 1 && x >= sizes[file]) x -= sizes[file++];
-        long ms = sizes[file] <= 0 ? 0 : (long) (x / sizes[file] * length.applyAsLong(file));
+        Point even = place(x, length);
+        int file = even.file();
+        long ms = even.ms();
         if (file < after.file() || file == after.file() && ms < after.ms()) {
             file = after.file();
             ms = after.ms();

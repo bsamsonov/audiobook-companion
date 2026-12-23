@@ -353,10 +353,11 @@ final class MapMaker {
                     }
                     length = unmeasured(j);
                     if (length >= 0) break;
-                    task = chore(j);
-                    if (task == null) task = chapter(j);
+                    Place p = place;
+                    boolean spare = spare(j, p);   // once: the screen may be opened meanwhile, and nothing tried would look like all tried
+                    if (spare) task = j.heard != null ? chore(j, p) : chapter(j, p);
                     if (task != null) break;
-                    if (doubt(j) && spare(j, place)) {   // not a long introduction: the rest of the book is tried too
+                    if (spare && doubt(j)) {   // not a long introduction: the rest of the book is tried too
                         Log.w(TAG, "no word of the text in " + j.unheardMs + " ms");
                         j.mismatch = j.unheardMoves;
                         changed();
@@ -488,9 +489,7 @@ final class MapMaker {
     }
 
     /** What to do for a book without a text while the voice has enough ahead of it. */
-    private Task chore(Job j) {
-        Place p = place;
-        if (!spare(j, p) || j.heard == null) return null;
+    private Task chore(Job j, Place p) {
         for (int f = 0; f < j.uris.size(); f++) {
             if (j.troubles.gaveUp(f, p.moves)) continue;
             Listened.Point start = j.edges.contains(f * 2) ? null : j.sound.missing(f, 0);
@@ -510,9 +509,8 @@ final class MapMaker {
      * The next probe for the chapters of a book with a text while the voice has enough ahead of it; first for any word of the
      * text, if the voice is in something that is not in it.
      */
-    private Task chapter(Job j) {
-        Place p = place;
-        if (!spare(j, p) || j.chapters == null) return null;
+    private Task chapter(Job j, Place p) {
+        if (j.chapters == null) return null;
         IntPredicate broken = f -> j.troubles.gaveUp(f, p.moves);
         ChapterSearch.Target t = j.chapters.first(p.moves, broken);
         if (t == null) t = j.chapters.next(p.file, p.ms, broken);

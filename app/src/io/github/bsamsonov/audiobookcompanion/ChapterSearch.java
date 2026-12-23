@@ -29,6 +29,8 @@ final class ChapterSearch {
      * tell about the recording and the text about the publisher.
      */
     private static final int[] FIRST = {8, 4, 12, 6, 10};
+    /** So much listened to at such a place is a try of it; less is left by a probe that was broken off. */
+    private static final long TRIED_MS = 15_000;
 
     private final LiveMap live;
     private final int[] words, probes;
@@ -94,18 +96,12 @@ final class ChapterSearch {
         for (int i = 0; i < FIRST.length; i++) {
             if (given[i]) continue;
             int word = (int) ((long) live.book().size() * FIRST[i] / 16);
-            Listened.Point from = live.guess(word, live::duration);
-            if (from == null || broken.test(from.file()) || heardBefore(from)) continue;
+            Listened.Point at = live.evenly(word, live::duration), from = live.missing(at.file(), at.ms());
+            if (broken.test(at.file()) || from == null || from.file() != at.file() || from.ms() - at.ms() >= TRIED_MS) continue;
             given[i] = true;
             return new Target(word, from);
         }
         return null;
-    }
-
-    /** Whether the guess was moved here, to the end of what is listened to: its own place is tried, and nothing was found. */
-    private boolean heardBefore(Listened.Point p) {
-        if (p.ms() > 0) return live.endsAt(p.file(), p.ms());
-        return p.file() > 0 && live.covers(p.file() - 1, Math.max(0, live.duration(p.file() - 1) - 1));
     }
 
     /** The first word found, if the voice is just before it: at the title of a chapter, which is not in the map. */
