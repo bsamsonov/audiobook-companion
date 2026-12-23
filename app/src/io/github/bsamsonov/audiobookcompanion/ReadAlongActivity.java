@@ -1530,13 +1530,13 @@ public class ReadAlongActivity extends ThemedActivity {
     /** @param failed what to tell the reader; null if the book has the text now */
     private void textAdded(Loaded l, Uri text, String failed) {
         if (text.equals(chosenText) && l.key.equals(textFor)) forgetText();
-        if (loaded != null && loaded.key.equals(l.key)) {
-            if (failed == null) loaded.outdated = true;   // it may have been read again meanwhile, still without the text
-            if (requestedAccess.equals(l.access)) {   // else another book is being opened
-                showStatus("");
-                if (failed == null) open(Uri.parse(l.access));
-                else new AlertDialog.Builder(this).setMessage(failed).setPositiveButton(android.R.string.ok, null).show();
-            }
+        boolean same = loaded != null && loaded.key.equals(l.key), shown = same && requestedAccess.equals(l.access);
+        if (same && failed == null) loaded.outdated = true;   // it may have been read again meanwhile, still without the text
+        if (shown) showStatus("");
+        if (shown && failed == null) open(Uri.parse(l.access));
+        if (failed != null) {
+            new AlertDialog.Builder(this).setTitle(shown ? null : l.title).setMessage(failed)
+                    .setPositiveButton(android.R.string.ok, null).show();
         }
         addChosenText();   // another text may have been chosen for this book meanwhile
     }
