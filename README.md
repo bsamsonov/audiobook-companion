@@ -119,8 +119,8 @@ Android may back up app data. External apps have their own privacy policies.
 ## Build from source
 
 The build uses Android SDK tools directly. Install JDK 17 or newer, Python 3, `curl`, `zip`, `unzip` and
-the Android SDK (set `ANDROID_HOME` or use `~/Android/Sdk`). Install SDK platforms 35 and 29, build-tools 35.0.0,
-and platform-tools for USB installation.
+the Android SDK (set `ANDROID_HOME` or use `~/Android/Sdk`). Install SDK platforms 36, 35 (tests of the kit)
+and 29, build-tools 35.0.0, and platform-tools for USB installation.
 
 ```bash
 git clone --recursive https://github.com/bsamsonov/audiobook-companion.git

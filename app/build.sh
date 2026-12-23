@@ -14,7 +14,7 @@ fi
 cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 BT="$SDK/build-tools/${BUILD_TOOLS_VERSION:-35.0.0}"
-PLATFORM="$SDK/platforms/android-35/android.jar"
+PLATFORM="$SDK/platforms/android-36/android.jar"
 # The version code follows from the version, so a newer version always installs over an older one.
 VERSION=0.1.0
 [[ "$VERSION" =~ ^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || { echo "Wrong version: $VERSION" >&2; exit 1; }
@@ -103,7 +103,7 @@ link_resources() {
         resources+=("$archive")
     done
     "$BT/aapt2" link -o "$apk" -I "$PLATFORM" --manifest "$manifest" --java "$dir/gen" \
-        --extra-packages io.github.bsamsonov.listenreadkit.ui --min-sdk-version 29 --target-sdk-version 35 \
+        --extra-packages io.github.bsamsonov.listenreadkit.ui --min-sdk-version 29 --target-sdk-version 36 \
         --version-code "$VERSION_CODE" --version-name "$VERSION" "${LINK_MODE[@]}" "$@" "${resources[@]}"
 }
 

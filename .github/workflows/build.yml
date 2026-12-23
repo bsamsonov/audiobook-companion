@@ -16,7 +16,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-29" "build-tools;35.0.0" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-35" "platforms;android-29" "build-tools;35.0.0" > /dev/null
       - name: Test the kit
         run: bash kit/test.sh
       - name: Test the app
