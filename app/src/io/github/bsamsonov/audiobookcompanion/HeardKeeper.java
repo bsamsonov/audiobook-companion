@@ -29,8 +29,12 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
         volatile boolean unsaved;
         /** The file is not to be written any more. Read and written holding the job. */
         volatile boolean discarded;
+        /** The last writing, also one that failed. */
         volatile long savedAt;
+        volatile boolean failed;
         final AtomicBoolean queued = new AtomicBoolean();
+        /** A new try is on its way. Used holding the list of those not written. */
+        boolean retrying;
 
         Job(String key, Listened<?> sound, File file, FolderCopy folder) {
             this.key = key;
@@ -46,6 +50,8 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
         void write(Listened<?> sound, File file) throws IOException;
         /** Runs the tasks of one book one after another, not on this thread. */
         void queue(String key, Runnable task);
+        /** Runs a short task after so much time. */
+        void later(Runnable task, long ms);
         /** The sound of a book is not what it was. */
         void changed();
         void failed(String what, Exception e);
@@ -84,7 +90,8 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
         synchronized (lock) { worked = j; }
     }
 
-    private Set<J> jobs() {
+    /** Those that may have something to write. */
+    Set<J> jobs() {
         Set<J> all = new HashSet<>(pending);
         J current = job, last = worked;
         if (current != null) all.add(current);
@@ -97,6 +104,7 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
         synchronized (FolderCopy.lock(folder.file)) {
             for (J last : jobs()) if (last.file.equals(folder.file)) {
                 synchronized (last) {
+                    last.failed = false;   // no time to wait for the next try
                     save(last);
                     last.discarded = true;   // a restored copy must not be overwritten by the old job
                 }
@@ -116,7 +124,10 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
         return j != null && j.sound == sound && j.discarded;
     }
 
-    /** Writes what is not in the file yet and copies the file to the folder, on the thread of the book. */
+    /**
+     * Writes what is not in the file yet and copies the file to the folder, on the thread of the book. After a failure the job stays
+     * in the list, and this is done again until the words are written.
+     */
     void publish(J j) {
         if (j == null || j.discarded) return;
         synchronized (pending) {
@@ -129,6 +140,7 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
                     j.queued.set(false);
                     if (j.discarded) return;
                     if (j.unsaved) save(j);
+                    if (j.failed) return;   // the folder is asked after the words are safe: it may not answer
                     if (j.folder != null && j.folder.save(() -> j.discarded) == FolderCopy.Result.GONE) {
                         synchronized (j) { j.discarded = true; }
                         try { j.folder.forget(); } finally { outside.changed(); }
@@ -137,9 +149,28 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
             } catch (IOException e) {
                 outside.failed("cannot keep the folder copy", e);
             } finally {
-                synchronized (pending) { if (!j.queued.get()) pending.remove(j); }
+                letGo(j);
             }
         });
+    }
+
+    private void letGo(J j) {
+        synchronized (pending) {
+            if (j.queued.get()) return;
+            if (!j.failed || j.discarded) {
+                pending.remove(j);
+                return;
+            }
+            if (j.retrying) return;
+            j.retrying = true;
+        }
+        outside.later(() -> {
+            synchronized (pending) {
+                j.retrying = false;
+                if (j.discarded) pending.remove(j);
+            }
+            publish(j);
+        }, RETRY_MS);
     }
 
     /** Whether the words of the book listened to last are to be written before the worker begins with this one. */
@@ -166,15 +197,18 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
     /** Whether so much time has passed since the last writing that the listening is to be interrupted by one. */
     boolean minutePassed(J j) { return outside.now() - j.savedAt > SAVE_MS; }
 
+    /** Not at once again after a failure: the words stay unsaved until the next try. */
     void save(J j) {
         synchronized (j) {
-            if (j.discarded || !j.unsaved) return;
+            if (j.discarded || !j.unsaved || j.failed && outside.now() - j.savedAt < RETRY_MS) return;
             j.savedAt = outside.now();
             j.unsaved = false;
             try {
                 outside.write(j.sound, j.file);
+                j.failed = false;
             } catch (IOException e) {
                 j.unsaved = true;
+                j.failed = true;
                 outside.failed("cannot keep the map", e);
             }
         }

@@ -121,6 +121,7 @@ final class MapMaker {
         @Override public long now() { return SystemClock.elapsedRealtime(); }
         @Override public void write(Listened<?> sound, File file) throws IOException { MapMaker.write(sound, file, app.getNoBackupFilesDir()); }
         @Override public void queue(String key, Runnable task) { folders.execute(key, task); }
+        @Override public void later(Runnable task, long ms) { main.postDelayed(task, ms); }
         @Override public void changed() { MapMaker.this.changed(); }
         @Override public void failed(String what, Exception e) { Log.w(TAG, what + ": " + Trace.of(e)); }
     });

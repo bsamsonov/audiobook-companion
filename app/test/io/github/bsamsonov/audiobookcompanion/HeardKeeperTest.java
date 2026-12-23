@@ -26,8 +26,10 @@ final class HeardKeeperTest {
     private static final class Memory implements FolderCopy.Folder {
         final Map<String, byte[]> documents = new TreeMap<>();
         boolean noList;
+        int lists;
 
         @Override public List<FolderCopy.Document> list() throws IOException {
+            lists++;
             if (noList) throw new IOException("list");
             return documents.keySet().stream().map(name -> new FolderCopy.Document(name, name)).toList();
         }
@@ -77,6 +79,8 @@ final class HeardKeeperTest {
         final Object lock = new Object();
         final HeardKeeper<Book> keeper = new HeardKeeper<>(lock, this);
         final Queue<Runnable> tasks = new ArrayDeque<>();
+        /** By the time they are for. */
+        final TreeMap<Long, Runnable> later = new TreeMap<>();
         final List<String> errors = new ArrayList<>();
         long time = 5_000_000;
         int writes, changes;
@@ -100,6 +104,7 @@ final class HeardKeeperTest {
             open.add(keeper.job());
             tasks.add(task);
         }
+        @Override public void later(Runnable task, long ms) { later.put(time + ms, task); }
         @Override public void changed() { changes++; }
         @Override public void failed(String what, Exception e) { errors.add(what + ": " + e.getMessage()); }
 
@@ -110,6 +115,20 @@ final class HeardKeeperTest {
             forFolder = true;
             for (Runnable task; (task = tasks.poll()) != null;) task.run();
             forFolder = false;
+        }
+
+        /** So much time passes for the threads of the books and for the worker, which is to begin with this one. */
+        void pass(long ms, Book next) {
+            for (long end = time + ms; time < end;) {
+                time += 100;
+                while (!later.isEmpty() && later.firstKey() <= time) later.pollFirstEntry().getValue().run();
+                run();
+                if (keeper.leftBehind(next)) {
+                    keeper.keep();
+                    eq(false, keeper.leftBehind(next));   // the listening goes on
+                }
+                run();
+            }
         }
 
         void restore(Book b, Listened<?> sound) throws IOException {
@@ -130,6 +149,9 @@ final class HeardKeeperTest {
                 openedAgain();
                 time();
                 fullDisk();
+                fullDiskAtTheChange();
+                retriesStop();
+                openedAgainBeforeTheRetry();
                 deletedFromFolder();
                 discarded();
                 folderNotRead();
@@ -348,6 +370,117 @@ final class HeardKeeperTest {
         eq(5_000L, a.saved());
         eq(false, w.keeper.due());
         eq(1, w.errors.size());
+    }
+
+    /** The last words of a book are kept until there is room for them, and the next book is listened to meanwhile. */
+    private static void fullDiskAtTheChange() throws IOException {
+        for (boolean begun : new boolean[]{true, false}) {
+            World w = new World();
+            Book a = opened(w), b = book();
+            a.hear(4_000);
+            w.keeper.publish(a);
+            w.run();
+            a.hear(5_000);
+            w.full = true;
+            w.writes = 0;
+            a.memory.lists = 0;
+            w.open(b);
+            if (begun) w.keeper.working(b);   // or the worker still has the old one as its last
+            w.run();
+            eq(1, w.writes);
+            eq(w.time + 1_000, w.later.firstKey());
+            w.pass(900, b);
+            eq(1, w.writes);
+            // Not more often for all that happens to the books
+            w.keeper.publish(a);
+            w.keeper.save(a);
+            w.run();
+            eq(1, w.writes);
+            w.pass(100, b);
+            eq(2, w.writes);
+            w.pass(10_000, b);
+            eq(12, w.writes);
+            eq(1, w.later.size());
+            eq(4_000L, a.saved());
+            eq(0, a.memory.lists);   // a folder that does not answer would keep the words from being written
+
+            w.full = false;
+            w.pass(1_000, b);
+            eq(13, w.writes);
+            eq(5_000L, a.saved());
+            eq(5_000L, a.copied());
+            w.pass(10_000, b);
+            eq(13, w.writes);
+            eq(0, w.later.size());
+            w.keeper.working(b);
+            eq(false, w.keeper.jobs().contains(a));
+        }
+    }
+
+    private static void retriesStop() throws IOException {
+        // The reader has deleted the file meanwhile
+        World w = new World();
+        Book a = opened(w), b = book();
+        a.hear(5_000);
+        w.full = true;
+        w.open(b);
+        w.keeper.working(b);
+        w.run();
+        w.keeper.discard(a.file);
+        eq(true, a.discarded);
+        w.full = false;
+        w.pass(10_000, b);
+        eq(1, w.writes);
+        eq(0, w.later.size());
+        eq(-1L, a.saved());
+        eq(false, w.keeper.jobs().contains(a));
+
+        // The same before the first try for the folder
+        Book c = book();
+        w.open(c);
+        w.keeper.working(c);
+        w.run();
+        c.hear(5_000);
+        w.full = true;
+        w.keeper.save(c);
+        w.open(b);
+        w.keeper.working(b);
+        w.keeper.discard(c.file);
+        w.run();
+        w.full = false;
+        eq(0, w.later.size());
+        eq(false, w.keeper.jobs().contains(c));
+
+        // Once written, the open book goes back to a writing a minute
+        b.hear(1_000);
+        w.full = true;
+        w.keeper.publish(b);
+        w.run();
+        w.full = false;
+        w.pass(1_000, b);
+        eq(1_000L, b.saved());
+        int writes = w.writes;
+        b.hear(2_000);
+        w.pass(10_000, b);
+        eq(writes, w.writes);
+        eq(0, w.later.size());
+    }
+
+    /** There is room again, and the time of the next try has not come yet. */
+    private static void openedAgainBeforeTheRetry() throws IOException {
+        World w = new World();
+        Book a = opened(w), b = book();
+        a.hear(5_000);
+        w.full = true;
+        w.open(b);
+        w.keeper.working(b);
+        w.run();
+        w.full = false;
+        Listened<?> sound = empty();
+        w.restore(a, sound);
+        eq(5_000L, sound.covered());
+        w.pass(10_000, b);
+        eq(2, w.writes);
     }
 
     /** DATA-02: the words are forgotten, and what the model still has on its way does not bring them back. */
