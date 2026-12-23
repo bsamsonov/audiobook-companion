@@ -219,6 +219,7 @@ final class PlayerPlaceTest {
             eq(at(2, LENGTH), p.toSave(p.ms()));
             eq(true, p.ended(0));   // also before the length is known again
         }
+        p = book(2, LENGTH);
         p.seek(0, 7_000, LENGTH, false);
         p.failed();
         eq(true, p.play(LENGTH));
