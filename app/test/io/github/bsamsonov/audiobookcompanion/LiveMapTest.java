@@ -45,6 +45,9 @@ public final class LiveMapTest {
         goesOnInShortPieces();
         goesOnOverPieces();
         phraseAgain();
+        quotedBefore();
+        quotedInOtherStretches();
+        repeated();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -441,6 +444,103 @@ public final class LiveMapTest {
             run.add(heard);
         }
         check(run.size() == 16 && run.place(15) == b.size() - 12, "the text goes on: " + run.size());
+    }
+
+    /** The words from..to of the book, said from this moment on. */
+    static HeardWords say(int from, int to, long at) {
+        HeardWords w = new HeardWords();
+        for (int i = from; i < to; i++) w.add(i % 10 == 3 ? -1 : book.id(words[i]), at + (i - from) * 500L);
+        return w;
+    }
+
+    static HeardWords unknown(int count, long at) {
+        HeardWords w = new HeardWords();
+        for (int i = 0; i < count; i++) w.add(-1, at + i * 500L);
+        return w;
+    }
+
+    static void inOrder(MapRun run) {
+        for (int i = 1; i < run.size(); i++) check(run.place(i) > run.place(i - 1) && run.time(i) > run.time(i - 1), "in order");
+    }
+
+    /** An introduction that is not in the text quotes the book, once or more; then the book is read from its start. */
+    static void quotedBefore() {
+        for (int[] quotes : new int[][]{{5000}, {4000, 5000}, {5000, 4000}, {5000, 3000, 4000, 2000}}) {
+            MapRun run = map().run(0, 0);
+            long at = 0;
+            for (int quote : quotes) {
+                run.add(unknown(40, at));
+                run.add(say(quote, quote + 40, at + 20_000));
+                check(run.size() > 0, "a quotation is found");
+                run.add(unknown(40, at + 40_000));
+                at += 60_000;
+            }
+            for (int i = 0; i < 1000; i += 40) run.add(say(i, i + 40, at + i * 500L));
+            inOrder(run);
+            check(run.time(0) >= at && run.place(0) < 5, "from the first words on: " + run.place(0));
+            check(run.size() >= 880, "as many as without the quotations: " + run.size());
+            for (int i = 0; i < run.size(); i++) check(run.time(i) == at + run.place(i) * 500L, "times");
+            check(run.settled() > 800, "settled");
+        }
+    }
+
+    /** The quotation is in a stretch heard at another time: before the place in the sound, or, from a part read already, after it. */
+    static void quotedInOtherStretches() throws Exception {
+        LiveMap map = map();
+        MapRun run = map.run(0, 0);
+        LiveMap.Stretch s = map.begin(0, 0);
+        run.add(say(5000, 5040, 0));
+        map.update(s, run, 40_000, false);
+        run = map.run(2, 900_000);
+        s = map.begin(2, 900_000);
+        run.add(say(10, 50, 900_000));
+        map.update(s, run, 940_000, false);
+        check(map.find(5000) != null && map.givenUp() == 0, "found as said");
+        run = map.run(0, 40_000);
+        s = map.begin(0, 40_000);
+        for (int i = 0; i < 1000; i += 40) {
+            run.add(say(i, i + 40, 40_000 + i * 500L));
+            map.update(s, run, 60_000 + i * 500L, false);
+        }
+        check(map.snapshot().size() >= 880 && map.snapshot().size() == run.size(), "only the words of this stretch: " + map.snapshot().size());
+        check(map.find(5000) == null && map.givenUp() > 0, "the quotation has no time");
+        for (int word : new int[]{0, 30, 500, 990}) check(map.timeOf(word).equals(new LiveMap.Point(0, 40_000 + word * 500L)), "time of " + word);
+        check(map.missing(0, 0).equals(new LiveMap.Point(0, 540_000)), "all the sound is listened to");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        map.write(out);
+        LiveMap copy = map();
+        check(copy.read(new ByteArrayInputStream(out.toByteArray())) && copy.snapshot().size() == run.size(), "read again");
+        // The next words found in the sound after it still bound what comes before them
+        map = map();
+        listen(map, 0, 600_000, 700_000);
+        run = map.run(1, 0);
+        s = map.begin(1, 0);
+        for (int i = 100; i < 1500; i += 40) run.add(say(i, i + 40, i * 500L));
+        map.update(s, run, 750_000, false);
+        SyncMap snapshot = map.snapshot();
+        check(snapshot.size() == run.size(), "one of the two places is given up");
+        map = map();
+        listen(map, 2, 0, 100_000);
+        run = map.run(0, 0);
+        run.add(say(5000, 5040, 0));
+        for (int i = 3800; i < 4120; i += 40) run.add(say(i, i + 40, (i - 3700) * 500L));
+        inOrder(run);
+        check(run.size() > 150 && run.place(run.size() - 1) < 4000, "up to the words after it: " + run.place(run.size() - 1));
+    }
+
+    /** A part of the text read already is said again: it is not a reason to give anything up, and the book goes on. */
+    static void repeated() {
+        for (int again : new int[]{0, 700, 900}) {
+            LiveMap map = map();
+            MapRun run = map.run(0, 0);
+            for (int i = 0; i < 1000; i += 40) run.add(say(i, i + 40, i * 500L));
+            int size = run.size();
+            for (int i = again; i < again + 80; i += 40) run.add(say(i, i + 40, (1000 + i - again) * 500L));
+            check(run.size() == size && !run.moved(), "nothing changes: " + run.size() + " of " + size);
+            for (int i = 1000; i < 1200; i += 40) run.add(say(i, i + 40, (80 + i) * 500L));
+            inOrder(run);
+            check(run.size() >= size + 175 && !run.moved(), "goes on: " + run.size());
+        }
     }
 
     /** As MapMaker looks for a chapter. */

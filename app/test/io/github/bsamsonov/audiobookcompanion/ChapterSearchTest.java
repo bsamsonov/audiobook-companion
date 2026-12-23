@@ -44,7 +44,31 @@ final class ChapterSearchTest {
         brokenFile();
         endOfProbe();
         lengths();
+        quotedBefore();
         System.out.println("ChapterSearchTest: ok");
+    }
+
+    /** A quotation at the start of the sound leaves no room for the chapters before it. Once it is given up they are looked for. */
+    private static void quotedBefore() {
+        Sound sound = new Sound(3, 0, 60_000);
+        LiveMap map = sound.map();
+        MapRun run = map.run(0, 0);
+        LiveMap.Stretch s = map.begin(0, 0);
+        HeardWords quotation = new HeardWords();
+        for (int i = 0; i < 40; i++) quotation.add(book.id(TEXT[5900 + i]), i * 500L);
+        run.add(quotation);
+        map.update(s, run, 60_000, false);
+        ChapterSearch search = new ChapterSearch(map, new int[]{0, 1500, 3000, 4500});
+        eq(null, search.next(0, 30_000, NONE));
+        sound.listen(map, new Listened.Point(0, 60_000), -1, 120_000);
+        eq(1, map.givenUp());
+        ChapterSearch.Target target = search.next(0, 100_000, NONE);
+        eq(1500, target.word());
+        for (int i = 0; target != null && i < 40; i++) {
+            sound.listen(map, target.from(), target.word(), 0);
+            target = search.next(0, 100_000, NONE);
+        }
+        for (int word : new int[]{1500, 3000, 4500}) eq(true, map.timeOf(word) != null);
     }
 
     // ---------------------------------------------------------------- the sound

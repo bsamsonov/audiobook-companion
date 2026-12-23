@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An introduction that quotes the book no longer keeps the text from being found: when the voice then reads from an earlier place, the times found in the quotation are given up. Before, nearly the whole book could stay without times.
+
 ## 0.4.0 (2026-12-23)
 
 - A book left at its end starts from the beginning with the first Play also after the app has been closed; before, the first press played nothing.

@@ -17,6 +17,9 @@ import java.util.Map;
  * The voice may say something that is not in the book, or leave a part of it out. So between two anchors far from each other, and
  * before the first and after the last one, only the words close to what is found already are matched: among many words some pairs
  * always fit by chance.
+ * <p>
+ * What is found may be a quotation, as in an introduction, and the book begins after it. So a voice that is lost is also followed
+ * from any other place of the book. When many more words are found there than contradict it, those are given up.
  */
 final class MapRun {
     private static final int N = BookWords.N;
@@ -30,10 +33,39 @@ final class MapRun {
     private static final int FEW = 8;
     /** Words not found yet that are kept to be matched with the next piece. */
     private static final int PENDING = 200;
+    /** Another place is believed when so many words are found there, and so many times more than are given up for it. */
+    private static final int ENOUGH = 30, OUTWEIGHS = 2;
+    /** A quotation may be followed by others: so many places are followed at a time. */
+    private static final int PLACES = 4;
+
+    /** The words found in the sound around this stretch. */
+    interface Others {
+        /** How many of them cannot be right if the stretch has the words of the book from first to last. */
+        int against(int first, int last);
+        /** The first word heard after the stretch that comes after this one in the book; the size of the book if there is none. */
+        int after(int last);
+        /** Gives up those that cannot be right. */
+        void giveUp(int first, int last);
+    }
+
+    private static final Others NONE = new Others() {
+        @Override public int against(int first, int last) { return 0; }
+        @Override public int after(int last) { return Integer.MAX_VALUE; }
+        @Override public void giveUp(int first, int last) {}
+    };
 
     private final BookWords book;
     /** The words must be in this part of the book: the rest is known to be heard before or after. */
-    private final int low, high;
+    private final int low;
+    private int high;
+    private final Others others;
+    /** So many places may be followed at a time, with this one. */
+    private final int follow;
+    /** The voice followed from another place since it was lost here; null if it is not lost. */
+    private MapRun other;
+    /** The number of words found here when it was lost. */
+    private int lostAt;
+    private boolean moved;
     /** The next word expected; -1 when the place is not known. */
     private int next;
     /** Heard words after the last anchor. */
@@ -46,6 +78,16 @@ final class MapRun {
 
     /** expected: the word that should come first, or -1. */
     MapRun(BookWords book, int low, int high, int expected) {
+        this(book, low, high, expected, NONE);
+    }
+
+    MapRun(BookWords book, int low, int high, int expected, Others others) {
+        this(book, low, high, expected, others, PLACES);
+    }
+
+    private MapRun(BookWords book, int low, int high, int expected, Others others, int follow) {
+        this.others = others;
+        this.follow = follow;
         this.book = book;
         this.low = Math.max(0, low);
         this.high = Math.min(book.size(), high);
@@ -59,9 +101,51 @@ final class MapRun {
     long time(int i) { return times[i]; }
     /** The number of the word in the book. */
     int place(int i) { return places[i]; }
+    /** Whether a place believed before was given up: then words of the other stretches may contradict those found here. */
+    boolean moved() { return moved; }
+    /** Gives up the words of the other stretches that contradict those found here. */
+    void giveUpOthers() { if (moved) others.giveUp(places[0], places[size - 1]); }
 
     /** Adds the words of the next piece; returns false if they are not in the book. A few words or silence after a place found tell nothing: true. */
     boolean add(HeardWords piece) {
+        boolean found = find(piece);
+        if (other != null) {
+            other.add(piece);
+        } else if (!found && follow > 1 && (size > 0 || low > 0 || high < book.size())) {
+            lostAt = size;
+            other = new MapRun(book, 0, book.size(), -1, NONE, follow - 1);
+            HeardWords rest = new HeardWords();
+            rest.addAll(pending);
+            rest.removeFirst(tail);
+            other.add(rest);
+        }
+        if (other != null && move()) return true;
+        if (found && other != null && size - lostAt >= other.size) other = null;   // the voice is back
+        return found || next >= 0 && piece.size < FEW;
+    }
+
+    /** Goes over to the other place if it outweighs all that contradicts it. */
+    private boolean move() {
+        if (other.size < ENOUGH) return false;
+        int first = other.places[0], last = other.places[other.size - 1], keep = 0;
+        while (keep < size && places[keep] < first && times[keep] < other.times[0]) keep++;
+        if (other.size <= OUTWEIGHS * (size - keep + others.against(first, last))) return false;
+        MapRun to = other;
+        other = null;
+        size = keep;
+        for (int i = 0; i < to.size; i++) put(to.times[i], to.places[i]);
+        settled = keep + to.settled;
+        next = to.next;
+        tail = to.tail;
+        pending.size = 0;
+        pending.addAll(to.pending);
+        high = Math.min(book.size(), others.after(last));
+        moved = true;
+        return true;
+    }
+
+    /** Looks for the words of the next piece; false if they are not found. */
+    private boolean find(HeardWords piece) {
         pending.addAll(piece);
         int old = pending.size - piece.size;
         if (next >= 0 && match(next, Math.min(high, next + 2 * pending.size + 60), false, old, piece.size)) return true;
@@ -72,7 +156,7 @@ final class MapRun {
             settle();   // what is found among the words that go would be lost with the next place
             if (pending.size > PENDING) pending.removeFirst(pending.size - PENDING);
         }
-        return next >= 0 && piece.size < FEW;
+        return false;
     }
 
     /** The words found after the last anchor will not change any more. */

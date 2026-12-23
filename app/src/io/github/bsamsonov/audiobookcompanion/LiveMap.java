@@ -35,6 +35,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     private final BookWords book;
     private final String title;
     private volatile SyncMap snapshot;
+    private int givenUp;
 
     /** sizes: of the audio files, in bytes. */
     LiveMap(BookWords book, String title, List<String> names, long[] sizes) {
@@ -46,6 +47,9 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
 
     BookWords book() { return book; }
     SyncMap snapshot() { return snapshot; }
+
+    /** How many times words found before were given up: what could not be looked for then may be found now. */
+    synchronized int givenUp() { return givenUp; }
 
     // ---------------------------------------------------------------- adding
 
@@ -61,6 +65,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
             s.times[i] = run.time(i);
             s.places[i] = run.place(i);
         }
+        run.giveUpOthers();
         s.to = Math.max(s.to, to);
         s.toEnd = toEnd;
         rebuild();
@@ -69,6 +74,8 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     /** A new run for the audio from this place on: the words before and after it bound the part of the book it looks in. */
     synchronized MapRun run(int file, long ms) {
         int low = 0, high = book.size(), expected = -1;
+        List<Stretch> before = new ArrayList<>(), after = new ArrayList<>();
+        for (Stretch s : stretches) if (s.places.length > 0) (before(s, file, ms) ? before : after).add(s);
         for (Stretch s : stretches) {
             if (before(s, file, ms)) {
                 if (s.places.length > 0) low = s.places[s.places.length - 1] + 1;
@@ -79,7 +86,58 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
                 break;
             }
         }
-        return new MapRun(book, low, Math.max(low, high), expected);
+        return new MapRun(book, low, Math.max(low, high), expected, new Around(before, after));
+    }
+
+    /** The stretches with words before and after a run in the sound, as they were when it began. */
+    private final class Around implements MapRun.Others {
+        private final List<Stretch> before, after;
+
+        Around(List<Stretch> before, List<Stretch> after) {
+            this.before = before;
+            this.after = after;
+        }
+
+        @Override public int against(int first, int last) {
+            synchronized (LiveMap.this) {
+                int count = 0;
+                for (Stretch s : before) count += s.places.length - from(s, first);
+                for (Stretch s : after) count += from(s, last + 1);
+                return count;
+            }
+        }
+
+        @Override public int after(int last) {
+            synchronized (LiveMap.this) {
+                for (Stretch s : after) {
+                    int i = from(s, last + 1);
+                    if (i < s.places.length) return s.places[i];
+                }
+                return book.size();
+            }
+        }
+
+        @Override public void giveUp(int first, int last) {
+            synchronized (LiveMap.this) {
+                boolean changed = false;
+                for (Stretch s : before) changed |= keep(s, 0, from(s, first));
+                for (Stretch s : after) changed |= keep(s, from(s, last + 1), s.places.length);
+                if (changed) givenUp++;
+            }
+        }
+
+        /** The number of the first mark of the stretch at this word or after it. */
+        private int from(Stretch s, int word) {
+            int i = Arrays.binarySearch(s.places, word);
+            return i < 0 ? -1 - i : i;
+        }
+
+        private boolean keep(Stretch s, int from, int to) {
+            if (from == 0 && to == s.places.length) return false;
+            s.times = Arrays.copyOfRange(s.times, from, to);
+            s.places = Arrays.copyOfRange(s.places, from, to);
+            return true;
+        }
     }
 
     /** Where the word is heard: its own time or that of one soon after it; null if not known. */

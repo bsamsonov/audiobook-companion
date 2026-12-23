@@ -35,6 +35,8 @@ final class ChapterSearch {
     private final LiveMap live;
     private final int[] words, probes;
     private boolean begun;
+    /** {@link LiveMap#givenUp} when it was looked at last. */
+    private int givenUp;
     /** Where to listen for each place of {@link #FIRST}, as it was given last for {@link #firstMoves}. */
     private final Listened.Point[] given = new Listened.Point[FIRST.length];
     private int firstMoves = -1;
@@ -57,6 +59,10 @@ final class ChapterSearch {
             begun = true;
             hopeless();
         }
+        if (live.givenUp() != givenUp) {   // looked for beside words that were found in a wrong place
+            givenUp = live.givenUp();
+            Arrays.fill(probes, 0);
+        }
         Position voice = map.at(file, ms);
         if (voice == null) voice = soon(map, file, ms);
         int ahead = 0;
@@ -68,7 +74,7 @@ final class ChapterSearch {
             for (int k = 0; k < words.length; k++) {
                 int i = ahead + k < words.length ? ahead + k : words.length - 1 - k;
                 if (probes[i] >= limit) continue;
-                // Neither changes once it is so: later the map only knows more
+                // Neither changes once it is so, unless words are given up: later the map only knows more
                 Listened.Point from = live.timeOf(words[i]) != null ? null : live.guess(words[i], live::duration);
                 if (from == null) {
                     probes[i] = DONE;
