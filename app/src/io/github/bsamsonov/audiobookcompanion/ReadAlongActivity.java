@@ -1150,7 +1150,8 @@ public class ReadAlongActivity extends ThemedActivity {
             if (destroyed || loaded != l || player.moves() != movesWhenAsked) return;
             if (then != null) {   // what was found is in the map now
                 liveChanged();
-                then.accept(resume);
+                if (loaded != l || l.outdated) searchedInVain(resume);   // the map was deleted meanwhile: the book is read again
+                else then.accept(resume);
                 return;
             }
             if (at == null) {

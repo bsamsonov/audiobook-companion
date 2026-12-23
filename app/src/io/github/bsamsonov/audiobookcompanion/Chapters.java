@@ -43,6 +43,11 @@ final class Chapters {
                 : new long[]{found.at().file(), found.at().ms()};
     }
 
+    /** {file, ms} of any first word made out in the chapter, however far from its start: for one that was looked for already. */
+    static long[] anyTimeOf(SyncMap map, List<TocEntry> toc, TocEntry chapter) {
+        return map.timeInBlocks(chapter.block, end(toc, chapter));
+    }
+
     /** The block where the chapter ends. */
     private static int end(List<TocEntry> toc, TocEntry chapter) {
         // The nearest such entry in the text, not in the list: a contents may list chapters out of the text order

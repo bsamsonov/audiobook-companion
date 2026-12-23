@@ -21,6 +21,8 @@ final class ChapterVoiceTest {
         whole();
         fromTheStart();
         notListened();
+        firstWordsMissed();
+        sameWords();
         System.out.println("ChapterVoiceTest: ok");
     }
 
@@ -74,15 +76,47 @@ final class ChapterVoiceTest {
         eq(-1, empty.firstHeard());
     }
 
+    /** Too many words of a chapter were not made out for its heading to have a time, and there is nothing left to listen to. */
+    private static void firstWordsMissed() {
+        BookWords book = new BookWords(List.of("Copyright", "a b c d e f g h i j k l m n o p q r s t u v w x y z",
+                "red blue green gold white black pink gray brown silver", "north south east west near far high low left right"));
+        TocEntry copyright = new TocEntry("Copyright", 1, 0), one = new TocEntry("One", 1, 1), two = new TocEntry("Two", 1, 3);
+        List<TocEntry> toc = List.of(copyright, one, two);
+        LiveMap live = new LiveMap(book, "Book", List.of("a"), new long[]{1000});
+        live.setDuration(0, 600_000);
+        hear(live, book, 0, 9000, "red blue green gold white black pink gray brown silver");
+        hear(live, book, 100_000, 100_000, "north south east west near far high low left right");
+        SyncMap map = live.snapshot();
+        eq(null, Chapters.timeOf(map, live, toc, one));
+        ChapterVoice.Goal goal = ChapterVoice.of(map, live, toc, copyright, true, List.of());
+        eq("One", name(goal));
+        eq(null, goal.at());
+        goal = ChapterVoice.of(map, live, toc, copyright, true, List.of(one));
+        eq("One", name(goal));
+        eq("[0, 0]", Arrays.toString(goal.at()));
+        eq("One", name(ChapterVoice.of(map, live, toc, one, true, List.of(one))));
+    }
+
+    /** A picture has no words: looking for it is looking for the part after it. */
+    private static void sameWords() {
+        BookWords book = new BookWords(Arrays.asList("red blue green gold white black pink gray brown silver", null, "For my mother",
+                "north south east west near far high low left right"));
+        TocEntry picture = new TocEntry("Picture", 1, 1), mother = new TocEntry("Dedication", 1, 2), two = new TocEntry("Two", 1, 3);
+        LiveMap live = new LiveMap(book, "Book", List.of("a"), new long[]{1000});
+        eq("Two", name(ChapterVoice.of(live.snapshot(), live, List.of(picture, mother, two), picture, true, List.of(picture))));
+    }
+
     private static LiveMap live() {
         LiveMap live = new LiveMap(BOOK, "Book", List.of("a", "b"), new long[]{1000, 1000});
         live.setDuration(0, 600_000);
         return live;
     }
 
-    private static void hear(LiveMap live, long from, long ms, String text) {
+    private static void hear(LiveMap live, long from, long ms, String text) { hear(live, BOOK, from, ms, text); }
+
+    private static void hear(LiveMap live, BookWords book, long from, long ms, String text) {
         HeardWords heard = new HeardWords();
-        for (String word : text.split(" ")) heard.add(BOOK.id(word), ms + heard.size * 500L);
+        for (String word : text.split(" ")) heard.add(book.id(word), ms + heard.size * 500L);
         MapRun run = live.run(0, from);
         eq(true, run.add(heard));
         live.update(live.begin(0, from), run, ms + 5000, false);

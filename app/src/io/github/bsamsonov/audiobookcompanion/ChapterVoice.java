@@ -27,13 +27,21 @@ final class ChapterVoice {
         List<TocEntry> after = toc.stream().filter(c -> c.block > chosen.block).sorted(Comparator.comparingInt(c -> c.block)).toList();
         for (int i = -1; i < after.size(); i++) {
             TocEntry chapter = i < 0 ? chosen : after.get(i);
-            long[] at = ChapterStart.of(map, Chapters.timeOf(map, live, toc, chapter), chapter.block);
-            if (at != null) return new Goal(chapter, at);
-            if (missed.contains(chapter) || Chapters.textOnly(map, live, toc, chapter)) continue;
+            boolean searched = searched(live, chapter, missed);
+            long[] word = Chapters.timeOf(map, live, toc, chapter);
+            if (word == null && searched) word = Chapters.anyTimeOf(map, toc, chapter);
+            if (word != null) return new Goal(chapter, ChapterStart.of(map, word, chapter.block));
+            if (searched || Chapters.textOnly(map, live, toc, chapter)) continue;
             if (!canSearch) return null;   // the next one that is known may be far away
             if (missed.size() < SEARCHES) return new Goal(chapter, null);
         }
         return null;
+    }
+
+    /** A part without words of its own, a picture, is looked for by the first word after it. */
+    private static boolean searched(LiveMap live, TocEntry chapter, List<TocEntry> missed) {
+        return missed.contains(chapter) || live != null && missed.stream().anyMatch(
+                m -> live.book().indexFrom(m.block, 0) == live.book().indexFrom(chapter.block, 0));
     }
 
     /** Whether it is known that the chosen chapter is not heard. */

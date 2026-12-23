@@ -221,6 +221,12 @@ final class SyncMap {
         return i == size || blocks[i] != p.block ? null : new long[]{files[i], times[i]};
     }
 
+    /** The same up to the block end, not included. */
+    long[] timeInBlocks(int block, int end) {
+        int i = indexFrom(new Position(block, 0));
+        return i == size || blocks[i] >= end ? null : new long[]{files[i], times[i]};
+    }
+
     private int last(int file, long ms) {
         int low = 0, high = size;
         while (low < high) {
