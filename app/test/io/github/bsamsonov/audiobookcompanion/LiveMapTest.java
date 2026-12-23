@@ -237,6 +237,16 @@ public final class LiveMapTest {
                 check(run.size() == size, "nothing is lost after " + (i + 1) + " unknown words: " + run.size() + " of " + size);
             }
         }
+        // The end which has become unique is settled: it outlives the words kept to be matched anew
+        small = new BookWords(List.of("red blue green gold one two three four five six seven eight red blue green gold silver copper"));
+        run = new MapRun(small, 0, small.size(), 0);
+        long at = 0;
+        for (String piece : List.of("one two three four five six seven eight lost red blue green gold", "lost", "lost ".repeat(210).trim(), "silver copper")) {
+            HeardWords heard = new HeardWords();
+            for (String word : piece.split(" ")) heard.add(word.equals("lost") ? -1 : small.id(word), at += 500);
+            run.add(heard);
+        }
+        check(run.size() == 14 && run.place(13) == 17, "goes on after a long stretch of unknown words: " + run.size());
         run = map().run(0, 0);
         run.add(hear(0, 0, 20_000));
         HeardWords other = new HeardWords();
