@@ -75,8 +75,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final int KEEP = Integer.MIN_VALUE;
     /** In dp: how far from a word a tap still means it. */
     private static final int REACH_X = 40, REACH_Y = 8;
-    /** Pressing Back within this time of the start of the sentence goes to the one before it. */
-    private static final long RESTART_MS = 2500;
     /** Continue after a card goes back to the sentence start no further than this: more is a gap in the sync map. */
     private static final long CARD_RESTART_MAX_MS = 60_000;
 
@@ -1044,6 +1042,10 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         grown = true;
+        refreshMap();
+    }
+
+    private void refreshMap() {
         if (loaded != null && loaded.live != null && loaded.map != null) loaded.map = loaded.live.snapshot();
     }
 
@@ -1696,40 +1698,20 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The headset's and the buttons' skip over sentences. */
     private void skip(int direction) {
+        refreshMap();   // the headset works behind a dark screen too, and nobody tells the screen of the changes then
         if (!bookReady() || !Sentences.canSeek(loaded.map, loaded.sentences)) {
             player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
             return;
         }
         stopFinding(true);
-        Sentences sentences = loaded.sentences;
-        Position p = loaded.map.at(player.file(), player.ms());
-        boolean whole = loaded.map.complete();
-        if (!whole && (p == null || !loaded.sound().follows(loaded.map.timeOf(p), player.file(), player.ms()))) {
-            player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
+        // Behind a dark screen the text of the sound is not made anew: it ends before the voice
+        boolean unmade = loaded.heardBook != null && loaded.heardBook.gapAt(player.file(), player.ms()) != null;
+        long[] t = unmade ? null
+                : loaded.sentences.skip(loaded.map, loaded::timeOf, loaded.sound(), player.file(), player.ms(), direction);
+        if (t == null) {
+            if (unmade || !loaded.map.complete()) player.seekBy(direction * ReadAlongPlayer.JUMP_MS);   // not listened to yet
             return;
         }
-        int s = p == null ? -1 : sentences.indexOf(p);
-        int target;
-        long[] at = null;   // the time of the start of the sentence heard now
-        if (direction > 0) {
-            target = s + 1;
-        } else {
-            at = s < 0 ? null : loaded.timeOf(sentences.start(s));
-            // Not far into the sentence: the one before; otherwise this one once more
-            boolean far = at != null && at[0] == player.file() && player.ms() - at[1] > RESTART_MS;
-            target = far ? s : s - 1;
-        }
-        target = Math.max(0, Math.min(target, sentences.size() - 1));
-        long[] t = loaded.timeOf(sentences.start(target));
-        // A sentence with no word of its own in the map is heard at the time of the next one: go on back until it is before now
-        // (not before the playing place: a sentence without words of its own gets the time of the next one, that is of this one)
-        long[] limit = at != null ? at : new long[]{player.file(), player.ms()};
-        while (direction < 0 && target < s && target > 0 && (t == null ? whole : t[0] > limit[0] || t[0] == limit[0] && t[1] >= limit[1])) {
-            target--;
-            t = loaded.timeOf(sentences.start(target));
-        }
-        if (t == null && !whole) player.seekBy(direction * ReadAlongPlayer.JUMP_MS);   // not listened to yet
-        if (t == null) return;
         player.seek((int) t[0], t[1]);
         setAutoScroll(true);
         tick();

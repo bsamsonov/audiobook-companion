@@ -10,10 +10,14 @@ import java.text.BreakIterator;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 
 /** Sentence ranges in reading order, with UTF-16 offsets into each block. */
 final class Sentences {
+    /** Pressing Back within this time of the start of the sentence goes to the one before it. */
+    private static final long RESTART_MS = 2500;
+
     private int[] blocks = new int[64];
     private int[] starts = new int[64];
     private int[] ends = new int[64];
@@ -74,6 +78,39 @@ final class Sentences {
         if (stop == null || sentenceStart == null || sentenceStart[0] != stop[0]) return null;
         long back = stop[1] - sentenceStart[1];
         return back < 0 || back > maxBackMs ? null : sentenceStart;
+    }
+
+    /**
+     * {file, ms} of the next sentence, or of the start of this one or the one before; null if that is not known (yet).
+     * times: when a place of the text is heard; sound: what has been listened to, only for a map that is not complete.
+     */
+    long[] skip(SyncMap map, Function<Position, long[]> times, Listened<?> sound, int file, long ms, int direction) {
+        Position p = map.at(file, ms);
+        boolean whole = map.complete();
+        if (!whole && (p == null || !sound.follows(map.timeOf(p), file, ms))) return null;
+        int s = p == null ? -1 : indexOf(p);
+        int target;
+        long[] at = null;   // the time of the start of the sentence heard now
+        if (direction > 0) {
+            target = s + 1;
+            if (!whole && target == size) return null;
+        } else {
+            at = s < 0 ? null : times.apply(start(s));
+            // Not far into the sentence: the one before; otherwise this one once more
+            boolean far = at != null && at[0] == file && ms - at[1] > RESTART_MS;
+            target = far ? s : s - 1;
+        }
+        target = Math.max(0, Math.min(target, size - 1));
+        long[] t = times.apply(start(target));
+        // A sentence with no word of its own in the map is heard at the time of the next one: go on back until it is before now
+        // (not before the playing place: a sentence without words of its own gets the time of the next one, that is of this one)
+        long[] limit = at != null ? at : new long[]{file, ms};
+        while (direction < 0 && target < s && target > 0
+                && (t == null ? whole : t[0] > limit[0] || t[0] == limit[0] && t[1] >= limit[1])) {
+            target--;
+            t = times.apply(start(target));
+        }
+        return t;
     }
 
     /** The last sentence that starts at or before the requested position. */

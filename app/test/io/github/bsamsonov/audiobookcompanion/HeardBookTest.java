@@ -135,6 +135,8 @@ final class HeardBookTest {
         eq(List.of("Gap 1500", "first.", "Gap 2000", "second.", "Gap 1500", "Gap 500", "Gap -1", "last."), texts(b));
         eq(List.of(new HeardBook.Gap(0, 0, 0, 1500), new HeardBook.Gap(2, 0, 3500, 5500),
                 new HeardBook.Gap(4, 0, 6500, 8000), new HeardBook.Gap(5, 1, 0, 500), new HeardBook.Gap(6, 2, 0, -1)), b.gaps);
+        eq(4, b.gapAt(0, 7000).block());   // the voice is past the text made so far
+        eq(null, b.gapAt(0, 6000));
         for (HeardBook.Gap gap : b.gaps) {
             Position p = new Position(gap.block(), 0);
             eq(false, b.map.knows(p));

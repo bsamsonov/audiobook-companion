@@ -1,5 +1,8 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadkit.text.Block;
+import io.github.bsamsonov.listenreadkit.text.Book;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ public final class LiveMapTest {
         times();
         pieces();
         followsAndFinds();
+        skips();
         noWayBack();
         search();
         searchInPart();
@@ -132,6 +136,25 @@ public final class LiveMapTest {
     }
 
     static Position position(int word) { return new Position(book.block(word), book.offset(word)); }
+
+    /** A sentence is 7 words, 3.5 s. The voice has gone on for minutes since the map was taken. */
+    static void skips() {
+        List<Block> blocks = new ArrayList<>();
+        for (String t : texts) blocks.add(new Block(t == null ? Block.EMPTY : Block.PARAGRAPH, 0, t == null ? "" : t.replace(". w", ". W"), null));
+        Sentences sentences = Sentences.of(new Book("Book", "", "en", blocks, List.of()));
+        LiveMap map = map();
+        listen(map, 1, 0, 100_000);
+        SyncMap old = map.snapshot();
+        listen(map, 1, 100_000, 300_000);
+        SyncMap m = map.snapshot();
+        long[] back = sentences.skip(m, m::timeOf, map, 1, 250_000, -1), next = sentences.skip(m, m::timeOf, map, 1, 250_000, 1);
+        check(back[0] == 1 && back[1] < 250_000 && back[1] > 242_000, "back by a sentence");
+        check(next[0] == 1 && next[1] > 250_000 && next[1] < 254_000, "on by a sentence");
+        check(sentences.skip(old, old::timeOf, map, 1, 250_000, -1)[1] < 100_000, "an old map leads minutes back: a new one is taken first");
+        check(sentences.skip(m, m::timeOf, map, 1, 350_000, -1) == null, "not listened to: by seconds");
+        check(sentences.skip(m, m::timeOf, map, 1, 299_900, 1) == null, "the next sentence is not heard yet: by seconds");
+        check(sentences.skip(m, m::timeOf, map, 0, 5_000, 1) == null, "before everything heard");
+    }
 
     static void followsAndFinds() throws Exception {
         LiveMap map = map();
