@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -174,6 +175,72 @@ final class SpeechFilesTest {
         }
     }
 
+    /** The replies in turn, null for a server that says nothing; the pauses made are noted. */
+    private static void patiently(File folder, List<Long> asked, List<Long> pauses, AtomicBoolean cancelled,
+            SpeechFiles.Reply... replies) throws IOException {
+        MODEL.fetchPatiently(from -> {
+            asked.add(from);
+            SpeechFiles.Reply reply = replies[asked.size() - 1];
+            if (reply == null) throw new SocketTimeoutException("timeout");
+            return reply;
+        }, folder, "tokens.txt", cancelled::get, n -> {}, pauses::add);
+    }
+
+    private static void patience(File folder) throws IOException {
+        Path tokens = new File(folder, "tokens.txt").toPath();
+        File part = new File(folder, "tokens.txt.part");
+        Files.deleteIfExists(tokens);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        List<Long> asked = new ArrayList<>(), pauses = new ArrayList<>();
+
+        // A server that is silent, busy or breaks the connection is asked again, for the rest only
+        patiently(folder, asked, pauses, cancelled, null, reply(503, null, null), reply(429, null, null),
+                reply(200, null, broken("he")), null, reply(206, "bytes 2-4/5", input("llo")));
+        eq(List.of(0L, 0L, 0L, 0L, 2L, 2L), asked);
+        eq(List.of(2_000L, 5_000L, 10_000L, 2_000L, 5_000L), pauses);   // what came starts the count again
+        eq("hello", Files.readString(tokens));
+        Files.delete(tokens);
+
+        // It gives up in the end, and keeps what there is
+        Files.writeString(part.toPath(), "he");
+        asked.clear();
+        pauses.clear();
+        try {
+            patiently(folder, asked, pauses, cancelled, null, null, null, null);
+            throw new AssertionError("No download, no error");
+        } catch (SocketTimeoutException expected) {
+            eq(List.of(2L, 2L, 2L, 2L), asked);
+            eq(List.of(2_000L, 5_000L, 10_000L), pauses);
+            eq("he", Files.readString(part.toPath()));
+        }
+
+        // No use to ask again: there is no such file, or it is another one
+        for (SpeechFiles.Reply reply : List.of(reply(404, null, null), reply(200, null, input("world")))) {
+            Files.deleteIfExists(part.toPath());
+            asked.clear();
+            pauses.clear();
+            try {
+                patiently(folder, asked, pauses, cancelled, reply);
+                throw new AssertionError("Bad download accepted");
+            } catch (SpeechFiles.Refused expected) {
+                eq(List.of(0L), asked);
+                eq(List.of(), pauses);
+            }
+        }
+
+        // A cancel during a pause: no new attempt
+        asked.clear();
+        try {
+            MODEL.fetchPatiently(from -> {
+                asked.add(from);
+                throw new SocketTimeoutException("timeout");
+            }, folder, "tokens.txt", cancelled::get, n -> {}, ms -> cancelled.set(true));
+            throw new AssertionError("Cancelled download accepted");
+        } catch (InterruptedIOException expected) {
+            eq(List.of(0L), asked);
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         Path root = Files.createTempDirectory("speech-files-test");
         File folder = root.toFile();
@@ -233,6 +300,7 @@ final class SpeechFilesTest {
             eq(false, Files.exists(part));
             eq("keep", Files.readString(unrelated));
             resuming(folder);
+            patience(folder);
         } finally {
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.delete(path);

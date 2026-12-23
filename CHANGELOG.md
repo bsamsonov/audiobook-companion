@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The download of the speech model goes on by itself after a silent server or a broken connection, and waits longer for an answer; before, it could stop at 98 % and had to be started again by hand.
+- Old text files with vertical tabs open again. A damaged file named as a web page gives a message instead of broken text.
+
 ## 0.3.0 (2026-12-23)
 
 - After a word card is closed without listening, another phone no longer asks where to continue only because the voice went back to the start of a long sentence.

@@ -20,6 +20,7 @@ import dalvik.system.BaseDexClassLoader;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
@@ -187,8 +188,8 @@ final class SpeechModel {
 
     private void fetchFile(Download job, File folder, String name, long done) throws IOException {
         try {
-            FILES.fetch(from -> request(job, name, from), folder, name, () -> job.cancelled,
-                    bytes -> job.progress(done + bytes));
+            FILES.fetchPatiently(from -> request(job, name, from), folder, name, () -> job.cancelled,
+                    bytes -> job.progress(done + bytes), job::sleep);
         } finally {
             job.connection = null;
         }
@@ -201,9 +202,9 @@ final class SpeechModel {
         try {
             job.check();
             connection.setInstanceFollowRedirects(true);
-            // A mobile network may be silent for seconds; a cancel does not wait for it, it closes the connection.
+            // The server may be silent for 20 s before a small file; a cancel does not wait for it, it closes the connection.
             connection.setConnectTimeout(15_000);
-            connection.setReadTimeout(20_000);
+            connection.setReadTimeout(45_000);
             connection.setRequestProperty("Accept-Encoding", "identity");
             if (from > 0) connection.setRequestProperty("Range", "bytes=" + from + "-");
             job.check();
@@ -225,8 +226,23 @@ final class SpeechModel {
 
         void check() throws IOException { SpeechFiles.checkCancelled(() -> cancelled); }
 
+        /** A cancel ends it at once. */
+        synchronized void sleep(long ms) throws IOException {
+            Log.d(TAG, "model download goes on in " + ms + " ms");
+            long until = SystemClock.elapsedRealtime() + ms;
+            try {
+                for (long left; !cancelled && (left = until - SystemClock.elapsedRealtime()) > 0;) wait(left);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("Download interrupted");
+            }
+        }
+
         void cancel() {
-            cancelled = true;
+            synchronized (this) {
+                cancelled = true;
+                notifyAll();
+            }
             HttpURLConnection c = connection;
             // disconnect() can wait for a read; keep it off the main thread.
             if (c != null) new Thread(() -> {

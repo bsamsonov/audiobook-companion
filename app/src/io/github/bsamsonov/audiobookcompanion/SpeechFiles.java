@@ -106,7 +106,14 @@ final class SpeechFiles {
             Matcher m = contentRange == null ? null : CONTENT_RANGE.matcher(contentRange);
             return m != null && m.matches() && m.group(1).equals(Long.toString(from)) ? from : -1;
         }
-        throw new IOException("Download failed: HTTP " + code);
+        String message = "Download failed: HTTP " + code;
+        if (code >= 400 && code < 500 && code != 408 && code != 429) throw new Refused(message);
+        throw new IOException(message);
+    }
+
+    /** Asking again would give the same. */
+    static final class Refused extends IOException {
+        Refused(String message) { super(message); }
     }
 
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-\\d+/(?:\\d+|\\*)");
@@ -115,6 +122,34 @@ final class SpeechFiles {
     long kept(File folder, String name) {
         long length = new File(folder, name + ".part").length();   // 0 if there is none
         return length > size(name) ? 0 : length;
+    }
+
+    /** Before each new attempt after one that brought nothing. */
+    static final long[] PAUSES_MS = {2_000, 5_000, 10_000};
+
+    interface Pause { void sleep(long ms) throws IOException; }
+
+    /**
+     * {@link #fetch} that goes on by itself after a silent server or a broken connection. It gives up when the attempts after
+     * all the {@link #PAUSES_MS} bring nothing; one that brings more of the file starts the count again.
+     */
+    void fetchPatiently(Source source, File folder, String name, BooleanSupplier cancelled, LongConsumer progress,
+            Pause pause) throws IOException {
+        for (int failed = 0; ; ) {
+            long before = kept(folder, name);
+            try {
+                fetch(source, folder, name, cancelled, progress);
+                return;
+            } catch (Refused e) {
+                throw e;
+            } catch (IOException e) {
+                checkCancelled(cancelled);
+                if (kept(folder, name) > before) failed = 0;
+                if (failed == PAUSES_MS.length) throw e;
+                pause.sleep(PAUSES_MS[failed++]);
+                checkCancelled(cancelled);
+            }
+        }
     }
 
     private enum Outcome { DONE, AGAIN, WRONG }
@@ -136,7 +171,7 @@ final class SpeechFiles {
             }
             if (outcome != Outcome.DONE) {
                 Files.deleteIfExists(part.toPath());
-                throw new IOException("Wrong size or checksum: " + name);
+                throw new Refused("Wrong size or checksum: " + name);
             }
         } finally {
             if (cancelled.getAsBoolean()) Files.deleteIfExists(part.toPath());
