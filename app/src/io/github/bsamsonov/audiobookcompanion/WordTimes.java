@@ -4,8 +4,8 @@ import java.util.Arrays;
 
 /**
  * Corrects the word times of LibriHeavy with the sound itself. The model gives a word about 0.3 s before it is spoken, and the
- * first word after a silence anywhere in that silence. Measured against the times of GigaAM on 11,900 words: within 0.2 s are
- * 88 % of the words instead of 6 %, off by more than 0.5 s are 0.2 % instead of 15 %.
+ * first word after a silence anywhere in that silence. Measured against the times of another recogniser on 11,900 words:
+ * within 0.2 s are 88 % of the words instead of 6 %, off by more than 0.5 s are 0.2 % instead of 15 %.
  */
 final class WordTimes {
     private static final long EARLY_MS = 300;

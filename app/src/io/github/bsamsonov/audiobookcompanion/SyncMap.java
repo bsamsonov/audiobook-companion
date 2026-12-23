@@ -13,7 +13,7 @@ import java.util.function.IntToLongFunction;
 import io.github.bsamsonov.listenreadkit.text.Book;
 
 /**
- * Which word of the book is heard at which moment of which audio file (written by tools/align_book.py).
+ * Which word of the book is heard at which moment of which audio file.
  * Lines: {@code #sync 1}, {@code #book title words}, {@code #audio name duration_ms} (in playing order), then
  * {@code file \t ms \t block \t offset} per word, increasing in both (file, ms) and (block, offset). Broken lines are skipped.
  */
@@ -128,7 +128,7 @@ final class SyncMap {
         return new SyncMap(title, List.copyOf(names), durations, files, times, blocks, offsets, n);
     }
 
-    // Python align_book.py uses Unicode letters, numbers and underscores, with internal apostrophes.
+    /** Words are Unicode letters, numbers and underscores, with internal apostrophes: the count in {@code #book} of every map. */
     static long wordCount(Book book) {
         long count = 0;
         for (var block : book.blocks) {

@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The words of the book by number, with an index of the 4-word sequences that occur in it once (as in tools/align_book.py). */
+/** The words of the book by number, with an index of the 4-word sequences that occur in it once. */
 final class BookWords {
     /** Length of the sequences that tie the heard words to the book. */
     static final int N = 4;

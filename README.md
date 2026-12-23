@@ -45,14 +45,12 @@ in English. The app keeps its own copy, and **Remove the added book** in the sam
 If something does not work, open a bug report on GitHub and add the text from Settings → **About** → **Details for a report**.
 
 Android 10 (API 29) or newer is required. The default APK includes the speech engine for 64-bit ARM phones.
-Other supported Android CPUs can play audio and use a map made on a PC.
+Other supported Android CPUs can play audio and use a map that is already in the book folder.
 
 ## Sync maps
 
 A sync map connects word positions in the book with times in the audio files. Without a map, playback and text
 scrolling work independently, and the previous/next buttons skip 15 seconds.
-
-### On the phone
 
 The app uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and a
 [Zipformer model trained on LibriHeavy](https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-en-libriheavy-20230830-large-punct-case).
@@ -70,35 +68,7 @@ Copy the book folder, or keep it synchronized between devices, to take the recog
 The app also keeps these data in its own storage. If a book was listened to on two devices since the last exchange, the app asks
 where to continue.
 
-### On a PC
-
-You can prepare a `*.sync.tsv` map with the included tool. It reads the book with the shared parser and aligns
-speech recognition results with the text. Install FFmpeg and a JDK first,
-and clone the repository with its submodule (see [Build from source](#build-from-source)).
-
-For GigaAM, the default recognition engine:
-
-```bash
-python3 -m venv venv
-venv/bin/pip install "onnx-asr[cpu,hub]"
-venv/bin/python tools/align_book.py book.epub ch01.mp3 ch02.mp3 -o book.sync.tsv
-```
-
-For [whisper.cpp](https://github.com/ggml-org/whisper.cpp), set the paths to the CLI and model:
-
-```bash
-export WHISPER_CLI=~/whisper.cpp/build/bin/whisper-cli
-export WHISPER_MODEL=~/whisper.cpp/models/ggml-small.bin
-python3 tools/align_book.py book.epub ch01.mp3 ch02.mp3 -o book.sync.tsv --engine whisper
-```
-
-Place `book.sync.tsv` beside the audio and text. Use the same audio files as the ones passed to the tool.
-A map made on a PC also allows synchronization for books in other languages.
-If the book folder is read-only, use the app's `sync` directory instead and name the map after the book folder:
-
-```bash
-adb push book.sync.tsv "/sdcard/Android/data/io.github.bsamsonov.audiobookcompanion/files/sync/<folder name>.sync.tsv"
-```
+A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it lies beside the audio and text.
 
 ## Permissions and privacy
 
@@ -126,7 +96,6 @@ and 29, build-tools 35.0.0, and platform-tools for USB installation.
 git clone --recursive https://github.com/bsamsonov/audiobook-companion.git
 cd audiobook-companion
 app/build.sh test                          # kit and app tests
-python3 -m unittest discover -s tools      # tool tests
 app/build.sh                               # signed debug APK at app/build/app.apk
 app/build.sh api29                         # debug build and Android 10 API check
 app/build.sh install                       # build and install the debug APK over adb

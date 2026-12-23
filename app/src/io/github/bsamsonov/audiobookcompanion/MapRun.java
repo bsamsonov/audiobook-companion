@@ -10,7 +10,7 @@ import java.util.Map;
  * Finds the words heard in one stretch of audio in the book, piece by piece, as they are recognised.
  * <p>
  * The first piece is looked for near the expected place, then in the whole book; the next ones follow on from the last place
- * found, and are looked for in the whole book again when they do not. Inside a window it works as tools/align_book.py:
+ * found, and are looked for in the whole book again when they do not. Inside a window,
  * 4-word sequences that occur once anchor the text, the words between two anchors are matched by their longest common runs.
  * What follows the last anchor is matched anew together with the next piece, so the last few marks may still change.
  */
