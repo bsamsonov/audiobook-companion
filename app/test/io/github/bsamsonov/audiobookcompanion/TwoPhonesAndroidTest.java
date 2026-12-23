@@ -152,7 +152,7 @@ final class TwoPhonesAndroidTest {
         void take(FolderPlace.Copy copy) {
             BookPlaces.Place place = copy.in(names);
             boolean same = FolderPlace.same(place, place());
-            if (!same) BookPlaces.save(prefs, KEY, place.file(), place.ms(), names);
+            if (!same || BookPlaces.startsAnew(prefs, KEY)) BookPlaces.save(prefs, KEY, place.file(), place.ms(), names);
             BookPlaces.share(prefs, KEY, copy, names);
             BookPlaces.met(prefs, KEY, id);
             if (same) return;
@@ -388,6 +388,17 @@ final class TwoPhonesAndroidTest {
         eq(null, p.a.open());
         at(p.a, 0, 0);
         eq("01.mp3", p.a.prefs.getString(KEY + ".name", null));
+
+        // Forgotten, then the first file is removed and the place brought back
+        p = new Pair();
+        old = p.folder.files.remove(FolderPlace.NAME);
+        eq(null, p.a.check());
+        p.folder.files.remove("01.mp3");
+        p.folder.files.put(FolderPlace.NAME, old);
+        p.a.names = NAMES.subList(1, 3);
+        eq(null, p.a.open());
+        at(p.a, 0, 100_000);
+        eq("02.mp3", p.a.prefs.getString(KEY + ".name", null));
 
         // Written while a look into the folder from before that waits for the screen
         Folder first = new Folder();

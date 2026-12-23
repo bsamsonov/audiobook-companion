@@ -149,7 +149,8 @@ final class PlaceKeeper {
     private void take(Book b, FolderPlace.Copy copy) {
         BookPlaces.Place place = copy.in(b.names);
         boolean same = FolderPlace.same(place, BookPlaces.read(prefs, b.key, b.names));
-        if (!same) BookPlaces.save(prefs, b.key, place.file(), place.ms(), b.names);
+        // The beginning too: from here on it is found by the name of its file
+        if (!same || BookPlaces.startsAnew(prefs, b.key)) BookPlaces.save(prefs, b.key, place.file(), place.ms(), b.names);
         BookPlaces.share(prefs, b.key, copy, b.names);
         BookPlaces.met(prefs, b.key, phoneOrNull());
         if (same) return;
