@@ -118,7 +118,9 @@ final class BookPlaces {
         int file = copy.in(names).file();
         synchronized (prefs) {
             SharedPreferences.Editor edit = prefs.edit();
-            forgetReturn(edit, key);   // from here on the way is measured from the shared place
+            // From here on the way is measured from the shared place. A card closed while it was being written keeps its way back
+            FolderPlace.Return card = returned(prefs, key);
+            if (card != null && !(card.file() == file && Math.abs(card.from() - copy.ms()) < FolderPlace.SAME_MS)) forgetReturn(edit, key);
             edit.putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
                     .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, file)
                     .putInt(key + SHARED_COUNT, names.size()).putString(key + SHARED_NAME, names.get(file))
