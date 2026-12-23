@@ -255,6 +255,12 @@ final class SyncMap {
         return i == size || !knows(p, i) ? null : new Position(blocks[i], offsets[i]);
     }
 
+    /** {file, ms} of the last word of the map before the position; null if there is none, or it is not known what is said after it. */
+    long[] timeBefore(Position p) {
+        int i = indexFrom(p);
+        return i == 0 || !knows(p, i) ? null : new long[]{files[i - 1], times[i - 1]};
+    }
+
     private int indexFrom(Position p) {
         int low = 0, high = size;
         while (low < high) {

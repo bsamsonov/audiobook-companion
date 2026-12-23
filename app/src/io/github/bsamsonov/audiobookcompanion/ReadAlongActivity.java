@@ -1150,7 +1150,8 @@ public class ReadAlongActivity extends ThemedActivity {
                 return;
             }
             liveChanged();
-            seekTo(new long[]{at.file(), at.ms()}, resume, p);
+            long[] to = {at.file(), at.ms()};
+            seekTo(heading ? ChapterStart.of(l.map, to, p.block) : to, resume, p);
             if (heading && !card.isOpen() && awaited() != null) showHeading(p.block);
         });
         updateControls();
@@ -1572,7 +1573,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The heading goes to the top; the player, playing or paused, to the start of the chapter if the audio has it. */
     private void goToChapter(TocEntry chapter) {
-        long[] at = Chapters.timeOf(loaded.map, loaded.live, loaded.book.toc, chapter);
+        long[] at = ChapterStart.of(loaded.map, Chapters.timeOf(loaded.map, loaded.live, loaded.book.toc, chapter), chapter.block);
         list.smoothScrollBy(0, 0);   // a scroll still going on would carry the text past the heading
         Position start = new Position(chapter.block, 0);
         if (at == null && loaded.live != null && loaded.map != null && speech.installed() && !loaded.map.knows(start)) {

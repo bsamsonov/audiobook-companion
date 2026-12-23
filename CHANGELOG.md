@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `readalong.place.tsv` holds one place, written by the phone that listened last. A book opened on another phone goes on from it without a question; before, the app could ask where to continue. If a phone starts playing before the file of the other one has arrived, its place replaces that one. Files and settings of earlier versions are read.
+- A chapter chosen in the contents is played from the pause before its title, or from the start of its file. Before, the title was often cut or missed: when it was not made out word for word, or was said at the end of the file before. Works with the maps already made.
 
 ## 0.4.1 (2026-12-23)
 

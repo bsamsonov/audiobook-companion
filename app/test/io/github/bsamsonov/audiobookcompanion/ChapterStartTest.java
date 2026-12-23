@@ -1,0 +1,60 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
+
+final class ChapterStartTest {
+    public static void main(String[] args) {
+        // A file for each chapter: from the start of the file, whatever was made out of the title
+        eq("[2, 0]", of(2, 160, true, at(1, 1_366_000), 1_375_712));
+        eq("[2, 0]", of(2, 2852, false, at(1, 1_366_000), 1_375_712));
+        eq("[2, 0]", of(2, 6868, false, null, 1_375_712));
+        eq("[0, 0]", of(0, 80, false, null, 0));
+
+        // The title is the last thing said in the file before: 4 seconds before its end
+        eq("[1, 1367792]", of(2, 80, false, at(1, 1_366_000), 1_375_712));
+        eq("[1, 1368712]", of(2, 1000, false, at(1, 1_366_000), 1_375_712));
+        eq("[1, 1370700]", of(2, 80, false, at(1, 1_370_000), 1_375_712));   // not before the last word there
+        // No room for it there, or not known
+        eq("[2, 0]", of(2, 80, false, at(1, 1_374_000), 1_375_712));
+        eq("[2, 0]", of(2, 80, false, null, 1_375_712));
+        eq("[2, 0]", of(2, 80, false, at(0, 1_366_000), 1_375_712));
+        eq("[2, 0]", of(2, 80, false, at(1, 1_366_000), 0));
+
+        // Many chapters in a file: from the pause before the chapter
+        eq("[0, 897000]", of(0, 900_000, true, at(0, 890_000), 0));
+        eq("[0, 898700]", of(0, 900_000, true, at(0, 898_000), 0));
+        eq("[0, 892000]", of(0, 900_000, false, at(0, 800_000), 0));
+        eq("[0, 895700]", of(0, 900_000, false, at(0, 895_000), 0));
+        eq("[0, 900000]", of(0, 900_000, true, at(0, 899_800), 0));   // no pause
+        eq("[0, 899700]", of(0, 900_000, false, null, 0));   // the words of the chapter before may be right there
+        eq("[1, 5000]", of(1, 8000, true, at(1, 3000), 700_000));
+        eq("[1, 17000]", of(1, 20_000, true, at(0, 690_000), 700_000));   // something else is said at the start of the file
+        inMap();
+        System.out.println("ChapterStartTest: ok");
+    }
+
+    private static void inMap() {
+        // The last word of a chapter; the title in block 1 was not made out
+        SyncMap map = map(null);
+        eq("[0, 52080]", Arrays.toString(ChapterStart.of(map, at(1, 80), 1)));
+        eq("[1, 0]", Arrays.toString(ChapterStart.of(map, at(1, 80), 2)));
+        eq("[0, 0]", Arrays.toString(ChapterStart.of(map, at(0, 7000), 0)));
+        eq(null, ChapterStart.of(map, null, 1));
+        // Not listened to between the two words
+        eq("[1, 0]", Arrays.toString(ChapterStart.of(map(new int[]{0, 1}), at(1, 80), 1)));
+    }
+
+    private static SyncMap map(int[] breaks) {
+        return new SyncMap("Book", List.of("a", "b"), new long[]{60_000, 50_000}, new int[]{0, 1}, new long[]{50_000, 80}, new int[]{0, 2},
+                new int[]{9, 0}, 2, breaks);
+    }
+
+    private static String of(int file, long ms, boolean whole, long[] before, long length) {
+        return Arrays.toString(ChapterStart.of(at(file, ms), whole, before, length));
+    }
+
+    private static long[] at(int file, long ms) { return new long[]{file, ms}; }
+}
