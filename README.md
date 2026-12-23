@@ -1,32 +1,45 @@
 # Audiobook Companion
 
-Audiobook Companion is an Android app for listening to English audiobooks while following their text.
-Tap an unfamiliar word to look it up in an offline dictionary and save it for study.
+Audiobook Companion is an Android app that plays your English audiobooks and shows their text along with the voice.
 
-## What it does
+It is for people who listen to books in English and also want to see the words.
+An ordinary audiobook player gives you the sound. Here the text is on the screen, and one tap on a word
+pauses the book and opens the dictionary. Open source, no account, no ads, no analytics.
 
-- Plays your local audio files in natural filename order by default, at 0.5× to 2.5× speed. Playback continues with the screen off.
-- Highlights the current sentence and underlines the current word when a sync map is available.
-  Scroll freely, return with **Back to current**, or use **Play from here**.
-- Builds a sync map on the phone using an English speech recognition model. It can also display recognized text when you have only the audio.
-- Pauses playback for word lookups. The dictionary finds base forms and common expressions, such as *flew* → *fly* and *gave up* → *give up*.
-  Select a phrase to look it up. **Continue** resumes playback, from the start of the sentence by default.
-- Saves words with selected meanings and an example sentence to a local TSV file. It exports a copy to Downloads as
-  `audiobook_companion_words.tsv` when possible and adds cards with translations to AnkiDroid when available.
-- Opens Google Translate or ChatGPT when you tap the respective button in the word card.
-- Takes a translation of your own for a phrase or a word that is not in the dictionary, saves it like the others and shows it first
-  the next time you tap the word. Your translations are kept in a separate file, with a copy in Downloads as
-  `audiobook_companion_own_translations.tsv`.
-- Provides a searchable and sortable library, a table of contents, playback controls in the notification, font size and day/night themes.
+[Download the latest APK](https://github.com/bsamsonov/audiobook-companion/releases/latest) (Android 10 or newer)
 
-The Russian dictionary is bundled with the app. English–Ukrainian, German, French, Spanish and Polish dictionaries
-can be downloaded in Settings. The interface is available in English and Russian.
+| ![Text following the voice](docs/images/reading.png) | ![Word card](docs/images/word-card.png) | ![Text made from audio](docs/images/recognized.png) |
+|---|---|---|
+| Read along | Look up a word | Audio without a book |
+
+## Why use it
+
+- **No preparation on a computer.** Put the audio files and an EPUB or FB2 of the book in one folder.
+  The phone matches the text with the voice while the book plays.
+- **No text? The phone writes it down.** The app shows the recognized speech in paragraphs, with a table of contents.
+  You can add the EPUB or FB2 later.
+- **Easy to read along.** The sentence is highlighted and the word is underlined. A tap on a word pauses the voice,
+  and **Continue** goes back to the start of the sentence.
+- **Words and translations.** The offline dictionary finds base forms and expressions, such as *gave up* → *give up*.
+  Save words to a file or AnkiDroid. Type your own translation for what the dictionary lacks.
+- **Works offline.** Listen, read and look up words without a network, after the one-time downloads listed below.
+
+## Limits
+
+- Books and speech recognition: English only. Recognized text has some mistakes.
+- Translations: Russian is built in. Ukrainian, German, French, Spanish and Polish are downloaded once.
+- The speech model (71 MB) is downloaded once. It is needed for matching text with voice and for audio without text.
+- Offline translation covers words and expressions from the dictionary. For sentences and other phrases,
+  the translation buttons open Google Translate or ChatGPT, which need a network.
+- Matching and recognition need a 64-bit ARM processor. Other supported processors play audio and use
+  a sync map that is already in the book folder.
+- For a book with text, the app matches the part around the place you listen to, not the whole book in advance.
 
 ## Install
 
 Download `audiobook-companion-<version>.apk` from the [latest release](https://github.com/bsamsonov/audiobook-companion/releases/latest),
 open it on the phone and allow the installation from this source. A newer version installs over the old one and keeps your data.
-Android 10 or newer is required; making maps on the phone needs a 64-bit ARM processor.
+Android 10 or newer is required.
 
 ## Put a book on the phone
 
@@ -47,8 +60,14 @@ in English. The app keeps its own copy, and **Remove the added book** in the sam
 
 If something does not work, open a bug report on GitHub and add the text from Settings → **About** → **Details for a report**.
 
-Android 10 (API 29) or newer is required. The default APK includes the speech engine for 64-bit ARM phones.
-Other supported Android CPUs can play audio and use a map that is already in the book folder.
+## Other features
+
+- Speed from 0.5× to 2.5×. Playback continues with the screen off, with controls in the notification.
+- Select a phrase with a long press to look it up.
+- Saved words go to a local TSV file, with a copy in Downloads as `audiobook_companion_words.tsv` when possible.
+  Your own translations are copied to `audiobook_companion_own_translations.tsv` and shown first next time.
+- A searchable and sortable library, font size, day and night themes. The interface is in English and Russian.
+- The table of contents shows when each chapter starts, also for chapters not listened to yet, once the phone has found them in the sound.
 
 ## Sync maps
 
@@ -58,7 +77,7 @@ scrolling work independently, and the previous/next buttons skip 15 seconds.
 The app uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and a
 [Zipformer model trained on LibriHeavy](https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-en-libriheavy-20230830-large-punct-case).
 It recognizes English audio locally, ahead of playback, and matches the words to the supplied text.
-With audio alone, it builds a readable transcript. Recognition progress is saved and can continue later.
+Recognition progress is saved and can continue later.
 
 With write access to the book folder, the app saves its own files there:
 
