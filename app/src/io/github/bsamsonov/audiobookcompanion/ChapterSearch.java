@@ -17,6 +17,8 @@ final class ChapterSearch {
     private static final int DONE = Integer.MAX_VALUE;
     /** A chapter often begins with a file: so near to the start of one, the start is likelier. */
     private static final long FILE_START_MS = 120_000;
+    /** A word so near after the voice tells where it is. */
+    private static final long SOON_MS = 60_000;
     /** So many probes without a word of the text for each chapter between the same words found tell that they are not read aloud. */
     private static final int HOPELESS = 3;
     private static final long PROBE_MS = 60_000;
@@ -46,6 +48,7 @@ final class ChapterSearch {
             hopeless();
         }
         Position voice = map.at(file, ms);
+        if (voice == null) voice = soon(map, file, ms);
         int ahead = 0;
         if (voice != null) {
             int at = Arrays.binarySearch(words, live.book().indexFrom(voice.block, voice.offset));
@@ -68,6 +71,13 @@ final class ChapterSearch {
             }
         }
         return null;
+    }
+
+    /** The first word found, if the voice is just before it: at the title of a chapter, which is not in the map. */
+    private static Position soon(SyncMap map, int file, long ms) {
+        Position first = map.next(file, ms);
+        long[] time = first == null ? null : map.timeInBlock(first);
+        return time != null && time[0] == file && time[1] - ms < SOON_MS ? first : null;
     }
 
     /** Chapters looked for enough when the book was open before. */

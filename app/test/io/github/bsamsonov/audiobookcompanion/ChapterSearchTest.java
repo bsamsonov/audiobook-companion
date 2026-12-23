@@ -30,6 +30,7 @@ final class ChapterSearchTest {
         eq(WORDS, book.size());
         findsAll();
         order();
+        voiceBeforeFirstWord();
         fileStarts();
         otherSideOfFoundWord();
         notRead();
@@ -165,6 +166,19 @@ final class ChapterSearchTest {
         search = new ChapterSearch(map, new int[]{500, 3500});
         eq(500, search.next(0, 0, NONE).word());
         eq(3500, search.next(1, ms + 20_000, NONE).word());
+    }
+
+    /** The voice stands at the number of a chapter, just before the first word found: the last chapter is behind it, not all are ahead. */
+    private static void voiceBeforeFirstWord() {
+        Sound sound = new Sound(3, 0, 0);
+        LiveMap map = sound.map();
+        long ms = sound.at[3000] - FILE_MS;
+        sound.listen(map, new Listened.Point(1, ms), -1, 40_000);
+        int[] words = {500, 1500, 2500, 3500, 4500};
+        eq(3500, new ChapterSearch(map, words).next(1, ms - 2_000, NONE).word());
+        eq(2500, new ChapterSearch(map, new int[]{500, 1500, 2500}).next(1, ms - 2_000, NONE).word());
+        // Words found far ahead tell nothing about the place of the voice
+        eq(500, new ChapterSearch(map, words).next(1, ms - 200_000, NONE).word());
     }
 
     private static void fileStarts() {
