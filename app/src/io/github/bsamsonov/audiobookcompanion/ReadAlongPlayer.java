@@ -252,6 +252,7 @@ final class ReadAlongPlayer {
         lostTransient = false;
         if (mp == null) prepare();
         else if (prepared) start();
+        else stayAwake();
         main.removeCallbacks(saver);
         main.postDelayed(saver, SAVE_MS);
         changed();
@@ -425,7 +426,7 @@ final class ReadAlongPlayer {
 
     /** Opens the current file at {@code pendingMs}; it starts when ready if the owner wants it. */
     private void prepare() {
-        if (loaded() && playing()) awake.acquire(OPENING_AWAKE_MS);
+        stayAwake();
         // The index of this very file is on its way: starting over would only read it twice; it opens at the place of its arrival
         if (mp == null && loaded() && uris.get(file).equals(indexingUri)) return;
         release();
@@ -648,6 +649,10 @@ final class ReadAlongPlayer {
         letSleep();   // the player itself keeps the CPU on now
     }
 
+    private void stayAwake() {
+        if (loaded() && playing()) awake.acquire(OPENING_AWAKE_MS);
+    }
+
     private void letSleep() {
         if (awake.isHeld()) awake.release();
     }
@@ -699,6 +704,7 @@ final class ReadAlongPlayer {
                 if (lostTransient && wantPlay) {
                     lostTransient = false;
                     if (mp != null && prepared) start();
+                    else stayAwake();
                     main.removeCallbacks(saver);
                     main.postDelayed(saver, SAVE_MS);
                 }
