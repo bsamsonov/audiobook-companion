@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
@@ -53,7 +52,7 @@ final class MapMaker {
     private static final Set<String> ENGLISH = Set.of("the", "and", "of", "to");
     /** Less than this ahead of the voice: the fast cores too. */
     private static final long URGENT_MS = 20_000;
-    private static final long KEEP_MODEL_MS = 60_000, SAVE_MS = 60_000, RETRY_MS = 1000;
+    private static final long KEEP_MODEL_MS = 60_000, RETRY_MS = 1000;
     /** So much sound without a single word of the text: they do not belong together. */
     private static final long MISMATCH_MS = 3 * 60_000;
     /** The voice may be so far past the place reached; the work, being faster, goes on and overtakes it. */
@@ -64,18 +63,13 @@ final class MapMaker {
     private static final int PROBES = 7, WALK_WORDS = 250;
     private static final long SEARCH_AWAKE_MS = 60_000;
 
-    private static final class Job {
-        final String key;
-        final Listened<?> sound;
+    private static final class Job extends HeardKeeper.Job {
         /** One of the two is the sound, the other null. */
         final LiveMap live;
         final HeardText heard;
         /** null for a book without a text. Used by the worker only. */
         final ChapterSearch chapters;
         final List<Uri> uris;
-        final File file;
-        final FolderCopy folder;
-        final AtomicBoolean queued = new AtomicBoolean();
         /** Ends of files listened to: the number of the file * 2, + 1 for its end. */
         final Set<Integer> edges = ConcurrentHashMap.newKeySet();
         int words, english;
@@ -85,21 +79,13 @@ final class MapMaker {
         volatile int mismatch = -1;
         long unheardMs;
         int unheardMoves;
-        volatile long savedAt;
-        /** Something is heard that is not in the file yet. */
-        volatile boolean unsaved;
-        /** The file is not to be written any more. Read and written holding the job. */
-        volatile boolean discarded;
 
         Job(String key, Listened<?> sound, List<Uri> uris, File file, FolderCopy folder, int[] chapters) {
-            this.key = key;
-            this.sound = sound;
+            super(key, sound, file, folder);
             live = sound instanceof LiveMap map ? map : null;
             heard = sound instanceof HeardText text ? text : null;
             this.chapters = live == null ? null : new ChapterSearch(live, chapters);
             this.uris = uris;
-            this.file = file;
-            this.folder = folder;
         }
     }
 
@@ -129,13 +115,16 @@ final class MapMaker {
     private final PowerManager.WakeLock awake;
     private final Runnable pulse = this::look;
     private final Object lock = new Object();
-    private final KeyedSerial folders = new KeyedSerial("book-folder");
-    private final Set<Job> pending = ConcurrentHashMap.newKeySet();
+    private final HeardKeeper<Job> keeper = new HeardKeeper<>(lock, new HeardKeeper.Outside() {
+        private final KeyedSerial folders = new KeyedSerial("book-folder");
+
+        @Override public long now() { return SystemClock.elapsedRealtime(); }
+        @Override public void write(Listened<?> sound, File file) throws IOException { MapMaker.write(sound, file, app.getNoBackupFilesDir()); }
+        @Override public void queue(String key, Runnable task) { folders.execute(key, task); }
+        @Override public void changed() { MapMaker.this.changed(); }
+        @Override public void failed(String what, Exception e) { Log.w(TAG, what + ": " + Trace.of(e)); }
+    });
     private Runnable listener;
-    /** Written on the main thread, under the lock. */
-    private volatile Job job;
-    /** The job listened to last; its words may be not in the file yet. Written by the worker. */
-    private volatile Job worked;
     private volatile Search search;
     private volatile Place place;
     private volatile boolean visible;
@@ -173,93 +162,43 @@ final class MapMaker {
         return new File(new File(c.getFilesDir(), "heard"), ReadAlongPlayer.hash(key) + ".tsv");
     }
 
-    /** Save a still open job for this file before reading it again. Not on the main thread. */
+    /** Saves a still open job for this file before reading it again. Not on the main thread. */
     static void restore(FolderCopy folder, Listened<?> sound) throws IOException {
-        synchronized (FolderCopy.lock(folder.file)) {
-            MapMaker maker = instance;
-            if (maker != null) {
-                for (Job last : maker.jobs()) if (last.file.equals(folder.file)) {
-                    synchronized (last) {
-                        maker.save(last);
-                        last.discarded = true;   // a restored copy must not be overwritten by the old job
-                    }
-                }
-            }
-            try { folder.restore(sound); } finally { if (maker != null) maker.changed(); }
-        }
+        MapMaker maker = instance;
+        if (maker == null) folder.restore(sound);
+        else maker.keeper.restore(folder, sound);
     }
 
-    private Set<Job> jobs() {
-        Set<Job> all = new java.util.HashSet<>(pending);
-        Job current = job, last = worked;
-        if (current != null) all.add(current);
-        if (last != null) all.add(last);
-        return all;
-    }
+    private Job job() { return keeper.job(); }
 
     /** chapters: the first words of the chapters, see {@link Chapters#words}; none for a book without a text. */
     void open(String key, Listened<?> sound, List<Uri> uris, File file, FolderCopy folder, int[] chapters) {
-        if (job != null && job.sound == sound) return;
+        Job j = job();
+        if (j != null && j.sound == sound) return;
         cancelFind();
-        Job old = job;
-        synchronized (lock) {
-            job = new Job(key, sound, List.copyOf(uris), file, folder, chapters);
-            modelFailed = -1;
-        }
-        publish(old);
-        publish(job);
+        keeper.open(new Job(key, sound, List.copyOf(uris), file, folder, chapters), () -> modelFailed = -1);
         look();
     }
 
     void close() {
         cancelFind();
-        Job old = job;
-        synchronized (lock) { job = null; }
-        publish(old);
+        keeper.open(null, () -> {});
         look();
     }
 
     /** Stops all saves of the file; a folder operation already under way is checked on the worker. */
     void discard(File file) {
-        for (Job j : jobs()) if (j.file.equals(file)) synchronized (j) { j.discarded = true; }
+        keeper.discard(file);
         close();
     }
 
-    boolean retired(Listened<?> sound) {
-        Job j = job;
-        return j != null && j.sound == sound && j.discarded;
-    }
-
-    private void publish(Job j) {
-        if (j == null || j.discarded) return;
-        synchronized (pending) {
-            if (!j.queued.compareAndSet(false, true)) return;
-            pending.add(j);
-        }
-        folders.execute(j.key, () -> {
-            try {
-                synchronized (FolderCopy.lock(j.file)) {
-                    j.queued.set(false);
-                    if (j.discarded) return;
-                    if (j.unsaved) save(j);
-                    if (j.folder != null && j.folder.save(() -> j.discarded) == FolderCopy.Result.GONE) {
-                        synchronized (j) { j.discarded = true; }
-                        try { j.folder.forget(); } finally { changed(); }
-                    }
-                }
-            } catch (IOException e) {
-                Log.w(TAG, "cannot keep the folder copy: " + Trace.of(e));
-            } finally {
-                synchronized (pending) { if (!j.queued.get()) pending.remove(j); }
-            }
-        });
-    }
+    boolean retired(Listened<?> sound) { return keeper.retired(sound); }
 
     /** The screen of the book is on; the listener is told of every change of the map. */
     void show(Runnable listener) {
         this.listener = listener;
         visible = true;
-        publish(job);
+        keeper.publish(job());
         look();
     }
 
@@ -267,24 +206,25 @@ final class MapMaker {
         if (this.listener != listener) return;   // the next screen is there already
         this.listener = null;
         visible = false;
-        publish(job);
+        keeper.publish(job());
         look();
     }
 
     /** Nothing of the text is heard at this place; without a text: the voice is not English. */
-    boolean mismatch() { return job != null && job.mismatch == player.moves(); }
+    boolean mismatch() { Job j = job(); return j != null && j.mismatch == player.moves(); }
     boolean failed() { return modelFailed == player.moves(); }
-    boolean unreadable(int file) { return job != null && job.troubles.gaveUp(file, player.moves()); }
+    boolean unreadable(int file) { Job j = job(); return j != null && j.troubles.gaveUp(file, player.moves()); }
     /** Why the file could not be read; null if it could. */
-    String trouble(int file) { return job == null ? null : job.troubles.why(file); }
+    String trouble(int file) { Job j = job(); return j == null ? null : j.troubles.why(file); }
     boolean finding() { return search != null; }
 
     /** Listens here and there until the word is found; the answer is null if it is not. A newer search or a cancel drops it. False: no search, no answer. */
     boolean find(int word, Consumer<LiveMap.Point> answer) {
-        if (job == null || job.discarded) return false;
+        Job j = job();
+        if (j == null || j.discarded) return false;
         awake.acquire(SEARCH_AWAKE_MS);   // the book is paused meanwhile, and the screen may go dark
         synchronized (lock) {
-            search = new Search(job, word, answer);
+            search = new Search(j, word, answer);
             lock.notifyAll();
         }
         return true;
@@ -307,11 +247,11 @@ final class MapMaker {
     /** Tells the worker where the voice is, and comes back while there is something to follow. */
     private void look() {
         main.removeCallbacks(pulse);
-        Job j = job;
+        Job j = job();
         boolean here = j != null && j.key.equals(player.key());
         Place p = here ? new Place(player.file(), player.ms(), player.moves(), player.playing()) : null;
         Place previous = place;
-        if (previous != null && (p == null || previous.file != p.file || previous.playing && !p.playing)) publish(j);
+        if (previous != null && (p == null || previous.file != p.file || previous.playing && !p.playing)) keeper.publish(j);
         synchronized (lock) {
             place = p;
             lock.notifyAll();
@@ -338,9 +278,9 @@ final class MapMaker {
             synchronized (lock) {
                 for (;;) {
                     moves = place == null ? -1 : place.moves;
-                    j = job;
+                    j = job();
                     s = search;
-                    keep = worked != j && due(worked);   // another book is open now
+                    keep = keeper.leftBehind(j);   // another book is open now
                     if (keep) break;
                     if (s != null && !s.job.discarded) break;
                     s = null;
@@ -361,33 +301,29 @@ final class MapMaker {
                         changed();
                         continue;
                     }
-                    keep = due(worked);
+                    keep = keeper.due();
                     if (keep) break;
                     long left = model == null ? 0 : speech.installed() ? used + KEEP_MODEL_MS - SystemClock.elapsedRealtime() : -1;
                     if (model != null && left <= 0) break;
-                    if (worked != null && worked.unsaved && !worked.discarded) {
-                        left = left == 0 ? RETRY_MS : Math.min(left, RETRY_MS);
-                    }
+                    if (keeper.owing()) left = left == 0 ? HeardKeeper.RETRY_MS : Math.min(left, HeardKeeper.RETRY_MS);
                     try {
                         lock.wait(left);
                     } catch (InterruptedException e) {
                         return;
                     }
                 }
-                // Under the lock: a job closed right now must be found by jobs()
-                if (!keep && (s != null || task != null || length >= 0)) worked = s != null ? s.job : j;
+                if (!keep && (s != null || task != null || length >= 0)) keeper.working(s != null ? s.job : j);
             }
             if (keep) {
-                save(worked);
-                if (worked != job) publish(worked);
+                keeper.keep();
                 continue;
             }
             if (s == null && task == null) {
                 if (length >= 0) {
                     length(j, length);
-                    if (unmeasured(j) < 0) save(j);
+                    if (unmeasured(j) < 0) keeper.save(j);
                 } else {
-                    if (j != null) save(j);
+                    if (j != null) keeper.save(j);
                     model.close();
                     model = null;
                     Log.d(TAG, "model released");
@@ -448,7 +384,7 @@ final class MapMaker {
         changed();
         long until = SystemClock.elapsedRealtime() + RETRY_MS;
         synchronized (lock) {
-            for (long left; job == j && search == null && place != null && place.moves == moves
+            for (long left; job() == j && search == null && place != null && place.moves == moves
                     && (left = until - SystemClock.elapsedRealtime()) > 0;) {
                 try {
                     lock.wait(left);
@@ -466,7 +402,7 @@ final class MapMaker {
     /** Where to listen now, null if nowhere; working: in the middle of a round. */
     private LiveMap.Point next(Job j, boolean working) {
         Place p = place;
-        if (j == null || j.discarded || j != job || p == null || modelFailed == p.moves || !speech.installed() || j.mismatch == p.moves) return null;
+        if (j == null || j.discarded || j != job() || p == null || modelFailed == p.moves || !speech.installed() || j.mismatch == p.moves) return null;
         return next(j.sound, p.file, p.ms, p.playing, visible, working, f -> j.troubles.gaveUp(f, p.moves));
     }
 
@@ -517,7 +453,7 @@ final class MapMaker {
 
     /** Whether to work in advance for this book. */
     private boolean spare(Job j, Place p) {
-        return j != null && !j.discarded && j == job && p != null && (p.playing || visible)
+        return j != null && !j.discarded && j == job() && p != null && (p.playing || visible)
                 && modelFailed != p.moves && speech.installed() && j.mismatch != p.moves;
     }
 
@@ -538,7 +474,7 @@ final class MapMaker {
         }
         if (kind == Kind.REST || kind == Kind.CHAPTER) {
             Place p = place;
-            return j == job && p != null && (p.playing || visible) && (next(j, false) == null || doubt(j));
+            return j == job() && p != null && (p.playing || visible) && (next(j, false) == null || doubt(j));
         }
         LiveMap.Point p = next(j, true);
         return p != null && p.file() == file && p.ms() >= ms - 100 && p.ms() <= ms + BEHIND_MS;
@@ -687,7 +623,7 @@ final class MapMaker {
                     // Next to nothing: with it the place passed over would be taken for listened to
                     if (rate[0] == 0 || taken[0] < rate[0]) pieces[0] = null;
                 }
-                if (search != s || job != j || j.discarded) return;
+                if (search != s || job() != j || j.discarded) return;
                 if (s == null && place != seen) {   // the voice may have been moved
                     seen = place;
                     if (!goOn(j, task.kind, file, to)) return;
@@ -717,7 +653,7 @@ final class MapMaker {
                     }
                     if (count++ == 0) Log.d(TAG, "first piece after " + (SystemClock.elapsedRealtime() - t0) + " ms, " + found.size() + " words");
                     changed();
-                    if (SystemClock.elapsedRealtime() - j.savedAt > SAVE_MS) save(j);
+                    if (keeper.minutePassed(j)) keeper.save(j);
                     if (s != null) {
                         int last = found.lastPlace();
                         done = lost >= PROBE_PIECES || last >= s.word || last >= 0 && s.word - last > WALK_WORDS;
@@ -754,13 +690,13 @@ final class MapMaker {
         } finally {
             if (count > 0) {
                 j.unsaved = true;   // the last words are settled after the last piece
-                if (task.kind != Kind.FILE_START && !fileEnd && !chapter) save(j);   // these are many and short: saved together
+                if (task.kind != Kind.FILE_START && !fileEnd && !chapter) keeper.save(j);   // these are many and short: saved together
                 long ms = SystemClock.elapsedRealtime() - t0;
                 Log.d(TAG, task.kind + " file " + file + " " + from.ms() + ".." + to + " ms in " + ms + " ms, "
                         + count + " pieces, " + lost + " not in the text, " + found.size() + " words");
             }
             Place p = place;   // nobody is there: the folder may be copied now, with the words heard after the last save too
-            if (j != job || p == null || !p.playing && !visible) publish(j);
+            if (j != job() || p == null || !p.playing && !visible) keeper.publish(j);
         }
     }
 
@@ -794,24 +730,6 @@ final class MapMaker {
     private boolean doubt(Job j) {
         Place p = place;
         return j != null && j.live != null && p != null && p.moves == j.unheardMoves && j.unheardMs >= MISMATCH_MS && j.live.snapshot().size() == 0;
-    }
-
-    private static boolean due(Job j) {
-        return j != null && !j.discarded && j.unsaved && SystemClock.elapsedRealtime() - j.savedAt >= RETRY_MS;
-    }
-
-    private void save(Job j) {
-        synchronized (j) {
-            if (j.discarded || !j.unsaved) return;
-            j.savedAt = SystemClock.elapsedRealtime();
-            j.unsaved = false;
-            try {
-                write(j.sound, j.file, app.getNoBackupFilesDir());
-            } catch (IOException e) {
-                j.unsaved = true;
-                Log.w(TAG, "cannot keep the map: " + Trace.of(e));
-            }
-        }
     }
 
     static synchronized void write(Listened<?> sound, File file, File noBackup) throws IOException {
