@@ -99,6 +99,13 @@ final class SpeechFilesTest {
         eq(false, part.exists());
         Files.delete(new File(folder, "tokens.txt").toPath());
 
+        // A reply which ends early, also one for a part of the range
+        fails(server(new ArrayList<>(), reply(200, null, input("he"))), folder, "tokens.txt");
+        eq("he", Files.readString(part.toPath()));
+        fails(server(new ArrayList<>(), reply(206, "bytes 2-3/5", input("ll"))), folder, "tokens.txt");
+        eq("hell", Files.readString(part.toPath()));
+        resumed(folder, "hell", List.of(4L, 0L), reply(206, "bytes 4-4/5", input("")), reply(200, null, input("hello")));
+
         // A reply without the range, or an error of the server, leaves the part as it is
         Files.writeString(part.toPath(), "he");
         fails(server(new ArrayList<>(), reply(503, null, null)), folder, "tokens.txt");
@@ -194,7 +201,6 @@ final class SpeechFilesTest {
             eq(false, Files.exists(part));
             refused(folder, "xyz");
             refused(folder, "abcd");
-            refused(folder, "ab");
             fails(server(new ArrayList<>(), reply(200, null, input("abc"))), folder, "tokens.txt");
             eq(false, Files.exists(tokens));
 

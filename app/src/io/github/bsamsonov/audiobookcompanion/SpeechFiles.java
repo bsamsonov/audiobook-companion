@@ -178,6 +178,8 @@ final class SpeechFiles {
                 }
             }
         }
+        // Fewer bytes than there are: as after a broken connection, the next download goes on from here
+        if (copied < size && copied > from) throw new IOException("The reply ended early: " + name);
         if (copied != size || !hex(digest).equals(checksums[index(name)])) return from > 0 ? Outcome.AGAIN : Outcome.WRONG;
         try (FileOutputStream out = new FileOutputStream(part, true)) {
             out.getFD().sync();

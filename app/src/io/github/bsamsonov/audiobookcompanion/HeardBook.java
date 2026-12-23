@@ -293,6 +293,10 @@ final class HeardBook {
         Number n = named ? new Number(-1, 0) : number(words, numberAt);
         if (!named && n.value < 0) return null;
         int prefix = numberAt + n.count;
+        // "Part one of the plan was": with no pause and no sign of a break after the number it is the sentence going on
+        boolean runsOn = numbered && !(i == 0 && atStart) && prefix < words.size() && mark(words, prefix).isBlank()
+                && !Character.isUpperCase(words.get(prefix).text().charAt(0)) && pause(words, prefix) < 700;
+        if (runsOn && words.get(prefix).text().equals("of")) return null;   // however short it is
         int end = prefix, capitals = capitalsEnd(words, prefix), loud = 0;
         // The reader often pauses between the chapter number and its title.
         while (end < words.size() && end - prefix < (loud > 1 ? TITLE_WORDS : 8)) {
@@ -307,9 +311,7 @@ final class HeardBook {
         boolean stopped = end == words.size() ? toEnd : pause(words, end) >= 700;
         if (!stopped) {
             if (bare && (prefix == words.size() || pause(words, prefix) < 700)) return null;
-            // "Part one of the plan was": with no pause and no sign of a break after the number it is the sentence going on
-            if (numbered && !(i == 0 && atStart) && prefix < words.size() && mark(words, prefix).isBlank()
-                    && !Character.isUpperCase(words.get(prefix).text().charAt(0))) return null;
+            if (runsOn) return null;
             end = prefix;
         }
         return new Heading(bare ? "chapter" : type, end, n.value, numberAt, n.count);

@@ -211,6 +211,8 @@ final class HeardBookTest {
         b = single(phrase("some words. Part one of the plan was to wait and see what the others do", 100, 900));
         eq(List.of("a"), titles(b));
         eq(1L, b.book.blocks.stream().filter(block -> block.kind == Block.PARAGRAPH).count());
+        eq(List.of("a"), titles(single(phrase("some words. Part one of the plan failed. The others went on without it", 100, 900, 100, 100, 100, 100, 100, 900))));
+        eq(List.of("Chapter three"), titles(single(phrase("some words. Chapter three it was cold and dark and the wind blew hard again", 100, 900, 100, 1000))));
         for (String text : List.of("Chapter one. It was cold and dark and the wind blew hard again",
                 "Chapter One It was cold and dark and the wind blew hard again")) {
             eq(1L, titles(single(phrase("some words. " + text, 100, 900))).stream().filter(x -> x.startsWith("Chapter")).count());
