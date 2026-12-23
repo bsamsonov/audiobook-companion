@@ -17,7 +17,7 @@ final class ChapterSearch {
     private static final int DONE = Integer.MAX_VALUE;
     /** A chapter often begins with a file: so near to the start of one, the start is likelier. */
     private static final long FILE_START_MS = 120_000;
-    /** So many probes without a word of the text around a chapter tell that it is not read aloud. */
+    /** So many probes without a word of the text for each chapter between the same words found tell that they are not read aloud. */
     private static final int HOPELESS = 3;
     private static final long PROBE_MS = 60_000;
     /** The word is further than a probe can reach: the next guess will be nearer. */
@@ -43,7 +43,7 @@ final class ChapterSearch {
         if (map.size() == 0) return null;   // the text and the sound may not belong together
         if (!begun) {
             begun = true;
-            for (int i = 0; i < words.length; i++) if (live.emptyAround(words[i]) >= HOPELESS) probes[i] = DONE;
+            hopeless();
         }
         Position voice = map.at(file, ms);
         int ahead = 0;
@@ -68,6 +68,18 @@ final class ChapterSearch {
             }
         }
         return null;
+    }
+
+    /** Chapters looked for enough when the book was open before. */
+    private void hopeless() {
+        for (int i = 0, end; i < words.length; i = end) {
+            int before = live.foundBefore(words[i]), lost = 0;
+            for (end = i; end < words.length && live.foundBefore(words[end]) == before; end++) {
+                if (live.timeOf(words[end]) == null) lost++;
+            }
+            // Fewer: the search was cut short, and nobody has looked for some of them
+            for (int k = i; k < end; k++) if (live.emptyAround(words[k]) >= HOPELESS * Math.max(1, lost)) probes[k] = DONE;
+        }
     }
 
     /** The nearest start of a file not listened to yet, if the place is near to one; else the place itself. */

@@ -131,6 +131,18 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         return empty;
     }
 
+    /** The end of the last stretch with words before this one; -1 if there is none. */
+    synchronized int foundBefore(int word) {
+        int found = -1;
+        for (Stretch s : stretches) {
+            if (s.places.length == 0) continue;
+            int last = s.places[s.places.length - 1];
+            if (last >= word) break;
+            found = last;
+        }
+        return found;
+    }
+
     /** Whether the place is after all the words found that come before this one, and before the others. */
     synchronized boolean fits(int word, Point p) {
         for (Stretch s : stretches) {

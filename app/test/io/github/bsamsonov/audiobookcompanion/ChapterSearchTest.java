@@ -236,6 +236,8 @@ final class ChapterSearchTest {
         eq(3, map.emptyAround(100));
         eq(100, search.next(0, 655_000, NONE).word());
         eq(null, new ChapterSearch(map, new int[]{100}).next(0, 655_000, NONE));
+        // The book was closed while the first of several chapters was looked for: the others are still to be looked for
+        check(new ChapterSearch(map, new int[]{100, 300, 500}).next(0, 655_000, NONE) != null, "closed early");
         // Behind the words found they are not around it
         eq(0, map.emptyAround(3000));
         eq(3000, new ChapterSearch(map, new int[]{100, 3000}).next(0, 655_000, NONE).word());
