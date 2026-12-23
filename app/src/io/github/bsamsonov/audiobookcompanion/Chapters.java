@@ -67,6 +67,16 @@ final class Chapters {
         return map != null && map.knows(new Position(chapter.block, 0)) && timeOf(map, toc, chapter) == null;
     }
 
+    /**
+     * The same for a map that may still be made (live; else null): also when the chapter ends before the first word of the book the
+     * voice says, and the sound has been listened to from its start.
+     */
+    static boolean textOnly(SyncMap map, LiveMap live, List<TocEntry> toc, TocEntry chapter) {
+        if (textOnly(map, toc, chapter)) return true;
+        int first = map == null || live == null ? -1 : live.firstHeard();
+        return first >= 0 && end(toc, chapter) <= live.book().block(first);
+    }
+
     /** When the chapter starts, from the start of the book: m:ss, or h:mm:ss from an hour on; empty when not known. */
     static String startClock(SyncMap map, List<TocEntry> toc, TocEntry chapter) {
         return startClock(map, null, toc, chapter);

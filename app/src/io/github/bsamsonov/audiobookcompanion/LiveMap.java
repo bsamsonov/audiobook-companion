@@ -193,6 +193,17 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         return from <= JOIN_MS ? START_WORDS : 3;
     }
 
+    /** The first word of the book that is heard; -1 if none is found, or the sound before it has not all been listened to. */
+    synchronized int firstHeard() {
+        Point end = new Point(0, 0);
+        for (Stretch s : stretches) {
+            if (s.file != end.file() || s.from - end.ms() > JOIN_MS) return -1;
+            if (s.places.length > 0) return s.places[0];
+            end = s.toEnd ? new Point(s.file + 1, 0) : new Point(s.file, s.to);
+        }
+        return -1;
+    }
+
     /** How many stretches without a word of the text lie between the words found before and after this one. */
     synchronized int emptyAround(int word) {
         int empty = 0;

@@ -57,6 +57,8 @@
     <string name="file_not_played">Cannot play the file %1$s</string>
     <string name="live_failed">The speech model does not start</string>
     <string name="live_not_found">This place was not found in the sound</string>
+    <string name="no_sound">No sound for this part</string>
+    <string name="no_sound_from">No sound for this part. Playing from “%s”</string>
     <string name="heard_offer">This folder has no book text. Tap here: the phone will write the text down from the voice (English books only). It takes one download, 71 MB. The audio plays without it too.</string>
     <string name="heard_preparing">Preparing the text…</string>
     <string name="heard_mismatch">Only English speech becomes text. The audio plays as before.</string>

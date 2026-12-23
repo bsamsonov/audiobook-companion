@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /**
  * Listening and reading together: the text of the book as a tape, the sentence that is heard now highlighted, a tap on a word
@@ -1125,9 +1126,15 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     /** The text is at the place already; the voice is stopped, and goes there when the place is found in the sound. */
-    private void findInSound(Position p, boolean play, boolean heading) {
+    private void findInSound(Position p, boolean play) {
+        findInSound(p, play, false, null);
+    }
+
+    /** then: what to do after the search, found or not, with whether the voice is to play; again: right after another search. */
+    private void findInSound(Position p, boolean play, boolean again, Consumer<Boolean> then) {
         Loaded l = loaded;
-        if (!maker.finding()) {
+        if (again) playWhenFound = play;
+        else if (!maker.finding()) {
             playedBefore = player.wanted();
             playWhenFound = play || playedBefore;
         } else {
@@ -1141,19 +1148,27 @@ public class ReadAlongActivity extends ThemedActivity {
             boolean resume = playWhenFound;
             playWhenFound = false;
             if (destroyed || loaded != l || player.moves() != movesWhenAsked) return;
+            if (then != null) {   // what was found is in the map now
+                liveChanged();
+                then.accept(resume);
+                return;
+            }
             if (at == null) {
                 Toast.makeText(this, R.string.live_not_found, Toast.LENGTH_LONG).show();
                 setAutoScroll(false);
-                if (resume && playedBefore) player.play();
-                if (!playedBefore) resumeAfterCard = false;
-                updateControls();
+                searchedInVain(resume);
                 return;
             }
             liveChanged();
-            long[] to = {at.file(), at.ms()};
-            seekTo(heading ? ChapterStart.of(l.map, to, p.block) : to, resume, p);
-            if (heading && !card.isOpen() && awaited() != null) showHeading(p.block);
+            seekTo(new long[]{at.file(), at.ms()}, resume, p);
         });
+        updateControls();
+    }
+
+    /** The voice stays where it was; it plays on only if it played before the search. */
+    private void searchedInVain(boolean resume) {
+        if (resume && playedBefore) player.play();
+        if (!playedBefore) resumeAfterCard = false;
         updateControls();
     }
 
@@ -1453,7 +1468,7 @@ public class ReadAlongActivity extends ThemedActivity {
         contentsDialog = TocDialog.show(this, l.book.toc, block,
                 chapter -> l.heardBook != null ? Chapters.clock(l.map, l.heardBook.timeOf(chapter))
                         : Chapters.startClock(l.map, l.live, l.book.toc, chapter),
-                chapter -> l.heardBook == null && Chapters.textOnly(l.map, l.book.toc, chapter),
+                chapter -> l.heardBook == null && Chapters.textOnly(l.map, l.live, l.book.toc, chapter),
                 chapter -> {
                     if (loaded != l) return;
                     // The text may be made anew before the jump: the time stays the same, the block does not
@@ -1571,23 +1586,42 @@ public class ReadAlongActivity extends ThemedActivity {
         contentsDialog = null;
     }
 
-    /** The heading goes to the top; the player, playing or paused, to the start of the chapter if the audio has it. */
+    /** The heading goes to the top; the player, playing or paused, to the start of the chapter or of the nearest one that is heard. */
     private void goToChapter(TocEntry chapter) {
-        long[] at = ChapterStart.of(loaded.map, Chapters.timeOf(loaded.map, loaded.live, loaded.book.toc, chapter), chapter.block);
         list.smoothScrollBy(0, 0);   // a scroll still going on would carry the text past the heading
-        Position start = new Position(chapter.block, 0);
-        if (at == null && loaded.live != null && loaded.map != null && speech.installed() && !loaded.map.knows(start)) {
-            findInSound(start, false, true);
-            showHeading(chapter.block);
+        voiceTo(chapter, new ArrayList<>(), maker.finding() && playWhenFound && player.moves() == movesWhenAsked);   // paused only for the search
+        showHeading(chapter.block);
+    }
+
+    /** searched: the chapters looked for in the sound since this one was chosen. */
+    private void voiceTo(TocEntry chosen, List<TocEntry> searched, boolean play) {
+        Loaded l = loaded;
+        ChapterVoice.Goal goal = ChapterVoice.of(l.map, l.live, l.book.toc, chosen, l.live != null && speech.installed(), searched);
+        if (goal != null && goal.at() == null) {
+            findInSound(new Position(goal.chapter().block, 0), play, !searched.isEmpty(), resume -> {
+                searched.add(goal.chapter());
+                voiceTo(chosen, searched, resume);
+            });
             return;
         }
-        boolean resume = maker.finding() && playWhenFound && player.moves() == movesWhenAsked;   // paused only for the search
-        stopFinding(at == null);
-        if (at != null) seekTo(at, resume, start);
-        else setAutoScroll(false);   // not read aloud: the voice must not pull the text back
-        showHeading(chapter.block);
-        // Moves the text only if the voice starts far below the heading
-        if (at != null) postForBook(() -> follow(false));
+        if (goal == null) {
+            if (searched.isEmpty()) stopFinding(true);
+            else searchedInVain(play);
+            setAutoScroll(false);   // not read aloud: the voice must not pull the text back
+            if (ChapterVoice.silent(l.map, l.live, l.book.toc, chosen, searched)) {
+                Toast.makeText(this, R.string.no_sound, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        stopFinding(false);
+        seekTo(goal.at(), play, new Position(goal.chapter().block, 0));
+        if (goal.chapter() != chosen) {
+            setAutoScroll(false);
+            Toast.makeText(this, getString(R.string.no_sound_from, goal.chapter().title), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!card.isOpen() && awaited() != null) showHeading(chosen.block);
+        postForBook(() -> follow(false));   // moves the text only if the voice starts far below the heading
     }
 
     private void showHeading(int block) {
@@ -1844,7 +1878,7 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         long[] t = loaded.map.timeOf(sentences.start(s));
         if (t == null && loaded.live != null && speech.installed() && !loaded.map.knows(sentences.start(s))) {
-            findInSound(sentences.start(s), true, false);
+            findInSound(sentences.start(s), true);
             return;
         }
         if (t == null && offered() && !loaded.map.knows(sentences.start(s))) SpeechModelDialog.show(this);   // the model was deleted

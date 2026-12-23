@@ -57,6 +57,8 @@
     <string name="file_not_played">Не удалось воспроизвести файл %1$s</string>
     <string name="live_failed">Модель речи не запускается</string>
     <string name="live_not_found">Это место в записи не нашлось</string>
+    <string name="no_sound">Эта часть не озвучена</string>
+    <string name="no_sound_from">Эта часть не озвучена. Звук — с «%s»</string>
     <string name="heard_offer">В папке нет текста книги. Нажмите, и телефон сам запишет текст с голоса (только английские книги). Нужно один раз загрузить 71 МБ. Звук играет и без этого.</string>
     <string name="heard_preparing">Готовлю текст…</string>
     <string name="heard_mismatch">В текст превращается только английская речь. Звук играет как обычно.</string>
