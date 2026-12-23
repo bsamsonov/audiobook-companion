@@ -51,6 +51,8 @@
     <string name="live_matching">Сверяю текст с голосом…</string>
     <string name="live_finding">Ищу это место в записи…</string>
     <string name="live_mismatch">Текст не подходит к записи</string>
+    <string name="file_not_opened">Не удалось открыть файл %1$s</string>
+    <string name="file_not_played">Не удалось воспроизвести файл %1$s</string>
     <string name="live_failed">Модель речи не запускается</string>
     <string name="live_not_found">Это место в записи не нашлось</string>
     <string name="heard_offer">В папке нет текста книги. Нажмите, и телефон сам запишет текст с голоса (только английские книги). Нужно один раз загрузить 71 МБ. Звук играет и без этого.</string>

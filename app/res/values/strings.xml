@@ -51,6 +51,8 @@
     <string name="live_matching">Matching the text with the voice…</string>
     <string name="live_finding">Looking for this place in the sound…</string>
     <string name="live_mismatch">The sound does not match the text</string>
+    <string name="file_not_opened">Cannot open the file %1$s</string>
+    <string name="file_not_played">Cannot play the file %1$s</string>
     <string name="live_failed">The speech model does not start</string>
     <string name="live_not_found">This place was not found in the sound</string>
     <string name="heard_offer">This folder has no book text. Tap here: the phone will write the text down from the voice (English books only). It takes one download, 71 MB. The audio plays without it too.</string>

@@ -583,7 +583,7 @@ final class ReadAlongPlayer {
                 return true;
             }
             pendingMs = ms();
-            fail("Cannot play " + fileName() + " (" + what + "/" + extra + ")");
+            fail(app.getString(R.string.file_not_played, fileName()));
             return true;
         });
         try {
@@ -611,7 +611,7 @@ final class ReadAlongPlayer {
                 prepare();
                 return;
             }
-            fail("Cannot open " + fileName() + ": " + e.getMessage());
+            fail(app.getString(R.string.file_not_opened, fileName()));
             return;
         }
         if (resolved) save();

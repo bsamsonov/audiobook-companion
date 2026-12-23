@@ -16,6 +16,7 @@
 - The dictionary finds abbreviations such as `etc.` and `et al.`; an English book with a few Russian letters and no declared language is no longer taken for a Russian one.
 - A word whose accent is a separate character, such as `naïve` in some books, is selected as a whole and found in the dictionary. A PDF named as a book gives a message instead of broken text.
 - A download of the speech model that was cut off goes on from where it stopped instead of starting over.
+- A file that cannot be opened or played is reported in a short message, without technical details.
 
 ## 0.1.0 (2026-12-22)
 
