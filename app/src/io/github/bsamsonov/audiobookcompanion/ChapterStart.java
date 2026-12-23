@@ -27,8 +27,8 @@ final class ChapterStart {
         long file = first[0], at = first[1];
         boolean sameFile = before != null && before[0] == file;
         if (!sameFile && at <= FILE_START_MS) {
-            if (whole || at >= TITLE_MS || before == null || before[0] != file - 1) return new long[]{file, 0};
-            long from = Math.max(before[1] + WORD_MS, length + at - UNHEARD_MS);
+            if (whole || at >= TITLE_MS || file == 0 || length <= 0 || before != null && before[0] != file - 1) return new long[]{file, 0};
+            long from = Math.max(before == null ? 0 : before[1] + WORD_MS, length + at - UNHEARD_MS);
             return length - from < TITLE_MS ? new long[]{file, 0} : new long[]{file - 1, from};
         }
         long from = at - (before == null ? LEAD_MS : whole ? HEARD_MS : UNHEARD_MS);
