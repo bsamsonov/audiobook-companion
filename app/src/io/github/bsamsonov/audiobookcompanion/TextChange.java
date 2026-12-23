@@ -1,0 +1,60 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The text file of an open book may be added to its folder, deleted or replaced by another one. The book is read again then, and
+ * its sound plays on: the place of the voice does not depend on the text. What was made of the words of the earlier text is left
+ * ({@link FolderCopy#leaveOtherText}), what was heard goes over to the new one.
+ */
+final class TextChange {
+    private TextChange() {}
+
+    /**
+     * Whether the book is to be read again. opened: the text file it was read from, null if there was none; listed: the files in
+     * the folder now; audio: the names of the audio of the book. If some of it is missing, the folder is still being filled or was
+     * not read as a whole, and nothing is known.
+     */
+    static boolean changed(BookDocuments.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
+        Set<String> names = new HashSet<>();
+        for (var d : listed) names.add(d.name());
+        if (!names.containsAll(audio)) return false;
+        boolean there = opened == null;
+        int rank = opened == null ? 99 : BookDocuments.textRank(opened);
+        for (var d : listed) {
+            BookDocuments.Document file = d.file();
+            if (BookDocuments.textRank(file) < rank) return true;
+            // Not the first text in the list: with two of them the order may be another one each time
+            there |= opened != null && same(opened, file);
+        }
+        return !there;
+    }
+
+    /** What the provider does not tell, a size below 0 or a date of 0, is not a difference. */
+    private static boolean same(BookDocuments.Document a, BookDocuments.Document b) {
+        return a.name().equals(b.name()) && (a.size() < 0 || b.size() < 0 || a.size() == b.size())
+                && (a.modified() <= 0 || b.modified() <= 0 || a.modified() == b.modified());
+    }
+
+    /**
+     * The text file of a book just read again, to be compared later. If only its date is new, the date is not looked at any more:
+     * a provider that tells another one each time would have the book read again without end.
+     */
+    static BookDocuments.Document settled(BookDocuments.Document before, BookDocuments.Document now) {
+        if (before == null || now == null || !before.name().equals(now.name()) || now.size() < 0 || before.size() != now.size()
+                || before.modified() == now.modified()) return now;
+        return new BookDocuments.Document(now.id(), now.name(), now.mime(), 0, now.size());
+    }
+
+    /**
+     * The map for a text that has just come to the book: the one kept for it, or one made of the words heard without a text if they
+     * reach further and belong to it. empty: a map of the same text with nothing in it.
+     */
+    static LiveMap withHeard(LiveMap kept, HeardText heard, LiveMap empty) {
+        if (heard.covered() <= kept.covered()) return kept;
+        heard.into(empty);
+        return empty.snapshot().size() == 0 || !AddedText.belongs(heard, empty) ? kept : empty;
+    }
+}

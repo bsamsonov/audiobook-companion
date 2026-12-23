@@ -35,7 +35,7 @@ final class DocumentFolder implements FolderCopy.Folder {
     @Override public List<FolderCopy.Document> list() throws IOException {
         try {
             List<FolderCopy.Document> files = new ArrayList<>();
-            for (var d : BookDocuments.children(cr, tree)) files.add(new FolderCopy.Document(d.id(), d.name()));
+            for (var d : BookDocuments.children(cr, tree)) files.add(new FolderCopy.Document(d.id(), d.name(), d.mime(), d.modified(), d.size()));
             // The audio is there at least; some providers answer with nothing when they cannot read the folder.
             if (files.isEmpty()) throw new IOException("The folder of the book is empty");
             return files;

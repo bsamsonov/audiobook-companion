@@ -18,6 +18,19 @@ final class Chapters {
         return current;
     }
 
+    /** So far from its start the book is still at its beginning. */
+    private static final long BEGINNING_MS = 60_000;
+
+    /**
+     * The block whose chapter is named above the text. heard: that of the voice, -1 if it is not known; following: the text goes
+     * after the voice; visible: the first one on the screen. -1: none, the voice is far in the book at a place not known yet, and
+     * the text on the screen is not that place.
+     */
+    static int named(int heard, boolean following, int file, long ms, int visible) {
+        if (heard >= 0) return heard;
+        return following && (file > 0 || ms > BEGINNING_MS) ? -1 : visible;
+    }
+
     /**
      * {file, ms} of the first word of the map inside the chapter; null when the audio does not have it (a preface nobody reads,
      * say). The chapter ends where the next entry of the same or a higher level begins, so a part heading with no words of its

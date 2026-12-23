@@ -29,7 +29,12 @@ final class FolderCopy {
         default boolean whole(List<Document> files) { return true; }
     }
 
-    record Document(String id, String name) {}
+    /** mime: null, modified: 0 and size: -1 if not known. */
+    record Document(String id, String name, String mime, long modified, long size) {
+        Document(String id, String name) { this(id, name, null, 0, -1); }
+
+        BookDocuments.Document file() { return new BookDocuments.Document(id, name, mime, modified, size); }
+    }
     enum Kind { ABSENT, VALID, FOREIGN, OTHER_TEXT, DAMAGED, UNREADABLE }
     enum Result { SAVED, NOTHING, GONE }
     private record Copy(Kind kind, byte[] bytes, long amount) {}
@@ -39,8 +44,11 @@ final class FolderCopy {
     private final Folder folder;
     final File file;
     private final File mark, legacyMark, internalTemp, swap;
+    /** The value of the mark after {@link #leaveOtherText}: the map in .old is looked at although there is no other one. */
+    private static final String LEFT = "left";
     private final String name, temp;
     private final Supplier<Listened<?>> empty;
+    private boolean returned;
 
     FolderCopy(Folder folder, File file, File noBackup, Supplier<Listened<?>> empty) {
         this.folder = folder;
@@ -246,11 +254,18 @@ final class FolderCopy {
                 if (copy.kind == Kind.VALID && (best.kind != Kind.VALID || copy.amount > best.amount)) best = copy;
             }
             if (best.kind == Kind.VALID) writeFile(file, internalTemp, best.bytes);
+        } else if (best.kind == Kind.ABSENT && LEFT.equals(markValue())) {
+            // Its text has come back
+            if (local(old).kind == Kind.VALID && old.renameTo(file)) {
+                returned = true;
+                best = local(file);
+            }
         } else if (best.kind == Kind.FOREIGN || best.kind == Kind.OTHER_TEXT) {
             // A file was missing for a while: the map of the whole book is the earlier one
             if (local(old).kind == Kind.VALID) {
                 swap.getParentFile().mkdirs();
                 swap(file, swap);
+                returned = true;
                 best = local(file);
             }
         }
@@ -290,6 +305,44 @@ final class FolderCopy {
                 if (copy.kind == Kind.OTHER_TEXT) mark(main.id == null ? "fresh" : "saved");
             }
         }
+    }
+
+    /** Whether the map restored is an earlier one, from before another text or other audio. */
+    boolean returned() { return returned; }
+
+    /**
+     * After the text of the book has changed or gone. A map of an earlier text goes to .old, where it waits for that text, and its
+     * copy goes out of the folder. A copy without a map of the same text in this phone stays: it is of another phone, and the text
+     * for it may be still on its way. So does everything that is of other audio.
+     */
+    void leaveOtherText() throws IOException {
+        synchronized (lock(file)) {
+            if (local(file).kind != Kind.OTHER_TEXT) return;
+            byte[] map = Files.readAllBytes(file.toPath());
+            String document = null;
+            try {
+                List<Document> documents = folder.list();
+                Main main = main(documents);
+                if (main.copy.kind == Kind.OTHER_TEXT && !main.blocked && folder.whole(documents) && folder.writable()) {
+                    byte[] copy = folder.read(main.id);
+                    if (firstLine(copy).equals(firstLine(map))) {
+                        document = main.id;
+                        if (copy.length > map.length) map = copy;   // another phone has heard more
+                    }
+                }
+            } catch (IOException ignored) {}   // the copy stays until a map of the new text takes its place
+            // Without a single stretch it is not worth the one that may be there
+            if (new String(map, StandardCharsets.UTF_8).contains("\n#part\t")) writeFile(new File(file.getPath() + ".old"), internalTemp, map);
+            mark(LEFT);   // before the copy goes: that is not a deletion by the reader
+            if (document != null) deleteQuietly(document);
+            if (!file.delete() && file.isFile()) throw new IOException("Cannot leave the map of the earlier text");
+        }
+    }
+
+    private static String firstLine(byte[] bytes) {
+        int end = 0;
+        while (end < bytes.length && bytes[end] != '\n') end++;
+        return new String(bytes, 0, end, StandardCharsets.UTF_8);
     }
 
     static void preserveInvalid(File file, boolean valid) throws IOException {

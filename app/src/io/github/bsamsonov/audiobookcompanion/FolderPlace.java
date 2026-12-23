@@ -152,7 +152,11 @@ final class FolderPlace {
 
     /** {@code shared}: see {@link Look}. */
     static Look look(FolderCopy.Folder folder, Map<String, Long> shared) throws IOException {
-        List<FolderCopy.Document> files = folder.list();
+        return look(folder, folder.list(), shared);
+    }
+
+    /** files: the folder as it was listed just now. */
+    static Look look(FolderCopy.Folder folder, List<FolderCopy.Document> files, Map<String, Long> shared) throws IOException {
         String document = document(files);
         Set<String> listed = new HashSet<>();
         for (FolderCopy.Document d : files) listed.add(d.name());

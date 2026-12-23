@@ -170,6 +170,13 @@ final class MapMaker {
         else maker.keeper.restore(folder, sound);
     }
 
+    /** The book has another text now, or none: see {@link FolderCopy#leaveOtherText}. Not on the main thread. */
+    static void leaveOtherText(FolderCopy folder) throws IOException {
+        MapMaker maker = instance;
+        if (maker == null) folder.leaveOtherText();
+        else maker.keeper.leave(folder);
+    }
+
     private Job job() { return keeper.job(); }
 
     /** chapters: the first words of the chapters, see {@link Chapters#words}; none for a book without a text. */

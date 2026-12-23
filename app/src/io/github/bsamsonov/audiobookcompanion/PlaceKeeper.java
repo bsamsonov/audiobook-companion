@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * Carries the place of the open book between the preferences and its folder (see {@link FolderPlace}). The preferences are the
@@ -31,8 +31,8 @@ final class PlaceKeeper {
         void taken(BookPlaces.Place place);
         /** The file of the place was deleted: the book is at its beginning. */
         void forgotten();
-        /** The names of the files in the folder of the book on the screen, whenever they were read. */
-        void listed(Set<String> names);
+        /** The files in the folder of the book on the screen, whenever they were read. */
+        void listed(List<FolderCopy.Document> files);
     }
 
     private record Book(String key, List<String> names, FolderCopy.Folder folder) {}
@@ -106,18 +106,27 @@ final class PlaceKeeper {
         skipped = null;
         int jumps = player.jumps();
         worker.execute(b.key, () -> {
+            List<FolderCopy.Document> files;
             FolderPlace.Look look;
             try {
-                look = FolderPlace.look(b.folder, BookPlaces.shared(prefs, b.key));
+                Map<String, Long> shared = BookPlaces.shared(prefs, b.key);
+                files = b.folder.list();
+                look = FolderPlace.look(b.folder, files, shared);
             } catch (IOException e) {
                 Log.w(TAG, "place in the folder: " + Trace.of(e));
                 return;
             }
             main.post(() -> {
                 Runnable found = () -> { if (player.jumps() == jumps) check(b, look); };
-                if (screen != null && !screen.ready()) skipped = found;
-                else found.run();
-                listed(b, look);
+                if (screen != null && !screen.ready()) {
+                    skipped = () -> {
+                        found.run();
+                        listed(b, files);
+                    };
+                    return;
+                }
+                found.run();
+                listed(b, files);
             });
         });
     }
@@ -141,8 +150,8 @@ final class PlaceKeeper {
         }
     }
 
-    private void listed(Book b, FolderPlace.Look look) {
-        if (b == book && b.key.equals(player.key()) && screen != null && screen.ready()) screen.listed(look.listed());
+    private void listed(Book b, List<FolderCopy.Document> files) {
+        if (b == book && b.key.equals(player.key()) && screen != null && screen.ready()) screen.listed(files);
     }
 
     private FolderPlace.Choice choose(Book b, FolderPlace.Look look) {
@@ -227,8 +236,10 @@ final class PlaceKeeper {
         int mark = listened.mark();
         worker.execute(b.key, () -> {
             try {
-                FolderPlace.Look look = FolderPlace.look(b.folder, BookPlaces.shared(prefs, b.key));
-                main.post(() -> listed(b, look));
+                Map<String, Long> shared = BookPlaces.shared(prefs, b.key);
+                List<FolderCopy.Document> files = b.folder.list();
+                main.post(() -> listed(b, files));
+                FolderPlace.Look look = FolderPlace.look(b.folder, files, shared);
                 FolderPlace.Found found = look.found();
                 if (found.foreign()) return;
                 FolderPlace.Local local = BookPlaces.local(prefs, b.key, b.names);

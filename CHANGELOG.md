@@ -8,6 +8,8 @@
 - A few words quoted in an introduction no longer hide the chapters before the quoted place: they are looked for in all of the sound and are found. Before, they stayed without a time until the voice had read a few minutes of the book in one go. Works with the maps already made.
 - The words of a book with audio only are not lost when the phone has no room for them while another book is opened: they are written as soon as there is room.
 - The map and the recognized words are no longer forgotten when the folder of the book is listed without some of its audio files, for example while a sync application is still bringing them. Only a file missing beside all the audio counts as deleted.
+- A text file added to the folder of an open book, deleted or replaced there is noticed when you return to the app, pause or choose the book again. The book is read again, the voice plays on and the place stays. The words recognized before give the new text its map at once; the map of the earlier text goes out of the folder and comes back with that text.
+- A chapter chosen in the contents always gets an answer: when its place in the sound is not known and cannot be looked for (no speech model, a text that is not English), the app says so. A search interrupted because the book is read again no longer leaves the voice paused.
 
 ## 0.4.1 (2026-12-23)
 

@@ -106,14 +106,26 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
     /** Saves what is still open for this file before reading it again. Not on the main thread. */
     void restore(FolderCopy folder, Listened<?> sound) throws IOException {
         synchronized (FolderCopy.lock(folder.file)) {
-            for (J last : jobs()) if (last.file.equals(folder.file)) {
-                synchronized (last) {
-                    last.failed = false;   // no time to wait for the next try
-                    save(last);
-                    last.discarded = true;   // a restored copy must not be overwritten by the old job
-                }
-            }
+            finish(folder.file);
             try { folder.restore(sound); } finally { outside.changed(); }
+        }
+    }
+
+    /** The same for a book that has another text now, or none: {@link FolderCopy#leaveOtherText}. Not on the main thread. */
+    void leave(FolderCopy folder) throws IOException {
+        synchronized (FolderCopy.lock(folder.file)) {
+            finish(folder.file);
+            try { folder.leaveOtherText(); } finally { outside.changed(); }
+        }
+    }
+
+    private void finish(File file) {
+        for (J last : jobs()) if (last.file.equals(file)) {
+            synchronized (last) {
+                last.failed = false;   // no time to wait for the next try
+                save(last);
+                last.discarded = true;   // a restored copy must not be overwritten by the old job
+            }
         }
     }
 
