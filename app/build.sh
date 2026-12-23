@@ -126,7 +126,12 @@ if [ "${1:-}" = "test" ]; then
         "${java_sources[@]}"
     for t in $(cd test && find . -name '*Test.java' | sort); do
         t="${t#./}"; t="${t%.java}"
-        java -cp build/test:../kit/build/test "${t//\//.}"
+        if [[ "$t" != *AndroidTest ]]; then
+            java -cp build/test:../kit/build/test "${t//\//.}"
+        else
+            # These need the interfaces of Android; its classes are stubs, so it goes last.
+            java -cp "build/test:../kit/build/test:$PLATFORM" "${t//\//.}"
+        fi
     done
     exit 0
 fi
