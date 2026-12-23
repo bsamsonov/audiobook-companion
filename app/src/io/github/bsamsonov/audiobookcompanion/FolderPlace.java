@@ -3,8 +3,10 @@ package io.github.bsamsonov.audiobookcompanion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -13,6 +15,9 @@ import java.util.TreeMap;
  * <p>Clocks of phones are not to be trusted. A place carries the number of writings of every phone its writer knew of instead
  * (a version vector). A place whose writer knew of the last one this phone shared with the folder follows it and is taken, unless
  * the book was listened to here after that. If neither place knows of the other one, only the reader can tell where to go on.
+ *
+ * <p>The file is also the reader's way to have the place forgotten: a phone that has met it in this folder and finds it deleted
+ * starts the book anew, unless the book was listened to here after that.
  */
 final class FolderPlace {
     static final String NAME = "readalong.place.tsv";
@@ -36,12 +41,36 @@ final class FolderPlace {
         }
     }
 
-    /** What the phone knows: its place (null while its file is missing), the writings it knows of and the last place it shared with the folder, with what its writer knew. */
+    /** {@link Local#met}: the file was not met in this folder yet; it was deleted and the place forgotten. */
+    static final String NOT_MET = "", FORGOTTEN = "forgotten";
+
+    /**
+     * What the phone knows: its place (null while its file is missing), the writings it knows of and the last place it shared with the folder, with what its writer knew.
+     * met: the number of the installation that has met the file of the place in this folder, or one of the words above; null if a version before 0.4.1 has left nothing about it.
+     */
     record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen,
-                 int sharedFile, int sharedCount, String sharedName, long sharedMs, Return returned) {
+                 int sharedFile, int sharedCount, String sharedName, long sharedMs, Return returned, String met) {
+        Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen,
+              int sharedFile, int sharedCount, String sharedName, long sharedMs, Return returned) {
+            this(saved, place, seen, sharedSeen, sharedFile, sharedCount, sharedName, sharedMs, returned, null);
+        }
+
         Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen,
               int sharedFile, int sharedCount, String sharedName, long sharedMs) {
             this(saved, place, seen, sharedSeen, sharedFile, sharedCount, sharedName, sharedMs, null);
+        }
+
+        /** Whether there is a place worth writing: a book only opened, or forgotten and not listened to since, must not hide the one of another phone. */
+        private boolean here() {
+            return saved && (!seen.isEmpty() && !FORGOTTEN.equals(met) || place.file() > 0 || place.ms() >= SAME_MS);
+        }
+
+        /** Whether the book was listened to here since the last place shared with the folder. */
+        private boolean moved(List<String> names) {
+            // Nothing was listened to since a card moved the voice: the place counts as the one the card was opened at
+            boolean back = returned != null && returned.holds(place.file(), place.ms());
+            long on = (back ? returned.from : place.ms()) - sharedMs;
+            return here() && !(!seen.isEmpty() && inSharedFile(names) && on < SAME_MS && on > -BACK_MS);
         }
 
         /** Whether the place is in the file of the shared one, which may have been renamed since. */
@@ -61,21 +90,33 @@ final class FolderPlace {
     /** copy: null if there is none or it is damaged; foreign: written by something else or a newer version, not to be touched. */
     record Found(String document, Copy copy, boolean foreign) {}
 
-    enum Choice { NOTHING, WRITE, TAKE, ASK }
+    /** listed: the names of all the files; writable: only asked if there is no file of the place. */
+    record Look(Found found, Set<String> listed, boolean writable) {
+        /** Whether the file was there for this phone and is deleted: all the audio is still there, so the folder was read as a whole. */
+        boolean deleted(Local local, String phone, List<String> names) {
+            if (found.document != null || !listed.containsAll(names)) return false;
+            // Before 0.4.1 nobody noted it, but a phone that could write has written its file here
+            return local.met == null ? writable && local.seen.containsKey(phone) : local.met.equals(phone);
+        }
+    }
+
+    enum Choice { NOTHING, WRITE, TAKE, ASK, FORGET }
 
     private FolderPlace() {}
 
+    /** {@code phone}: the number of this installation, null if it cannot be read. */
+    static Choice choose(Local local, Look look, String phone, List<String> names) {
+        if (local.place != null && look.deleted(local, phone, names) && local.here() && !local.moved(names)) return Choice.FORGET;
+        return choose(local, look.found.copy, names);
+    }
+
+    /** The same if the file is there or was never met. */
     static Choice choose(Local local, Copy copy, List<String> names) {
         if (local.place == null) return Choice.NOTHING;
-        boolean shared = !local.seen.isEmpty();
-        // A book only opened and never listened to must not hide the place of another phone
-        boolean here = local.saved && (shared || local.place.file() > 0 || local.place.ms() >= SAME_MS);
+        boolean here = local.here(), moved = local.moved(names);
         if (copy == null) return here ? Choice.WRITE : Choice.NOTHING;
-        // Nothing was listened to since a card moved the voice: the place counts as the one the card was opened at
-        boolean back = local.returned != null && local.returned.holds(local.place.file(), local.place.ms());
-        long on = (back ? local.returned.from : local.place.ms()) - local.sharedMs;
-        boolean moved = here && !(shared && local.inSharedFile(names) && on < SAME_MS && on > -BACK_MS);
-        if (knows(local.seen, copy.seen)) {
+        // After the place was forgotten any file is taken: it was brought back or written elsewhere
+        if (knows(local.seen, copy.seen) && (here || !FORGOTTEN.equals(local.met))) {
             // An earlier copy of the file came back, or one the reader has given up
             boolean older = here && !knows(copy.seen, local.sharedSeen);
             return moved || older ? Choice.WRITE : Choice.NOTHING;
@@ -140,13 +181,19 @@ final class FolderPlace {
         return new Found(document, null, false);
     }
 
-    static Found read(FolderCopy.Folder folder) throws IOException {
-        String document = document(folder);
-        return document == null ? new Found(null, null, false) : parse(document, folder.read(document));
+    static Found read(FolderCopy.Folder folder) throws IOException { return look(folder).found; }
+
+    static Look look(FolderCopy.Folder folder) throws IOException {
+        List<FolderCopy.Document> files = folder.list();
+        String document = document(files);
+        Set<String> listed = new HashSet<>();
+        for (FolderCopy.Document d : files) listed.add(d.name());
+        return document == null ? new Look(new Found(null, null, false), listed, folder.writable())
+                : new Look(parse(document, folder.read(document)), listed, false);
     }
 
-    private static String document(FolderCopy.Folder folder) throws IOException {
-        for (FolderCopy.Document d : folder.list()) if (d.name().equals(NAME)) return d.id();
+    private static String document(List<FolderCopy.Document> files) {
+        for (FolderCopy.Document d : files) if (d.name().equals(NAME)) return d.id();
         return null;
     }
 
@@ -155,7 +202,7 @@ final class FolderPlace {
         String document = found.document;
         if (document == null) {
             document = folder.create(NAME, MIME);
-            if (!document.equals(document(folder))) {
+            if (!document.equals(document(folder.list()))) {
                 folder.delete(document);
                 throw new IOException("Unexpected name of the place");
             }

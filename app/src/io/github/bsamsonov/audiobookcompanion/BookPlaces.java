@@ -12,6 +12,8 @@ final class BookPlaces {
     /** The writings of the place this phone knows of, and the last place shared with the folder of the book with what its writer knew. */
     private static final String SEEN = ".seen", SHARED_SEEN = ".sharedSeen", SHARED_FILE = ".sharedFile",
             SHARED_COUNT = ".sharedCount", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
+    /** See {@link FolderPlace.Local#met}. */
+    private static final String MET = ".met";
     /** The last way back of a word card, while the place is where it ended (see {@link FolderPlace.Return}). */
     private static final String RETURN_FILE = ".returnFile", RETURN_FROM = ".returnFrom", RETURN_TO = ".returnTo";
     private static final String DISCOVERED = ".discovered", TEXT_FROM = ".textFrom";
@@ -68,7 +70,8 @@ final class BookPlaces {
             return new FolderPlace.Local(hasPosition(prefs.getAll(), key), missing(prefs, key, names) ? null : read(prefs, key, names),
                     seen(prefs, key + SEEN), seen(prefs, key + SHARED_SEEN),
                     prefs.getInt(key + SHARED_FILE, 0), prefs.getInt(key + SHARED_COUNT, 0),
-                    prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0), returned(prefs, key));
+                    prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0), returned(prefs, key),
+                    prefs.getString(key + MET, null));
         }
     }
 
@@ -125,6 +128,27 @@ final class BookPlaces {
                     .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, file)
                     .putInt(key + SHARED_COUNT, names.size()).putString(key + SHARED_NAME, names.get(file))
                     .putLong(key + SHARED_MS, copy.ms()).apply();
+        }
+    }
+
+    /** This installation has found the file of the place in the folder of the book, or has written it. */
+    static void met(SharedPreferences prefs, String key, String phone) {
+        synchronized (prefs) {
+            if (phone != null && !phone.equals(prefs.getString(key + MET, null))) prefs.edit().putString(key + MET, phone).apply();
+        }
+    }
+
+    /**
+     * The reader has deleted the file of the place: the book is at its beginning again. It still counts as opened, or the folder would take the place
+     * of an earlier one. The writings known of stay, or the next one would look old to another phone.
+     */
+    static void forget(SharedPreferences prefs, String key, List<String> names) {
+        synchronized (prefs) {
+            SharedPreferences.Editor edit = prefs.edit();
+            forgetReturn(edit, key);
+            edit.putInt(key + FILE, 0).putLong(key + MS, 0).putString(key + NAME, names.get(0)).putInt(key + COUNT, names.size())
+                    .remove(key + SHARED_SEEN).remove(key + SHARED_FILE).remove(key + SHARED_COUNT)
+                    .remove(key + SHARED_NAME).remove(key + SHARED_MS).putString(key + MET, FolderPlace.FORGOTTEN).apply();
         }
     }
 
@@ -185,6 +209,8 @@ final class BookPlaces {
             if (saved.get(source + SHARED_COUNT) instanceof Integer count) edit.putInt(key + SHARED_COUNT, count);
             if (saved.get(source + SHARED_NAME) instanceof String name) edit.putString(key + SHARED_NAME, name);
             if (saved.get(source + SHARED_MS) instanceof Long ms) edit.putLong(key + SHARED_MS, ms);
+            // The file of the place may have stayed behind: here it is not deleted, only not met yet
+            edit.putString(key + MET, FolderPlace.FORGOTTEN.equals(saved.get(source + MET)) ? FolderPlace.FORGOTTEN : FolderPlace.NOT_MET);
             // The text may still wait for its copy from an even earlier folder
             String text = saved.get(source + TEXT_FROM) instanceof String waiting ? waiting : source;
             for (String old : copies) if (AddedText.of(context, text) == null) text = old;   // moved by a version that left the text behind

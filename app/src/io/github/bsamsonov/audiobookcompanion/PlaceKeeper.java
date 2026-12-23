@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Carries the place of the open book between the preferences and its folder (see {@link FolderPlace}). The preferences are the
@@ -29,6 +30,10 @@ final class PlaceKeeper {
         boolean ready();
         void taken(BookPlaces.Place place);
         void ask(BookPlaces.Place folder, long written, BookPlaces.Place phone, Runnable take, Runnable keep);
+        /** The file of the place was deleted: the book is at its beginning. */
+        void forgotten();
+        /** The names of the files in the folder of the book on the screen, whenever they were read. */
+        void listed(Set<String> names);
     }
 
     private record Book(String key, List<String> names, FolderCopy.Folder folder) {}
@@ -59,14 +64,18 @@ final class PlaceKeeper {
         player.addListener(this::changed);
     }
 
-    /** Before the player gets the book: it starts at the place of the folder then. {@code found} is null if it was not read just now. */
-    void open(String key, List<String> names, FolderCopy.Folder folder, FolderPlace.Found found) {
+    /** Before the player gets the book: it starts at the place of the folder then. {@code look} is null if it was not read just now. */
+    void open(String key, List<String> names, FolderCopy.Folder folder, FolderPlace.Look look) {
         Book opened = new Book(key, List.copyOf(names), folder);
         if (book != null && !book.key.equals(key)) publish(book);
         main.removeCallbacks(paused);
         book = opened;
-        if (found == null || found.copy() == null || key.equals(player.key())) return;
-        if (choose(opened, found.copy()) == FolderPlace.Choice.TAKE) take(opened, found.copy());
+        if (look == null || key.equals(player.key())) return;
+        switch (choose(opened, look)) {
+            case TAKE -> take(opened, look.found().copy());
+            case FORGET -> forget(opened);
+            default -> {}
+        }
     }
 
     void show(Screen screen) {
@@ -84,38 +93,57 @@ final class PlaceKeeper {
     /** The book may have been listened to elsewhere while it was open here. */
     void check() {
         Book b = book;
-        if (b == null || screen == null || player.wanted()) return;
+        if (b == null || screen == null) return;
         int jumps = player.jumps();
         worker.execute(b.key, () -> {
-            FolderPlace.Found found;
+            FolderPlace.Look look;
             try {
-                found = FolderPlace.read(b.folder);
+                look = FolderPlace.look(b.folder);
             } catch (IOException e) {
                 Log.w(TAG, "place in the folder: " + Trace.of(e));
                 return;
             }
             main.post(() -> {
-                if (b != book || !b.key.equals(player.key()) || player.wanted() || player.jumps() != jumps
-                        || screen == null || !screen.ready() || found.foreign()) return;
-                player.save();
-                FolderPlace.Copy copy = found.copy();
-                switch (choose(b, copy)) {
-                    case WRITE -> publish(b);
-                    case TAKE -> take(b, copy);
-                    case ASK -> screen.ask(copy.in(b.names), copy.time(), BookPlaces.read(prefs, b.key, b.names),
-                            () -> { if (b == book) take(b, copy); },
-                            () -> {
-                                BookPlaces.keep(prefs, b.key, copy);
-                                publish(b);
-                            });
-                    default -> {}
-                }
+                if (player.jumps() == jumps) check(b, look);
+                listed(b, look);
             });
         });
     }
 
-    private FolderPlace.Choice choose(Book b, FolderPlace.Copy copy) {
-        return FolderPlace.choose(BookPlaces.local(prefs, b.key, b.names), copy, b.names);
+    private void check(Book b, FolderPlace.Look look) {
+        if (b != book || !b.key.equals(player.key()) || player.wanted()
+                || screen == null || !screen.ready() || look.found().foreign()) return;
+        player.save();
+        FolderPlace.Copy copy = look.found().copy();
+        switch (choose(b, look)) {
+            case FORGET -> forget(b);
+            case WRITE -> publish(b);
+            case TAKE -> take(b, copy);
+            case ASK -> screen.ask(copy.in(b.names), copy.time(), BookPlaces.read(prefs, b.key, b.names),
+                    () -> { if (b == book) take(b, copy); },
+                    () -> {
+                        BookPlaces.keep(prefs, b.key, copy);
+                        publish(b);
+                    });
+            default -> { if (copy != null) BookPlaces.met(prefs, b.key, phoneOrNull()); }
+        }
+    }
+
+    private void listed(Book b, FolderPlace.Look look) {
+        if (b == book && b.key.equals(player.key()) && screen != null && screen.ready()) screen.listed(look.listed());
+    }
+
+    private FolderPlace.Choice choose(Book b, FolderPlace.Look look) {
+        return FolderPlace.choose(BookPlaces.local(prefs, b.key, b.names), look, phoneOrNull(), b.names);
+    }
+
+    private void forget(Book b) {
+        BookPlaces.Place place = BookPlaces.read(prefs, b.key, b.names);
+        Log.d(TAG, "the place was deleted from the folder: file " + place.file() + ", " + place.ms() + " ms forgotten");
+        BookPlaces.forget(prefs, b.key, b.names);
+        if (FolderPlace.same(place, new BookPlaces.Place(0, 0))) return;
+        if (b.key.equals(player.key())) player.moveTo(0, 0);
+        if (screen != null) screen.forgotten();
     }
 
     private void take(Book b, FolderPlace.Copy copy) {
@@ -123,6 +151,7 @@ final class PlaceKeeper {
         boolean same = FolderPlace.same(place, BookPlaces.read(prefs, b.key, b.names));
         if (!same) BookPlaces.save(prefs, b.key, place.file(), place.ms(), b.names);
         BookPlaces.share(prefs, b.key, copy, b.names);
+        BookPlaces.met(prefs, b.key, phoneOrNull());
         if (same) return;
         Log.d(TAG, "place from the folder: file " + place.file() + ", " + place.ms() + " ms");
         if (b.key.equals(player.key())) player.moveTo(place.file(), place.ms());
@@ -153,7 +182,15 @@ final class PlaceKeeper {
         main.postDelayed(whilePlaying, WHILE_PLAYING_MS);
     }
 
-    /** Outside the backup: a phone restored from it is another one. On the worker. */
+    private String phoneOrNull() {
+        try { return phone(); }
+        catch (IOException e) {
+            Log.w(TAG, "number of the phone: " + Trace.of(e));
+            return null;
+        }
+    }
+
+    /** Outside the backup: a phone restored from it is another one. A few bytes, read once. */
     private synchronized String phone() throws IOException {
         if (phone == null) {
             File file = new File(noBackup, "phone");
@@ -172,17 +209,20 @@ final class PlaceKeeper {
         if (b.key.equals(player.key())) player.save();
         worker.execute(b.key, () -> {
             try {
-                FolderPlace.Found found = FolderPlace.read(b.folder);
+                FolderPlace.Look look = FolderPlace.look(b.folder);
+                main.post(() -> listed(b, look));
+                FolderPlace.Found found = look.found();
                 if (found.foreign()) return;
                 FolderPlace.Local local = BookPlaces.local(prefs, b.key, b.names);
-                // A place of another phone waits for the reader
-                if (FolderPlace.choose(local, found.copy(), b.names) != FolderPlace.Choice.WRITE || !b.folder.writable()) return;
+                // A place of another phone waits for the reader, a deleted one is forgotten when the book is on the screen
+                if (FolderPlace.choose(local, look, phone(), b.names) != FolderPlace.Choice.WRITE || !b.folder.writable()) return;
                 int file = local.place().file();
                 FolderPlace.Copy copy = new FolderPlace.Copy(FolderPlace.next(local.seen(), phone()),
                         System.currentTimeMillis(), file, b.names.size(), local.place().ms(), b.names.get(file));
                 BookPlaces.writing(prefs, b.key, copy);
                 FolderPlace.write(b.folder, found, copy);
                 BookPlaces.share(prefs, b.key, copy, b.names);
+                BookPlaces.met(prefs, b.key, phone());
             } catch (IOException e) {
                 Log.w(TAG, "cannot keep the place in the folder: " + Trace.of(e));
             }

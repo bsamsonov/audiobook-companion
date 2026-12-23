@@ -94,6 +94,7 @@
     <string name="library_new">Новая</string>
     <string name="library_position">Аудиофайл %1$d · %2$s</string>
     <string name="place_taken">Место взято из папки книги: %s</string>
+    <string name="place_forgotten">Файл места удалён из папки книги: книга начнётся сначала.</string>
     <string name="place_question">Откуда продолжить?</string>
     <string name="place_two">Книгу слушали ещё и на другом устройстве.\n\nТам: %1$s (%2$s)\n\nЗдесь: %3$s</string>
     <string name="place_folder">Как там</string>

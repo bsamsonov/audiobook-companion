@@ -105,7 +105,9 @@ public class ReadAlongActivity extends ThemedActivity {
         File liveFile;
         FolderCopy folderCopy;
         /** The place found in the folder; null after it was looked at, or if it could not be read. */
-        FolderPlace.Found place;
+        FolderPlace.Look place;
+        /** Set if the map has come with the book. */
+        ReadyMap ready;
         DocumentFolder documents;
         List<Uri> audio = new ArrayList<>();
         List<String> names = new ArrayList<>();
@@ -141,6 +143,12 @@ public class ReadAlongActivity extends ThemedActivity {
 
         @Override public void ask(BookPlaces.Place folder, long written, BookPlaces.Place phone, Runnable take, Runnable keep) {
             askPlace(folder, written, phone, take, keep);
+        }
+
+        @Override public void forgotten() { Toast.makeText(ReadAlongActivity.this, R.string.place_forgotten, Toast.LENGTH_LONG).show(); }
+
+        @Override public void listed(Set<String> names) {
+            if (loaded != null && loaded.ready != null && loaded.ready.gone(names, loaded.names, player.wanted())) readAgain();
         }
     };
     private SpeechModel speech;
@@ -826,7 +834,8 @@ public class ReadAlongActivity extends ThemedActivity {
         BookDocuments.Folder folder = BookDocuments.folder(documents);
         List<BookDocuments.Document> audio = folder.audio();
         if (audio.isEmpty()) throw new IOException(getString(R.string.no_audio));
-        l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, folder.names());
+        List<String> byName = folder.names();
+        l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, byName);
 
         BookPlaces.retryText(getApplicationContext(), prefs, l.key);
         File added = folder.text() == null ? AddedText.of(this, l.key) : null;
@@ -901,10 +910,11 @@ public class ReadAlongActivity extends ThemedActivity {
             }
         }
         folder = new BookDocuments.Folder(audio, folder.text(), folder.sync());
+        l.ready = l.map == null || folder.sync() == null ? null : new ReadyMap(folder.sync().name(), !byName.equals(folder.names()));
         l.names = folder.names();
         l.audio = folder.uris(tree);
         l.documents = new DocumentFolder(cr, tree);
-        try { l.place = FolderPlace.read(l.documents); }
+        try { l.place = FolderPlace.look(l.documents); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         if (l.book != null && l.map == null && SpeechModel.supported(this)) {
             BookWords words = AddedText.words(l.book);
@@ -1095,13 +1105,19 @@ public class ReadAlongActivity extends ThemedActivity {
         updateControls();
     }
 
+    /** The map of the book was deleted from its folder. */
+    private void readAgain() {
+        stopFinding(true);
+        loaded.outdated = true;
+        open(Uri.parse(loaded.access));
+    }
+
     private void liveChanged() {
         Loaded l = loaded;
         if (started && !loadingBook && l != null && requestedAccess.equals(l.access) && maker.retired(l.sound())) {
-            stopFinding(true);
+            stopFinding(true);   // before the maker forgets what it was looking for
             maker.discard(l.liveFile);
-            l.outdated = true;
-            open(Uri.parse(l.access));
+            readAgain();
             return;
         }
         grown = true;
