@@ -39,6 +39,14 @@ final class ChapterStart {
     static long[] of(SyncMap map, long[] first, int block) {
         if (first == null) return null;
         Position start = new Position(block, 0);
+        if (first[1] == 0) {   // the start of the file may stand for a word said later, see LiveMap.find
+            Position word = map.next((int) first[0], 0);
+            long[] said = word == null ? null : map.timeInBlock(word);
+            if (said != null && said[0] == first[0]) {
+                if (said[1] >= TITLE_MS) return first;
+                first = said;
+            }
+        }
         return of(first, start.equals(map.wordFrom(start)), map.timeBefore(start), map.duration((int) first[0] - 1));
     }
 }

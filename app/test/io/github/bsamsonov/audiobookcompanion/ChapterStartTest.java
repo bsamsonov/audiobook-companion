@@ -37,6 +37,7 @@ final class ChapterStartTest {
         eq("[1, 5000]", of(1, 8000, true, at(1, 3000), 700_000));
         eq("[1, 17000]", of(1, 20_000, true, at(0, 690_000), 700_000));   // something else is said at the start of the file
         inMap();
+        startOfFile();
         System.out.println("ChapterStartTest: ok");
     }
 
@@ -57,6 +58,19 @@ final class ChapterStartTest {
         // Nothing of the book is heard before its first chapter, and all the sound was listened to: the title may be there
         eq("[0, 12000]", Arrays.toString(ChapterStart.of(oneFile(20_000, 60_000, null), at(0, 20_000), 0)));
         eq("[0, 19700]", Arrays.toString(ChapterStart.of(oneFile(20_000, 60_000, new int[]{0}), at(0, 20_000), 0)));
+    }
+
+    /** The title of a chapter was not made out, and its place in the live map is the start of its file, not a word said there. */
+    private static void startOfFile() {
+        for (long said : new long[]{4500, 12_000}) {
+            SyncMap map = new SyncMap("Book", List.of("a", "b"), new long[]{60_000, 50_000}, new int[]{1}, new long[]{said}, new int[]{1},
+                    new int[]{30}, 1, new int[]{0});
+            eq("[1, 0]", Arrays.toString(ChapterStart.of(map, at(1, 0), 1)));
+        }
+        // But a word said at once: the title is at the end of the file before
+        SyncMap map = new SyncMap("Book", List.of("a", "b"), new long[]{60_000, 50_000}, new int[]{1}, new long[]{80}, new int[]{1},
+                new int[]{30}, 1, new int[]{0});
+        eq("[0, 52080]", Arrays.toString(ChapterStart.of(map, at(1, 0), 1)));
     }
 
     /** A word in the middle of block 0 and the first word of block 1, in one file. */

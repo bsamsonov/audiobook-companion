@@ -1166,6 +1166,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!asked) {   // the map has just been deleted
             boolean resume = playWhenFound;
             playWhenFound = false;
+            setAutoScroll(false);   // shows the way back again
             searchedInVain(resume);
         }
         updateControls();
