@@ -43,6 +43,8 @@ final class DoubtfulWordsTest {
         chapterAfterIntroduction();
         shortSamples();
         moreWordsStay();
+        moreDoubtfulWordsStay();
+        quotationInALaterRun();
         twoQuotations();
         inDoubtLater();
         openedAgain();
@@ -119,6 +121,33 @@ final class DoubtfulWordsTest {
         eq(100, map.snapshot().size());
         say(map, 0, 0, 40_000, 3500, 40);
         eq(true, map.find(1000) != null && map.find(1090) != null);
+    }
+
+    /** The same when these words are in doubt themselves. */
+    private static void moreDoubtfulWordsStay() {
+        LiveMap map = map();
+        say(map, 2, 0, 300_000, 1000, 40);
+        eq(false, map.tells());
+        say(map, 0, 0, 40_000, 3500, 35);
+        eq(true, map.find(1000) != null && map.find(1039) != null);
+        say(map, 0, 100_000, 140_000, 3500, 45);
+        eq(null, map.find(1000));
+    }
+
+    /** A run that has outweighed one quotation meets another: a few words do not outweigh those of a later file. */
+    private static void quotationInALaterRun() {
+        LiveMap map = map();
+        say(map, 0, 0, 200_000, 4000, 6);
+        say(map, 3, 0, 300_000, 4100, 40);
+        eq(false, map.tells());
+        MapRun run = map.run(1, 0);
+        run.add(words(1000, 40, 0));
+        eq(true, run.moved());
+        run.add(words(4500, 8, 60_000));
+        map.update(map.begin(1, 0), run, 90_000, false);
+        eq(false, map.find(4000) != null && map.find(4000).word() < 4100);
+        eq(true, map.find(1000) != null);
+        eq(true, map.find(4100) != null && map.find(4139) != null);
     }
 
     /** What is between two quotations in the text is not known to be missing in the sound. */

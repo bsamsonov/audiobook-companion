@@ -140,8 +140,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
 
         @Override public int after(int last) {
             synchronized (LiveMap.this) {
-                for (Stretch s : after) {
-                    if (!s.tells) continue;
+                for (Stretch s : after) {   // also those in doubt: they give way only to more words, see MapRun.move
                     int i = from(s, last + 1);
                     if (i < s.places.length) return s.places[i];
                 }
