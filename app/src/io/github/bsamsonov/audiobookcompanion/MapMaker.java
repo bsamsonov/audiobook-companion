@@ -322,9 +322,9 @@ final class MapMaker {
             if (s == null && task == null) {
                 if (length >= 0) {
                     length(j, length);
-                    if (unmeasured(j) < 0) keeper.save(j);
+                    if (unmeasured(j) < 0) keeper.keep(j);
                 } else {
-                    if (j != null) keeper.save(j);
+                    if (j != null) keeper.keep(j);
                     model.close();
                     model = null;
                     Log.d(TAG, "model released");

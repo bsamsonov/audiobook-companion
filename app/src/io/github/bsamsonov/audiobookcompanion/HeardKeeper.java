@@ -77,11 +77,13 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
     /** Another book is open now, null: none. also: what else changes with it for the worker. */
     void open(J next, Runnable also) {
         J old = job;
+        boolean left;
         synchronized (lock) {
             job = next;
             also.run();
+            left = reserve(old);   // the worker may take the next one at once: the old one must be found by jobs()
         }
-        publish(old);
+        if (left) write(old);
         publish(next);
     }
 
@@ -129,17 +131,30 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
      * in the list, and this is done again until the words are written.
      */
     void publish(J j) {
-        if (j == null || j.discarded) return;
+        if (reserve(j)) write(j);
+    }
+
+    /** Adds the job to those to be written; false if there is nothing to do or it is on its way. */
+    private boolean reserve(J j) {
+        if (j == null) return false;
         synchronized (pending) {
-            if (!j.queued.compareAndSet(false, true)) return;
+            if (j.discarded) {
+                if (!j.queued.get() && !j.retrying) pending.remove(j);
+                return false;
+            }
+            if (!j.queued.compareAndSet(false, true)) return false;
             pending.add(j);
+            return true;
         }
+    }
+
+    private void write(J j) {
         outside.queue(j.key, () -> {
             try {
                 synchronized (FolderCopy.lock(j.file)) {
                     j.queued.set(false);
                     if (j.discarded) return;
-                    if (j.unsaved) save(j);
+                    save(j);   // waits for the worker if it is writing right now: that may fail
                     if (j.failed) return;   // the folder is asked after the words are safe: it may not answer
                     if (j.folder != null && j.folder.save(() -> j.discarded) == FolderCopy.Result.GONE) {
                         synchronized (j) { j.discarded = true; }
@@ -156,19 +171,15 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
 
     private void letGo(J j) {
         synchronized (pending) {
-            if (j.queued.get()) return;
+            if (j.queued.get() || j.retrying) return;   // until the next try comes the job must be found by jobs()
             if (!j.failed || j.discarded) {
                 pending.remove(j);
                 return;
             }
-            if (j.retrying) return;
             j.retrying = true;
         }
         outside.later(() -> {
-            synchronized (pending) {
-                j.retrying = false;
-                if (j.discarded) pending.remove(j);
-            }
+            synchronized (pending) { j.retrying = false; }
             publish(j);
         }, RETRY_MS);
     }
@@ -188,8 +199,10 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
     }
 
     /** Writes the words of the book listened to last. */
-    void keep() {
-        J j = worked;
+    void keep() { keep(worked); }
+
+    /** Writes the words of a book that may be not open any more. */
+    void keep(J j) {
         save(j);
         if (j != job) publish(j);
     }

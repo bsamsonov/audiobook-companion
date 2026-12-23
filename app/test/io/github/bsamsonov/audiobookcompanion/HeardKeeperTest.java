@@ -152,6 +152,9 @@ final class HeardKeeperTest {
                 fullDiskAtTheChange();
                 retriesStop();
                 openedAgainBeforeTheRetry();
+                savedBeforeTheRetry();
+                failsWhileTheFolderWaits();
+                closedMeanwhile();
                 deletedFromFolder();
                 discarded();
                 folderNotRead();
@@ -481,6 +484,69 @@ final class HeardKeeperTest {
         eq(5_000L, sound.covered());
         w.pass(10_000, b);
         eq(2, w.writes);
+    }
+
+    /** The worker has written the words before the next try comes: the old job is still known, and writes nothing over the new one. */
+    private static void savedBeforeTheRetry() throws IOException {
+        World w = new World();
+        Book a = opened(w), b = book();
+        a.hear(5_000);
+        w.full = true;
+        w.open(b);
+        w.run();
+        w.full = false;
+        w.time += 1_000;   // the main thread is late with the next try
+        w.keeper.keep();
+        w.keeper.working(b);
+        w.run();
+        eq(5_000L, a.saved());
+        eq(true, w.keeper.jobs().contains(a));
+        w.restore(a, empty());
+        eq(true, a.discarded);
+        w.pass(2_000, b);
+        eq(false, w.keeper.jobs().contains(a));
+    }
+
+    /** The worker is writing when the folder is to be copied, and cannot finish: the words are written later. */
+    private static void failsWhileTheFolderWaits() throws Exception {
+        World w = new World();
+        Book a = opened(w), b = book();
+        a.hear(5_000);
+        w.full = true;
+        Thread folder = new Thread(() -> {
+            for (Runnable task; (task = w.tasks.poll()) != null;) task.run();
+        });
+        w.duringWrite = () -> {
+            w.duringWrite = () -> {};
+            w.open(b);
+            folder.start();
+            while (folder.getState() != Thread.State.BLOCKED && folder.isAlive()) Thread.onSpinWait();
+        };
+        w.keeper.save(a);
+        folder.join();
+        w.keeper.working(b);
+        w.full = false;
+        w.pass(1_000, b);
+        eq(5_000L, a.saved());
+        eq(5_000L, a.copied());
+    }
+
+    /** Another book is opened before the worker writes what it has learned about this one. */
+    private static void closedMeanwhile() throws IOException {
+        for (boolean full : new boolean[]{true, false}) {
+            World w = new World();
+            Book a = opened(w), b = book();
+            w.open(b);
+            w.run();
+            a.hear(5_000);
+            w.full = full;
+            w.keeper.keep(a);
+            w.keeper.working(b);
+            w.full = false;
+            w.pass(1_500, b);
+            eq(5_000L, a.saved());
+            eq(5_000L, a.copied());
+        }
     }
 
     /** DATA-02: the words are forgotten, and what the model still has on its way does not bring them back. */
