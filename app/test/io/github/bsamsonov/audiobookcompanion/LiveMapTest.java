@@ -48,6 +48,8 @@ public final class LiveMapTest {
         quotedBefore();
         quotedInOtherStretches();
         repeated();
+        agreement();
+        foundInDoubt();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -538,6 +540,105 @@ public final class LiveMapTest {
             map.update(s, run, (i - 2960) * 500L, false);
         }
         check(map.find(2005) != null && map.givenUp() == 0, "the sample stays");
+    }
+
+    /** Both places the voice is followed from come together: which one is right is told by the words before that. */
+    static void agreement() {
+        // A quotation heard before, from near the start: the book is read from its first word on
+        LiveMap map = map();
+        LiveMap.Stretch s = map.begin(0, 0);
+        MapRun run = map.run(0, 0);
+        run.add(say(100, 140, 0));
+        map.update(s, run, 40_000, false);
+        run = map.run(0, 40_000);
+        s = map.begin(0, 40_000);
+        for (int i = 0; i < 1000; i += 40) {
+            run.add(say(i, i + 40, 40_000 + i * 500L));
+            map.update(s, run, 60_000 + i * 500L, false);
+        }
+        check(map.givenUp() > 0 && run.size() >= 880 && map.snapshot().size() == run.size(), "the book from its start: " + run.size());
+        check(!run.lost(), "followed from one place");
+        // The same with a quotation in this stretch, and one heard after it that bounds the text
+        for (int end : new int[]{100, 105, 120}) {
+            map = map();
+            s = map.begin(2, 0);
+            run = map.run(2, 0);
+            run.add(say(end, end + 40, 0));
+            map.update(s, run, 20_000, false);
+            run = map.run(0, 0);
+            s = map.begin(0, 0);
+            run.add(say(40, 80, 0));
+            for (int i = 0; i < 600; i += 40) {
+                run.add(say(i, i + 40, 20_000 + i * 500L));
+                map.update(s, run, 40_000 + i * 500L, false);
+            }
+            for (int word : new int[]{0, 50, 110, 500}) {
+                check(new LiveMap.Point(0, 20_000 + word * 500L).equals(map.timeOf(word)), end + ": time of " + word + ": " + map.timeOf(word));
+            }
+        }
+        // A sample that the text goes on after: the words both places share say nothing against it, whatever pieces they come in
+        for (int piece : new int[]{20, 40}) {
+            map = map();
+            s = map.begin(0, 0);
+            run = map.run(0, 0);
+            run.add(say(170, 190, 0));
+            map.update(s, run, 10_000, false);
+            run = map.run(0, 10_000);
+            s = map.begin(0, 10_000);
+            for (int i = 0; i < 160; i += 40) run.add(say(i, i + 40, 10_000 + i * 500L));
+            for (int i = 190; i < 390; i += piece) {
+                run.add(say(i, i + piece, 10_000 + i * 500L));
+                map.update(s, run, 20_000 + i * 500L, false);
+            }
+            check(map.givenUp() == 0 && map.timeOf(170).equals(new LiveMap.Point(0, 0)), piece + ": the sample stays");
+        }
+        // Said again at once, and made out a little better or worse, or with another last word: the first time stays
+        for (int missed : new int[]{0, 1, 2, 3}) {
+            for (int again : new int[]{920, 960, 990}) {
+                run = map().run(0, 0);
+                for (int i = 0; i < 1000; i += 40) run.add(i >= 920 ? without(say(i, i + 40, i * 500L), 7, missed) : say(i, i + 40, i * 500L));
+                long at = 500_000;
+                for (int i = again; i < 1000; i += 40) run.add(say(i, Math.min(1000, i + 40), at + (i - again) * 500L));
+                at += (1000 - again) * 500L;
+                for (int i = 1000; i < 1200; i += 40) run.add(say(i, i + 40, at + (i - 1000) * 500L));
+                inOrder(run);
+                check(!run.moved() && !run.lost(), missed + ", " + again + ": the first time stays");
+            }
+        }
+    }
+
+    /** The same words, some of them not made out: so many of each {@code every}. */
+    static HeardWords without(HeardWords w, int every, int count) {
+        HeardWords left = new HeardWords();
+        for (int i = 0; i < w.size; i++) left.add(i % every < count && i % every % 2 == 0 ? -1 : w.ids[i], w.times[i]);
+        return left;
+    }
+
+    /** The first file of the book ends before it outweighs a quotation heard earlier; the next one does, and both have their words. */
+    static void foundInDoubt() {
+        for (int quote : new int[]{5000, 300}) {
+            LiveMap map = map();
+            LiveMap.Stretch s = map.begin(0, 0);
+            MapRun run = map.run(0, 0);
+            run.add(say(quote, quote + 40, 0));
+            map.update(s, run, 100_000, true);
+            run = map.run(1, 0);
+            s = map.begin(1, 0);
+            for (int i = 0; i < 120; i += 40) {
+                run.add(say(i, i + 40, i * 500L));
+                map.update(s, run, 20_000 + i * 500L, i == 80);
+            }
+            check(map.givenUp() == 0 && map.find(quote) != null, "not enough yet");
+            run = map.run(2, 0);
+            s = map.begin(2, 0);
+            for (int i = 120; i < 1000; i += 40) {
+                run.add(say(i, i + 40, (i - 120) * 500L));
+                map.update(s, run, 20_000 + (i - 120) * 500L, false);
+            }
+            check(map.givenUp() > 0, "the quotation is given up");
+            check(new LiveMap.Point(1, 25_000).equals(map.timeOf(50)), "the words of the first file: " + map.timeOf(50));
+            check(new LiveMap.Point(2, 190_000).equals(map.timeOf(500)), "and of the next: " + map.timeOf(500));
+        }
     }
 
     /** A part of the text read already is said again: it is not a reason to give anything up, and the book goes on. */

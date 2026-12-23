@@ -18,6 +18,9 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     static final class Stretch extends Listened.Stretch {
         private long[] times = {};
         private int[] places = {};
+        /** Words found in a stretch that has no others, but contradicted by those of the stretches around. Not written to the file. */
+        private long[] doubtfulTimes = {};
+        private int[] doubtful = {};
 
         private Stretch(int file, long from) { super(file, from); }
     }
@@ -65,10 +68,35 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
             s.times[i] = run.time(i);
             s.places[i] = run.place(i);
         }
+        MapRun doubtful = run.size() == 0 ? run.doubtful() : null;
+        int size = doubtful == null ? 0 : doubtful.size();
+        s.doubtfulTimes = new long[size];
+        s.doubtful = new int[size];
+        for (int i = 0; i < size; i++) {
+            s.doubtfulTimes[i] = doubtful.time(i);
+            s.doubtful[i] = doubtful.place(i);
+        }
         run.giveUpOthers();
         s.to = Math.max(s.to, to);
         s.toEnd = toEnd;
         rebuild();
+    }
+
+    /** What contradicted the doubtful words may be given up: those that fit in now are found. */
+    private void believe() {
+        int low = -1;
+        for (int i = 0; i < stretches.size(); i++) {
+            Stretch s = stretches.get(i);
+            if (s.places.length == 0 && s.doubtful.length > 0 && s.doubtful[0] > low) {
+                int high = book.size();
+                for (int k = stretches.size() - 1; k > i; k--) if (stretches.get(k).places.length > 0) high = stretches.get(k).places[0];
+                if (s.doubtful[s.doubtful.length - 1] < high) {
+                    s.times = s.doubtfulTimes;
+                    s.places = s.doubtful;
+                }
+            }
+            if (s.places.length > 0) low = s.places[s.places.length - 1];
+        }
     }
 
     /** A new run for the audio from this place on: the words before and after it bound the part of the book it looks in. */
@@ -107,6 +135,21 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
             }
         }
 
+        @Override public int against(int first, int last, int[] places, int size) {
+            synchronized (LiveMap.this) {
+                int count = 0;
+                for (Stretch s : before) count += without(s, from(s, first), s.places.length, places, size);
+                for (Stretch s : after) count += without(s, 0, from(s, last + 1), places, size);
+                return count;
+            }
+        }
+
+        private int without(Stretch s, int from, int to, int[] places, int size) {
+            int count = 0;
+            for (int i = from; i < to; i++) if (Arrays.binarySearch(places, 0, size, s.places[i]) < 0) count++;
+            return count;
+        }
+
         @Override public int after(int last) {
             synchronized (LiveMap.this) {
                 for (Stretch s : after) {
@@ -122,7 +165,9 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
                 boolean changed = false;
                 for (Stretch s : before) changed |= keep(s, 0, from(s, first));
                 for (Stretch s : after) changed |= keep(s, from(s, last + 1), s.places.length);
-                if (changed) givenUp++;
+                if (!changed) return;
+                givenUp++;
+                believe();
             }
         }
 

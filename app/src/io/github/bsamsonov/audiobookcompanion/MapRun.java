@@ -44,6 +44,8 @@ final class MapRun {
     interface Others {
         /** How many of them cannot be right if the stretch has the words of the book from first to last. */
         int against(int first, int last);
+        /** The same, without the words that are among these places, in order. */
+        int against(int first, int last, int[] places, int size);
         /** The first word heard after the stretch that comes after this one in the book; the size of the book if there is none. */
         int after(int last);
         /** Gives up those that cannot be right. */
@@ -52,6 +54,7 @@ final class MapRun {
 
     private static final Others NONE = new Others() {
         @Override public int against(int first, int last) { return 0; }
+        @Override public int against(int first, int last, int[] places, int size) { return 0; }
         @Override public int after(int last) { return Integer.MAX_VALUE; }
         @Override public void giveUp(int first, int last) {}
     };
@@ -67,6 +70,8 @@ final class MapRun {
     private MapRun other;
     /** The number of words found here when it was lost. */
     private int lostAt;
+    /** The other place will be believed when enough words are found there. */
+    private boolean waiting;
     private boolean moved;
     /** The next word expected; -1 when the place is not known. */
     private int next;
@@ -105,6 +110,8 @@ final class MapRun {
     int place(int i) { return places[i]; }
     /** Whether the voice is followed from another place too. */
     boolean lost() { return other != null; }
+    /** Another place where enough words are found to be true, though it could not be believed yet; null if there is none. */
+    MapRun doubtful() { return other != null && other.size >= ENOUGH ? other : null; }
     /** Whether a place believed before was given up: then words of the other stretches may contradict those found here. */
     boolean moved() { return moved; }
     /** Gives up the words of the other stretches that contradict those found here. */
@@ -123,39 +130,50 @@ final class MapRun {
             rest.removeFirst(tail);
             other.add(rest);
         }
-        if (other != null) {
-            int agreed = found ? agreed() : 0;
-            if (move(agreed)) return true;
-            if (agreed > 0 || found && size - lostAt >= other.size) other = null;   // the voice is back
-        }
+        if (other != null && (move() || found && back())) other = null;
         return found || next >= 0 && piece.size < FEW;
     }
 
-    /** How many of the last words found here are found at the same places from the other one too: from there on both are right. */
-    private int agreed() {
-        if (size == 0) return 0;
-        int i = size - 1, j = Arrays.binarySearch(other.places, 0, other.size, places[i]), count = 0;
-        while (i >= 0 && j >= 0 && places[i] == other.places[j] && times[i] == other.times[j]) {
-            i--;
-            j--;
-            count++;
-        }
-        return count;
+    /** Whether the voice need not be followed from the other place any more. */
+    private boolean back() {
+        if (size - lostAt >= other.size) return true;
+        // Both have come to the same word, and nothing keeps this one from going on
+        return other.size > 0 && times[size - 1] == other.times[other.size - 1] && places[size - 1] == other.places[other.size - 1]
+                && high - places[size - 1] > DRIFT && !waiting;
     }
 
     /**
-     * Goes over to the other place if it outweighs all that contradicts it. agreed: so many words are found from both. Then no more
-     * will tell which is right, and the one with more words before them is.
+     * Goes over to the other place if it outweighs all that contradicts it. Both may come to the same place: from the first word
+     * they share on both are right, and only the words before it, and those one of them has after the other stopped, tell which is.
      */
-    private boolean move(int agreed) {
-        if (other.size - agreed < ENOUGH) return false;
+    private boolean move() {
+        waiting = false;
+        if (other.size < ENOUGH) return false;
         int first = other.places[0], last = other.places[other.size - 1], keep = 0;
         while (keep < size && places[keep] < first && times[keep] < other.times[0]) keep++;
+        int mine = size - keep, theirs = other.size;
+        boolean earlier = false;
+        for (int i = keep, j = 0; i < size && j < other.size;) {
+            if (times[i] == other.times[j] && places[i] == other.places[j]) {
+                long end = Math.min(times[size - 1], other.times[other.size - 1]);
+                mine = i - keep + size - until(times, size, end);
+                theirs = j + other.size - until(other.times, other.size, end);
+                earlier = places[keep] - first > DRIFT;
+                break;
+            }
+            if (times[i] <= other.times[j]) i++;
+            else j++;
+        }
         int against = others.against(first, last);
-        if (against > 0 && other.size < ENOUGH_FOR_OTHERS) return false;
-        if (other.size - agreed <= (agreed > 0 ? 1 : OUTWEIGHS) * (size - keep - agreed) + OUTWEIGHS * against) return false;
+        // No more words will tell which is right once both go on together. The one that has more before is, if it is not the same said again
+        if (theirs < ENOUGH || theirs <= (earlier ? 1 : OUTWEIGHS) * mine + OUTWEIGHS * against) return false;
+        if (against > 0 && theirs < ENOUGH_FOR_OTHERS) {
+            // The words both share tell nothing against the others, unless those are heard here too
+            if (2 * others.against(first, last, other.places, other.size) >= against) return false;
+            waiting = other.size < ENOUGH_FOR_OTHERS;
+            if (waiting) return false;
+        }
         MapRun to = other;
-        other = null;
         size = keep;
         for (int i = 0; i < to.size; i++) put(to.times[i], to.places[i]);
         settled = keep + to.settled;
@@ -166,6 +184,13 @@ final class MapRun {
         high = Math.min(book.size(), others.after(last));
         moved = true;
         return true;
+    }
+
+    /** So many of the times are not after this one. */
+    private static int until(long[] times, int size, long ms) {
+        int i = size;
+        while (i > 0 && times[i - 1] > ms) i--;
+        return i;
     }
 
     /** Looks for the words of the next piece; false if they are not found. */
