@@ -1144,7 +1144,7 @@ public class ReadAlongActivity extends ThemedActivity {
         movesWhenAsked = player.moves();
         setAutoScroll(false);
         overlay.setVisibility(View.GONE);
-        maker.find(l.live.book().indexFrom(p.block, p.offset), at -> {
+        boolean asked = maker.find(l.live.book().indexFrom(p.block, p.offset), at -> {
             boolean resume = playWhenFound;
             playWhenFound = false;
             if (destroyed || loaded != l || player.moves() != movesWhenAsked) return;
@@ -1163,6 +1163,11 @@ public class ReadAlongActivity extends ThemedActivity {
             liveChanged();
             seekTo(new long[]{at.file(), at.ms()}, resume, p);
         });
+        if (!asked) {   // the map has just been deleted
+            boolean resume = playWhenFound;
+            playWhenFound = false;
+            searchedInVain(resume);
+        }
         updateControls();
     }
 

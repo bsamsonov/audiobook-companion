@@ -282,14 +282,15 @@ final class MapMaker {
     String trouble(int file) { return job == null ? null : job.troubles.why(file); }
     boolean finding() { return search != null; }
 
-    /** Listens here and there until the word is found; the answer is null if it is not. A newer search or a cancel drops it. */
-    void find(int word, Consumer<LiveMap.Point> answer) {
-        if (job == null || job.discarded) return;
+    /** Listens here and there until the word is found; the answer is null if it is not. A newer search or a cancel drops it. False: no search, no answer. */
+    boolean find(int word, Consumer<LiveMap.Point> answer) {
+        if (job == null || job.discarded) return false;
         awake.acquire(SEARCH_AWAKE_MS);   // the book is paused meanwhile, and the screen may go dark
         synchronized (lock) {
             search = new Search(job, word, answer);
             lock.notifyAll();
         }
+        return true;
     }
 
     void cancelFind() {
