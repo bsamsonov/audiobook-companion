@@ -153,7 +153,7 @@ final class ReadAlongPlayer {
 
     boolean playing() { return wantPlay && !lostTransient; }
     boolean wanted() { return wantPlay; }
-    boolean ended() { return place.ended(); }
+    boolean ended() { return place.ended(duration()); }
     /** See {@link PlayerPlace#moves}. */
     int moves() { return place.moves(); }
     /** See {@link PlayerPlace#jumps}. */
@@ -211,7 +211,7 @@ final class ReadAlongPlayer {
             return;
         }
         error = "";
-        if (place.play(ms(), duration())) release();
+        if (place.play(duration())) release();
         wantPlay = true;
         lostTransient = false;
         if (mp == null) prepare();
@@ -443,7 +443,7 @@ final class ReadAlongPlayer {
             if (mp != p) return;
             prepared = true;
             // A file without an index: its length is known only now. So is the end of the book for a Play that came before
-            if (!place.resolve(p.getDuration()) || wantPlay && place.startOver(place.ms(), duration())) {
+            if (!place.resolve(p.getDuration()) || wantPlay && place.startOver(duration())) {
                 prepare();
                 return;
             }

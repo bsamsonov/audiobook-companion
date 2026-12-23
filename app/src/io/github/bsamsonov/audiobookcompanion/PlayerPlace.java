@@ -6,26 +6,34 @@ package io.github.bsamsonov.audiobookcompanion;
  * own place. Main thread only.
  */
 final class PlayerPlace {
+    /** Another player or phone may measure the same file a little longer or shorter. */
+    private static final long END_MS = 100;
+    private static final long MOVED = -1;
+
+    /** Where the book stood before a jump. */
+    private record Stand(int file, long ms, boolean ended, long saved) {}
+
     private int files;
     /** The file in the player (or being prepared) and the place in it that is yet to be reached. */
     private int file;
     private long ms;
     /**
      * Set: the place is given relative to a file whose length is not known yet; the jumps made meanwhile add up in it.
-     * Only ever set together with {@link #rollback}.
+     * Only ever set together with {@link #before}.
      */
     private Relative pending;
     /**
      * Set by a jump into another file until that file is prepared: the place is not saved meanwhile, and if the file cannot be
-     * played the book goes back to where it stood before the jump ({@link #settledFile}, {@link #settledMs}).
+     * played the book goes back there.
      */
-    private boolean rollback;
-    private int settledFile;
-    private long settledMs;
+    private Stand before;
     /** The last file has ended: Play starts the book from the beginning. */
     private boolean ended;
-    /** The place is as it was saved, not played on or moved by the reader: if it is the end of the book, the book has ended earlier. */
-    private boolean kept;
+    /**
+     * The time as it was saved, {@link #MOVED} once the book has gone to another file or been moved by the reader: if it is the end of the book,
+     * the book has ended earlier. The player may have brought {@link #ms} within a shorter length since.
+     */
+    private long saved = MOVED;
     private int moves;
     private int jumps;
 
@@ -35,9 +43,9 @@ final class PlayerPlace {
         file = place.file();
         ms = place.ms();
         pending = null;
-        rollback = false;
+        before = null;
         ended = false;
-        kept = true;
+        saved = ms;
     }
 
     /** No book. */
@@ -46,7 +54,11 @@ final class PlayerPlace {
     int file() { return file; }
     /** The place asked for; the player itself knows the one it has reached. */
     long ms() { return ms; }
-    boolean ended() { return ended; }
+    /** The book stands at its end, also since an earlier run of the app. {@code length} is 0 while not known. */
+    boolean ended(long length) {
+        // A length far from the place is of a file not all there, or of a player that does not know all of it: not the end
+        return ended || saved > 0 && length > 0 && file == files - 1 && Math.abs(saved - length) <= END_MS;
+    }
     /** Counts the commands that move the voice (play, seeks): the card tells by it if the reader moved the book meanwhile. */
     int moves() { return moves; }
     /** Counts only the changes of the place, also the one back after a file that did not open; a play from the same place is none. */
@@ -55,59 +67,55 @@ final class PlayerPlace {
     Relative pending() { return pending; }
 
     /** The place to save; null while a jump is on its way: it is not known or not playable yet. */
-    BookPlaces.Place toSave(long here) { return files == 0 || rollback ? null : new BookPlaces.Place(file, here); }
+    BookPlaces.Place toSave(long here) { return files == 0 || before != null ? null : new BookPlaces.Place(file, here); }
 
     /** The player goes away or starts over at this place of the file. */
     void at(long here) { ms = here; }
 
     /** Play is pressed. True: the book starts from the beginning, and its first file is to be opened. {@code length} is 0 while not known. */
-    boolean play(long here, long length) {
+    boolean play(long length) {
         moves++;
-        return startOver(here, length);
+        return startOver(length);
     }
 
-    /** The same for a Play that came before the length was known. */
-    boolean startOver(long here, long length) {
-        // A length far from the place is of a player that does not know the whole file: not the end
-        boolean over = ended || kept && file == files - 1 && here > 0 && length > 0 && Math.abs(here - length) < FolderPlace.SAME_MS;
-        if (over || length > 0) kept = false;
-        if (!over) return false;
+    /** The same for a Play that came before the length was known. If the first file does not open, the book stays at its end. */
+    boolean startOver(long length) {
+        if (!ended(length)) return false;
+        markJump(ms);
         jumps++;
         ended = false;
         file = 0;
         ms = 0;
-        pending = null;
+        saved = MOVED;
         return true;
     }
 
-    /** {@code saved}: the place is already the saved one and stays also if its file cannot be opened now. */
-    void seek(int f, long to, long here, boolean saved) {
+    /** {@code known}: the place is already the saved one and stays also if its file cannot be opened now. */
+    void seek(int f, long to, long here, boolean known) {
         moves++;
         jumps++;
-        ended = false;
         pending = null;
-        if (saved && (f != file || rollback)) {   // also with a jump into this file still on its way
-            settledFile = f;
-            settledMs = to;
-            rollback = true;
+        if (known && (f != file || before != null)) {   // also with a jump into this file still on its way
+            before = new Stand(f, to, false, to);
         } else if (f != file) {   // the same file still opening: its place is the one asked for now
             markJump(here);
         }
+        ended = false;
         file = f;
         ms = to;
-        kept = saved;
+        saved = known ? to : MOVED;
     }
 
     /** To a place in the file of {@code r} that is found when its length is known (see {@link #resolve}). */
     void seek(Relative r, long here) {
         moves++;
         jumps++;
-        ended = false;
         markJump(here);
+        ended = false;
         file = r.file;
         ms = 0;
         pending = r;
-        kept = false;
+        saved = MOVED;
     }
 
     /** One more jump before the file of the last one is ready; false if none is waiting. */
@@ -121,10 +129,7 @@ final class PlayerPlace {
 
     /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */
     private void markJump(long here) {
-        if (rollback) return;
-        settledFile = file;
-        settledMs = here;
-        rollback = true;
+        if (before == null) before = new Stand(file, here, ended, saved);
     }
 
     /** The length of the file is known. False: the file is short and the rest of the jump is in another one, to be opened now. */
@@ -139,15 +144,15 @@ final class PlayerPlace {
 
     /** The file is ready to play. True: it is the one of a jump, whose place may be kept now. */
     boolean opened() {
-        boolean jumped = rollback;
-        rollback = false;
+        boolean jumped = before != null;
+        before = null;
         return jumped;
     }
 
     /** The file has been played to its end. True: the next one is to be opened; false: the place stays at the end of the book. */
     boolean finished(long length) {
         pending = null;
-        kept = false;
+        saved = MOVED;
         if (file + 1 < files) {
             file++;
             ms = 0;
@@ -160,11 +165,13 @@ final class PlayerPlace {
 
     /** The file cannot be played, so the jump into it was never made: back to the place before it. */
     void failed() {
-        if (rollback) {
+        if (before != null) {
             jumps++;
-            file = settledFile;
-            ms = settledMs;
-            rollback = false;
+            file = before.file;
+            ms = before.ms;
+            ended = before.ended;
+            saved = before.saved;
+            before = null;
         }
         pending = null;
     }
