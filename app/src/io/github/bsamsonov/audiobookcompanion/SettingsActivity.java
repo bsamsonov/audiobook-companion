@@ -106,12 +106,12 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
         getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE).edit().putFloat(PREF_FONT, sp).apply();
     }
 
-    /** Convert the old pixel size once, even for readers who used the old default of 65 px. */
+    /** The first reading saves the size: 22 sp, or once converted what an earlier version saved in pixels. */
     static float readTextSize(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
         if (prefs.contains(PREF_FONT)) return prefs.getFloat(PREF_FONT, 20f);
-        int pixels = Math.max(40, Math.min(120, prefs.getInt("font_px", 65)));
-        float sp = Ui.pixelsToSp(context, pixels);
+        Integer pixels = prefs.contains("font_px") ? prefs.getInt("font_px", 0) : null;
+        float sp = FontSize.first(pixels, px -> Ui.pixelsToSp(context, px));
         prefs.edit().remove("font_px").putFloat(PREF_FONT, sp).apply();
         return sp;
     }

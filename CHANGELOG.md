@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- After a word card is closed without listening, another phone no longer asks where to continue only because the voice went back to the start of a long sentence.
+- A damaged or unreadable text file in the book folder no longer keeps the audio from playing; the app says that the text was not read.
+- On a new installation the text of a book is 22 sp on every screen; before, it was much larger on tablets. A size already in use does not change.
+
 ## 0.2.0 (2026-12-23)
 
 - The listening position is also kept in the book folder: it survives a new installation and goes to another device with the folder.
