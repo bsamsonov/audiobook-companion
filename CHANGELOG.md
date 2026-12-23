@@ -11,6 +11,7 @@
 - No pause between two files while the phone sleeps with the screen off.
 - The message about a file that could not be played goes away when it plays again.
 - When the speech model could not be loaded, the next Play or jump tries again.
+- The dictionary finds abbreviations such as `etc.` and `et al.`; an English book with a few Russian letters and no declared language is no longer taken for a Russian one.
 
 ## 0.1.0 (2026-12-22)
 
