@@ -1,10 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A book left at its end starts from the beginning with the first Play also after the app has been closed; before, the first press played nothing.
+
 ## 0.3.1 (2026-12-23)
 
 - The download of the speech model goes on by itself after a silent server or a broken connection, and waits longer for an answer; before, it could stop at 98 % and had to be started again by hand.
 - Old text files with vertical tabs open again. A damaged file named as a web page gives a message instead of broken text.
-- A book left at its end starts from the beginning with the first Play also after the app has been closed; before, the first press played nothing.
 
 ## 0.3.0 (2026-12-23)
 
