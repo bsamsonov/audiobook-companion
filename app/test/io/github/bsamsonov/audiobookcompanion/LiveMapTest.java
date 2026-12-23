@@ -49,7 +49,7 @@ public final class LiveMapTest {
         quotedInOtherStretches();
         repeated();
         agreement();
-        foundInDoubt();
+        shortFile();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -592,6 +592,15 @@ public final class LiveMapTest {
             }
             check(map.givenUp() == 0 && map.timeOf(170).equals(new LiveMap.Point(0, 0)), piece + ": the sample stays");
         }
+        // A quotation from the very start, a few words after the first one
+        for (int quote : new int[]{4, 10, 12}) {
+            run = map().run(0, 0);
+            run.add(say(quote, quote + 40, 0));
+            run.add(unknown(40, 20_000));
+            for (int i = 0; i < 400; i += 40) run.add(say(i, i + 40, 40_000 + i * 500L));
+            inOrder(run);
+            check(run.time(0) == 40_000 && run.place(0) == 0 && !run.lost(), quote + ": from the first word on");
+        }
         // Said again at once, and made out a little better or worse, or with another last word: the first time stays
         for (int missed : new int[]{0, 1, 2, 3}) {
             for (int again : new int[]{920, 960, 990}) {
@@ -614,8 +623,8 @@ public final class LiveMapTest {
         return left;
     }
 
-    /** The first file of the book ends before it outweighs a quotation heard earlier; the next one does, and both have their words. */
-    static void foundInDoubt() {
+    /** The first file of the book ends before it outweighs a quotation heard earlier: its words have no time. Those of the next one have. */
+    static void shortFile() {
         for (int quote : new int[]{5000, 300}) {
             LiveMap map = map();
             LiveMap.Stretch s = map.begin(0, 0);
@@ -636,7 +645,7 @@ public final class LiveMapTest {
                 map.update(s, run, 20_000 + (i - 120) * 500L, false);
             }
             check(map.givenUp() > 0, "the quotation is given up");
-            check(new LiveMap.Point(1, 25_000).equals(map.timeOf(50)), "the words of the first file: " + map.timeOf(50));
+            check(map.timeOf(50) == null, "no wrong time for the words of the first file: " + map.timeOf(50));
             check(new LiveMap.Point(2, 190_000).equals(map.timeOf(500)), "and of the next: " + map.timeOf(500));
         }
     }

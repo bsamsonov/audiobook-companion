@@ -110,8 +110,6 @@ final class MapRun {
     int place(int i) { return places[i]; }
     /** Whether the voice is followed from another place too. */
     boolean lost() { return other != null; }
-    /** Another place where enough words are found to be true, though it could not be believed yet; null if there is none. */
-    MapRun doubtful() { return other != null && other.size >= ENOUGH ? other : null; }
     /** Whether a place believed before was given up: then words of the other stretches may contradict those found here. */
     boolean moved() { return moved; }
     /** Gives up the words of the other stretches that contradict those found here. */
@@ -158,7 +156,9 @@ final class MapRun {
                 long end = Math.min(times[size - 1], other.times[other.size - 1]);
                 mine = i - keep + size - until(times, size, end);
                 theirs = j + other.size - until(other.times, other.size, end);
-                earlier = places[keep] - first > DRIFT;
+                // Said again right after the words before it, the first few may only be made out better this time
+                boolean again = keep > 0 && first - places[keep - 1] <= DRIFT;
+                earlier = places[keep] - first > (again ? DRIFT : 0);
                 break;
             }
             if (times[i] <= other.times[j]) i++;
