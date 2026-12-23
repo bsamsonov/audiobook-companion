@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static io.github.bsamsonov.audiobookcompanion.FolderPlace.Choice.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
@@ -32,6 +33,11 @@ final class FolderPlaceTest {
 
     private static FolderPlace.Copy parsed(String text) {
         return FolderPlace.parse("id", text.getBytes(StandardCharsets.UTF_8)).copy();
+    }
+
+    /** The folder with these files; copy: null if the place is not among them. */
+    private static FolderPlace.Look look(FolderPlace.Copy copy, List<String> listed) {
+        return new FolderPlace.Look(new FolderPlace.Found(copy == null ? null : "id", copy, false), Set.copyOf(listed), copy == null);
     }
 
     private static final class Folder implements FolderCopy.Folder {
@@ -81,7 +87,7 @@ final class FolderPlaceTest {
         FolderPlace.Local still = local(1, 50_300, MINE, "b.mp3", 50_000);
         eq(NOTHING, FolderPlace.choose(still, copy(MINE, 1, 50_000), NAMES));
         eq(TAKE, FolderPlace.choose(still, copy(OTHER, 2, 1), NAMES));
-        eq(WRITE, FolderPlace.choose(still, null, NAMES));   // the file was deleted
+        eq(FORGET, FolderPlace.choose(still, look(null, NAMES), A, NAMES));   // the file was deleted
         FolderPlace.Local moved = local(1, 60_000, MINE, "b.mp3", 50_000);
         eq(WRITE, FolderPlace.choose(moved, copy(MINE, 1, 50_000), NAMES));
         eq(ASK, FolderPlace.choose(moved, copy(OTHER, 2, 1), NAMES));
@@ -159,6 +165,47 @@ final class FolderPlaceTest {
         eq(NOTHING, FolderPlace.choose(moved, partial, NAMES));
     }
 
+    /** The second file at {@code ms}, shared at 50 s. */
+    private static FolderPlace.Local met(long ms, String met) {
+        return new FolderPlace.Local(true, new BookPlaces.Place(1, ms), MINE, MINE, 1, 3, "b.mp3", 50_000, null, met);
+    }
+
+    private static void deleted() throws IOException {
+        FolderPlace.Look none = look(null, NAMES);
+        eq(FORGET, FolderPlace.choose(met(50_300, A), none, A, NAMES));
+        eq(FORGET, FolderPlace.choose(met(45_000, A), none, A, NAMES));   // back to the start of the sentence
+        // Listened to since: the place is newer than the deleted one
+        eq(WRITE, FolderPlace.choose(met(60_000, A), none, A, NAMES));
+        // Not there for another reason: the folder was not read as a whole, the settings came from the backup of another phone, the book has moved
+        eq(WRITE, FolderPlace.choose(met(50_000, A), look(null, List.of("a.mp3", "b.mp3")), A, NAMES));
+        eq(WRITE, FolderPlace.choose(met(50_000, B), none, A, NAMES));
+        eq(WRITE, FolderPlace.choose(met(50_000, FolderPlace.NOT_MET), none, A, NAMES));
+        eq(WRITE, FolderPlace.choose(met(50_000, A), none, null, NAMES));
+        // Damaged, not deleted
+        eq(WRITE, FolderPlace.choose(met(50_000, A), new FolderPlace.Look(new FolderPlace.Found("id", null, false), Set.copyOf(NAMES), false), A, NAMES));
+        // An earlier version left no note: a phone that can write here has written; one that cannot may never have had the file
+        eq(FORGET, FolderPlace.choose(met(50_000, null), none, A, NAMES));
+        eq(WRITE, FolderPlace.choose(met(50_000, null), new FolderPlace.Look(none.found(), none.listed(), false), A, NAMES));
+        eq(WRITE, FolderPlace.choose(met(50_000, null), none, B, NAMES));
+        // The first writing was cut before the file: nothing was shared yet
+        eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_000), Map.of(A, 1L), Map.of(), 0, 0, null, 0), none, A, NAMES));
+        // The file of the place has not arrived
+        eq(NOTHING, FolderPlace.choose(new FolderPlace.Local(true, null, MINE, MINE, 1, 3, "b.mp3", 50_000, null, A), none, A, NAMES));
+
+        // Forgotten: the beginning is not written; any file that comes is taken, also the deleted one
+        FolderPlace.Local forgotten = new FolderPlace.Local(true, new BookPlaces.Place(0, 0), MINE, Map.of(), 0, 0, null, 0, null, FolderPlace.FORGOTTEN);
+        eq(NOTHING, FolderPlace.choose(forgotten, none, A, NAMES));
+        eq(TAKE, FolderPlace.choose(forgotten, look(copy(MINE, 1, 50_000), NAMES), A, NAMES));
+        eq(TAKE, FolderPlace.choose(forgotten, look(copy(OTHER, 1, 50_000), NAMES), A, NAMES));
+        // Listened to again
+        FolderPlace.Local again = new FolderPlace.Local(true, new BookPlaces.Place(0, 9000), MINE, Map.of(), 0, 0, null, 0, null, FolderPlace.FORGOTTEN);
+        eq(WRITE, FolderPlace.choose(again, none, A, NAMES));
+        eq(ASK, FolderPlace.choose(again, look(copy(OTHER, 1, 50_000), NAMES), A, NAMES));
+
+        Folder folder = new Folder();
+        eq(new FolderPlace.Look(new FolderPlace.Found(null, null, false), Set.of("a.mp3"), true), FolderPlace.look(folder));
+    }
+
     private static void format() throws IOException {
         FolderPlace.Copy copy = new FolderPlace.Copy(MINE, 1_790_000_000_000L, 1, 3, 4_000_000, "tab\there\nand \\ там.mp3");
         eq(copy, FolderPlace.parse("id", copy.bytes()).copy());
@@ -200,6 +247,7 @@ final class FolderPlaceTest {
 
     public static void main(String[] args) throws IOException {
         choices();
+        deleted();
         format();
         folder();
         System.out.println("FolderPlaceTest: OK");

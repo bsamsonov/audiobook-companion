@@ -71,6 +71,9 @@ final class TwoPhonesAndroidTest {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         boolean writable = true;
 
+        Folder() { for (String name : NAMES) files.put(name, new byte[1]); }
+
+
         @Override public List<FolderCopy.Document> list() {
             List<FolderCopy.Document> all = new ArrayList<>();
             for (String name : files.keySet()) all.add(new FolderCopy.Document(name, name));
@@ -112,8 +115,12 @@ final class TwoPhonesAndroidTest {
 
         /** The question for the reader, or null. */
         FolderPlace.Copy open() throws IOException {
-            FolderPlace.Copy found = folder.place();
-            if (found != null && choose(found) == FolderPlace.Choice.TAKE) take(found);
+            FolderPlace.Look found = FolderPlace.look(folder);
+            switch (choose(found)) {
+                case TAKE -> take(found.found().copy());
+                case FORGET -> forget();
+                default -> {}
+            }
             BookPlaces.Place place = place();
             file = place.file();
             ms = place.ms();
@@ -121,15 +128,16 @@ final class TwoPhonesAndroidTest {
         }
 
         FolderPlace.Copy check() throws IOException {
-            FolderPlace.Found found = FolderPlace.read(folder);
-            if (found.foreign()) return null;
+            FolderPlace.Look look = FolderPlace.look(folder);
+            if (look.found().foreign()) return null;
             save();
-            FolderPlace.Copy copy = found.copy();
-            switch (choose(copy)) {
+            FolderPlace.Copy copy = look.found().copy();
+            switch (choose(look)) {
+                case FORGET -> forget();
                 case WRITE -> publish(Cut.NONE);
                 case TAKE -> take(copy);
                 case ASK -> { return copy; }
-                default -> {}
+                default -> { if (copy != null) BookPlaces.met(prefs, KEY, id); }
             }
             return null;
         }
@@ -146,9 +154,16 @@ final class TwoPhonesAndroidTest {
             boolean same = FolderPlace.same(place, place());
             if (!same) BookPlaces.save(prefs, KEY, place.file(), place.ms(), names);
             BookPlaces.share(prefs, KEY, copy, names);
+            BookPlaces.met(prefs, KEY, id);
             if (same) return;
             file = place.file();
             ms = place.ms();
+        }
+
+        private void forget() {
+            BookPlaces.forget(prefs, KEY, names);
+            file = 0;
+            ms = 0;
         }
 
         /** Listens up to this place and pauses. */
@@ -160,10 +175,11 @@ final class TwoPhonesAndroidTest {
 
         void publish(Cut cut) throws IOException {
             save();
-            FolderPlace.Found found = FolderPlace.read(folder);
+            FolderPlace.Look look = FolderPlace.look(folder);
+            FolderPlace.Found found = look.found();
             if (found.foreign()) return;
             FolderPlace.Local local = BookPlaces.local(prefs, KEY, names);
-            if (FolderPlace.choose(local, found.copy(), names) != FolderPlace.Choice.WRITE || !folder.writable()) return;
+            if (FolderPlace.choose(local, look, id, names) != FolderPlace.Choice.WRITE || !folder.writable()) return;
             int at = local.place().file();
             FolderPlace.Copy copy = new FolderPlace.Copy(FolderPlace.next(local.seen(), id), ++clock, at, names.size(),
                     local.place().ms(), names.get(at));
@@ -173,14 +189,15 @@ final class TwoPhonesAndroidTest {
             if (cut == Cut.HALF_FILE) folder.files.put(FolderPlace.NAME, Arrays.copyOf(copy.bytes(), copy.bytes().length - 3));
             if (cut != Cut.NONE) return;
             BookPlaces.share(prefs, KEY, copy, names);
+            BookPlaces.met(prefs, KEY, id);
         }
 
         BookPlaces.Place place() { return BookPlaces.read(prefs, KEY, names); }
 
         private void save() { BookPlaces.save(prefs, KEY, file, ms, names); }
 
-        private FolderPlace.Choice choose(FolderPlace.Copy copy) {
-            return FolderPlace.choose(BookPlaces.local(prefs, KEY, names), copy, names);
+        private FolderPlace.Choice choose(FolderPlace.Look look) {
+            return FolderPlace.choose(BookPlaces.local(prefs, KEY, names), look, id, names);
         }
     }
 
@@ -279,12 +296,15 @@ final class TwoPhonesAndroidTest {
         eq(null, p.a.check());
         at(p.a, 1, 500_000);
 
-        // Deleted or cut: the place of the phone stays and is written again
+        // Deleted: the place of the phone is forgotten and not written
         p = new Pair();
-        p.folder.files.clear();
+        p.folder.files.remove(FolderPlace.NAME);
         eq(null, p.b.check());
-        at(p.b, 1, 100_000);
-        folderAt(p.folder, 1, 100_000);
+        at(p.b, 0, 0);
+        eq(null, p.folder.place());
+
+        // Cut: the place of the phone stays and is written again
+        p = new Pair();
         p.folder.files.put(FolderPlace.NAME, Arrays.copyOf(p.folder.files.get(FolderPlace.NAME), 20));
         eq(null, p.a.check());
         at(p.a, 1, 100_000);
@@ -303,6 +323,75 @@ final class TwoPhonesAndroidTest {
         p.folder.writable = false;
         p.a.listen(2, 9000);
         folderAt(p.folder, 1, 100_000);
+    }
+
+    private static void deleted() throws IOException {
+        // Deleted while the book was closed: it opens at the beginning, and nothing is written before it is listened to
+        Pair p = new Pair();
+        byte[] old = p.folder.files.remove(FolderPlace.NAME);
+        eq(null, p.a.open());
+        at(p.a, 0, 0);
+        eq(null, p.a.check());
+        p.a.publish(Cut.NONE);
+        eq(null, p.folder.place());
+        eq(true, BookPlaces.hasPosition(p.a.prefs.getAll(), KEY));   // or the key of the folder could change
+        // Brought back: the place too, on both
+        p.folder.files.put(FolderPlace.NAME, old);
+        eq(null, p.a.check());
+        at(p.a, 1, 100_000);
+        eq(null, p.b.check());
+        folderAt(p.folder, 1, 100_000);
+
+        // Deleted on one phone and listened to there from the beginning: the other one follows, whether it has seen the folder without the file or not
+        for (boolean seen : new boolean[]{false, true}) {
+            p = new Pair();
+            p.folder.files.remove(FolderPlace.NAME);
+            eq(null, p.a.check());
+            if (seen) {
+                eq(null, p.b.check());
+                at(p.b, 0, 0);
+            }
+            p.a.listen(0, 20_000);
+            folderAt(p.folder, 0, 20_000);
+            eq(null, p.b.check());
+            at(p.b, 0, 20_000);
+            // Deleted once more
+            p.folder.files.remove(FolderPlace.NAME);
+            eq(null, p.b.open());
+            at(p.b, 0, 0);
+            eq(null, p.a.check());
+            at(p.a, 0, 0);
+            eq(null, p.folder.place());
+        }
+
+        // Listened to here after the last writing: that place stays
+        p = new Pair();
+        p.folder.files.remove(FolderPlace.NAME);
+        p.a.listen(1, 200_000);
+        folderAt(p.folder, 1, 200_000);
+
+        // A phone that has only met the file, with nothing of its own in it
+        p = new Pair();
+        eq(null, p.b.check());
+        p.folder.files.remove(FolderPlace.NAME);
+        eq(null, p.b.open());
+        at(p.b, 0, 0);
+
+        // The settings of 0.4.0
+        p = new Pair();
+        p.a.prefs.edit().remove(KEY + ".met").apply();
+        p.folder.files.remove(FolderPlace.NAME);
+        eq(null, p.a.open());
+        at(p.a, 0, 0);
+
+        // The settings of another phone, from its backup, in a folder with the audio only
+        p = new Pair();
+        Folder copied = new Folder();
+        Phone restored = new Phone("00000000000000c3", copied, 1);
+        restored.prefs.values.putAll(p.a.prefs.values);
+        eq(null, restored.open());
+        at(restored, 1, 100_000);
+        folderAt(copied, 1, 100_000);
     }
 
     private static void renamed() throws IOException {
@@ -410,6 +499,7 @@ final class TwoPhonesAndroidTest {
         oneAfterAnother();
         bothListened();
         files();
+        deleted();
         renamed();
         interrupted();
         preferencesOf010();
