@@ -23,6 +23,7 @@ import java.util.List;
 final class AddedText {
     /** With so many words heard it is seen whether the text is the right one, and so many of a hundred must be found in it. */
     private static final int ENOUGH_WORDS = 300, FOUND_PERCENT = 20;
+    private static final String UNFINISHED = ".new.tmp";
 
     /** The message is for the reader. */
     static final class Refused extends IOException {
@@ -79,19 +80,52 @@ final class AddedText {
         return new BookWords(texts);
     }
 
+    /** Leaves a sign that a text is being added to this book; it goes away when {@link #add} ends, in whatever way. */
+    static void begin(Context c, String key) { begin(c.getNoBackupFilesDir(), dir(c, key)); }
+
+    static void begin(File noBackup, File dir) {
+        File copy = unfinished(noBackup, dir);
+        copy.getParentFile().mkdirs();
+        try {
+            copy.createNewFile();
+        } catch (IOException e) {
+            android.util.Log.w("AudiobookCompanion", "text to add: " + Trace.of(e));   // add() meets the same trouble and tells it
+        }
+    }
+
+    private static File unfinished(File noBackup, File dir) { return FolderCopy.privateFile(noBackup, dir, UNFINISHED); }
+
+    /**
+     * True if the app was closed while a text was being added, and the text is lost. Tells it once. Only while nothing is being added.
+     * @param again the book whose text is still known and will be added again; null if there is none
+     */
+    static boolean interrupted(Context c, String again) {
+        return interrupted(c.getNoBackupFilesDir(), again == null ? null : dir(c, again));
+    }
+
+    static boolean interrupted(File noBackup, File again) {
+        File[] left = new File(noBackup, "texts").listFiles((d, name) -> name.endsWith(UNFINISHED));
+        boolean lost = false;
+        if (left != null) for (File copy : left) {
+            copy.delete();
+            if (again == null || !copy.equals(unfinished(noBackup, again))) lost = true;
+        }
+        return lost;
+    }
+
     /**
      * Copies the text and finds in it what has been heard so far. Not on the main thread.
      * @param chosen runs just before the text takes its place
      */
     static void add(Context c, String key, HeardText heard, Uri text, Runnable chosen) throws IOException {
-        String name = name(c.getContentResolver(), text);
-        if (BookDocuments.textRank(new BookDocuments.Document("", name, "", 0, -1)) == 99) {
-            throw new Refused(c.getString(R.string.add_not_a_book));
-        }
-        File dir = dir(c, key), copy = FolderCopy.privateFile(c.getNoBackupFilesDir(), dir, ".new.tmp");
-        if (!copy.getParentFile().isDirectory() && !copy.getParentFile().mkdirs()) throw new IOException("no folder");
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
+        File dir = dir(c, key), copy = unfinished(c.getNoBackupFilesDir(), dir);
         try {
+            String name = name(c.getContentResolver(), text);
+            if (BookDocuments.textRank(new BookDocuments.Document("", name, "", 0, -1)) == 99) {
+                throw new Refused(c.getString(R.string.add_not_a_book));
+            }
+            if (!copy.getParentFile().isDirectory() && !copy.getParentFile().mkdirs()) throw new IOException("no folder");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
             try (InputStream in = c.getContentResolver().openInputStream(text); OutputStream out = new FileOutputStream(copy)) {
                 if (in == null) throw new IOException("Cannot open the file");
                 byte[] piece = new byte[1 << 16];   // transferTo() came after Android 10

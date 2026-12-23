@@ -522,6 +522,9 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         updateControls();
         screen = this;
+        if (ADDING.isEmpty() && AddedText.interrupted(this, chosenText == null ? null : textFor)) {
+            new AlertDialog.Builder(this).setMessage(R.string.add_interrupted).setPositiveButton(android.R.string.ok, null).show();
+        }
         addChosenText();
     }
 
@@ -1509,6 +1512,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     private void addText(Loaded l, Uri text) {
         ADDING.add(l.key);
+        AddedText.begin(this, l.key);
         showStatus(getString(R.string.add_checking));
         WORKER.execute(queue(l.access), () -> {
             String error = null;
