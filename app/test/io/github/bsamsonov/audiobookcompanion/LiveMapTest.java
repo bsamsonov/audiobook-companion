@@ -43,6 +43,7 @@ public final class LiveMapTest {
         goesOnAfterTail();
         rejectedStaysRejected();
         goesOnInShortPieces();
+        goesOnOverPieces();
         phraseAgain();
         search();
         searchInPart();
@@ -377,6 +378,32 @@ public final class LiveMapTest {
         check(!run.add(said(20_000, other)), "another text with near words");
         run.add(new HeardWords());
         check(run.size() == 20, "silence after near words: " + run.size());
+        // The words before it are not settled yet
+        run = map().run(0, 0);
+        run.add(said(0, places(0, 20)));
+        run.add(said(10_000, 20, 21, -1, -1, 22, 23, -1, -1, 24, 25, -1, -1, 26, 27, -1, -1, 28, 29, -1, -1, 30, 31, -1, -1, 32, 33, -1, -1, 34, 35,
+                -1, -1, 36, 37, 38, 39));
+        int size = run.size();
+        int[] third = new int[20];
+        java.util.Arrays.fill(third, -1);
+        third[0] = 40;
+        third[1] = 41;
+        check(!run.add(said(40_000, third)), "a third text");
+        run.add(new HeardWords());
+        check(run.size() == size, "silence after two words that fit: " + run.size() + " of " + size);
+    }
+
+    /** The text goes on with the last two words of a piece of other words, and with one word of the next piece. */
+    static void goesOnOverPieces() {
+        MapRun run = map().run(0, 0);
+        run.add(said(0, places(0, 20)));
+        int[] other = new int[17];
+        java.util.Arrays.fill(other, -1);
+        other[15] = 20;
+        other[16] = 21;
+        check(!run.add(said(10_000, other)), "two words of a long piece");
+        run.add(said(18_500, 22));
+        check(run.size() == 23 && run.place(22) == 22, "three words in two pieces: " + run.size());
     }
 
     /** After other words the text goes on in short pieces; what they bring is not lost with the next long one. */

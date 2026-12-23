@@ -142,8 +142,10 @@ final class MapRun {
         if (known) {
             last = after(heard, last[0], count, last[1], to, pairs);
             // The voice goes on after something else where it stopped
-            for (int i = Math.max(old - 1, last[0]); i + 1 < count && last[1] + 1 < to; i++) {
-                if (heard[i] != book.word(last[1]) || heard[i + 1] != book.word(last[1] + 1)) continue;
+            for (int i = last[0]; i + 1 < count; i++) {
+                int run = 0;
+                while (i + run < count && last[1] + run < to && heard[i + run] == book.word(last[1] + run)) run++;
+                if (run < 2 || i + run <= old) continue;   // too few, or known already and not enough
                 after(heard, i, count, last[1], to, pairs);
                 again = true;
                 break;
@@ -154,7 +156,7 @@ final class MapRun {
         // A few common words fit anywhere; a long piece without an anchor, or a short one, needs more of them
         if (fresh * (added >= FEW && anchorJ >= 0 ? 4 : 2) < added || first && (anchorJ < 0 || fresh == 0)) return false;
         // Nothing new: what is found stays, unless one of its sequences has become unique and none of it is lost
-        if (fresh == 0 && (anchorJ < 0 || anchorI > tail || kept + pairs.size() < size)) return false;
+        if (fresh == 0 && (anchorJ < 0 || pairs.get(pairs.size() - 1)[0] >= tail || kept + pairs.size() < size)) return false;
         settled = kept;
         size = kept;   // the words after the last anchor are among the pending ones and matched anew
         for (int[] pair : pairs) put(pending.times[pair[0]], pair[1]);
