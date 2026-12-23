@@ -4,6 +4,7 @@
 
 - The listening position is also kept in the book folder: it survives a new installation and goes to another device with the folder.
 - The contents dialog no longer saves the recognized text as a Markdown file. Files saved before stay where they are.
+- When the access to the folder of a book is lost, the app says so and asks to choose the folder again.
 
 ## 0.1.0 (2026-12-22)
 

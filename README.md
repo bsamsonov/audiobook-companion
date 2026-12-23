@@ -27,7 +27,7 @@ Android 10 or newer is required; making maps on the phone needs a 64-bit ARM pro
 
 ## Put a book on the phone
 
-1. Copy the audio files of a book into a folder on your phone. Put an EPUB or FB2 of the same book there if you have it.
+1. Copy the audio files of a book into a folder on your phone. Put an EPUB or FB2 (also zipped FB2) of the same book there if you have it.
    For several books, use one subfolder per book inside a library folder.
 2. Open the app and tap **Choose a book folder**. For several books, tap **Choose a folder with several books**.
    You can also open a library folder from the first button. Later, use **Books** to switch books or choose another folder.
@@ -38,6 +38,9 @@ Android 10 or newer is required; making maps on the phone needs a 64-bit ARM pro
 To try the app without copying files, tap **Try a sample book**. The app includes five minutes of Arthur Conan Doyle's
 *A Scandal in Bohemia*, read by Ruth Golding for [LibriVox](https://librivox.org/); both the recording and the text are in the
 public domain ([sources](docs/sample-book.md)). The sample is read-only. It keeps your listening position like any other book.
+
+If a folder has only audio, you can add the text later: **Contents** → **+ Add the book: EPUB or FB2**. The book must be
+in English. The app keeps its own copy, and **Remove the added book** in the same place deletes it.
 
 If something does not work, open a bug report on GitHub and add the text from Settings → **About** → **Details for a report**.
 
@@ -99,9 +102,11 @@ adb push book.sync.tsv "/sdcard/Android/data/io.github.bsamsonov.audiobookcompan
 
 ## Permissions and privacy
 
-- The Android folder picker grants access to the book or library folder you choose. Write access allows saving maps and recognized text.
+- The Android folder picker grants access to the book or library folder you choose. Write access allows saving maps,
+  recognized text and the listening position.
 - Notification permission on Android 13 and later allows playback controls in the notification. Foreground service permissions
-  allow background audio playback. The wake lock permission allows speech recognition to finish its work.
+  allow background audio playback. The wake lock permission keeps the processor on during playback with the screen off and while
+  the app searches the audio for a place in the text.
 - Internet access is used for dictionary downloads from GitHub and speech model downloads from Hugging Face when requested.
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
@@ -134,6 +139,8 @@ The first build downloads the bundled dictionary and pinned sherpa-onnx librarie
 To include the speech engine for an x86_64 emulator, use `SPEECH_ABIS="arm64-v8a x86_64" app/build.sh`.
 Debug builds use a locally generated debug key. The release APK is zipaligned and unsigned.
 To sign it, set `RELEASE_KEYSTORE` to a keystore and `RELEASE_KEYSTORE_PASS_FILE` to a file with its password.
+A signed build needs a clean tree and a tagged version of the kit (`git -C kit fetch --tags`). It is saved as
+`app/build/audiobook-companion-<version>.apk`.
 A build signed with another key does not install over a released version; removing that version deletes its data.
 
 The shared Java sources are in `kit/`, a submodule with the [Listen Read Kit](https://github.com/bsamsonov/listen-read-kit).
@@ -161,4 +168,4 @@ See the [dictionary documentation](docs/dictionary.md) and the [kit notice](http
 
 The [speech engine notices](app/notices/third-party-licenses.txt) describe the libraries and model licenses,
 and [the notices of ONNX Runtime](app/notices/onnxruntime-third-party-notices.txt) those of its own dependencies.
-All these files are packaged in the APK and can be read in Settings → About → Licenses.
+The notices are packaged in the APK and can be read in Settings → About → Licenses.

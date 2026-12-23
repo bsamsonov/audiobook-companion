@@ -109,8 +109,7 @@ The tests cover explicit base forms and sample dictionary rows for forms such as
 [LemmatizerTest.java](https://github.com/bsamsonov/listen-read-kit/blob/main/core/test/io/github/bsamsonov/listenreadkit/core/LemmatizerTest.java), [WordDictTest.java](https://github.com/bsamsonov/listen-read-kit/blob/main/core/test/io/github/bsamsonov/listenreadkit/core/WordDictTest.java), [WordsTest.java](https://github.com/bsamsonov/listen-read-kit/blob/main/core/test/io/github/bsamsonov/listenreadkit/core/WordsTest.java)
 
 - The dictionaries translate from English into the selected language. For a book in another language a tap on a word does nothing, and the text is shown without translation.
-  The language is the one the book file declares;
-  a plain text file declares none, so it counts as English unless it contains Cyrillic letters.
+  The language is the one the book file declares. If it declares none, words with Latin letters are looked up.
 - Coverage depends on the bundled entries and the forms the rules can generate. A fallback may return
   a related sense with a different part of speech, and the card leaves sense selection to the reader.
 - Phrase lookup depends on stored expressions. The translation buttons open Google Translate with the word, phrase or sentence. The ChatGPT button opens ChatGPT with the selected text and its sentence.

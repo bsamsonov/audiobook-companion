@@ -5,6 +5,7 @@
 #   ./build.sh api29     build and check the dex against the Android 10 APIs (minSdk); needs platforms;android-29
 #   ./build.sh install   build + adb install -r
 #   ./build.sh release   build a zipaligned release APK; signed if RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE are set
+#                        (needs a clean tree and a tagged version of the kit)
 #   ./build.sh sources   pack the committed sources together with the kit
 set -euo pipefail
 if [[ -n "${APP_EXTENSION:-}" && "$APP_EXTENSION" != /* ]]; then
