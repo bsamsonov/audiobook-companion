@@ -2119,6 +2119,7 @@ public class ReadAlongActivity extends ThemedActivity {
         cardStop = null;
         if (maker.finding()) playWhenFound |= resumeAfterCard;
         else {
+            if (!destroyed) places.ready();
             if (!destroyed && !player.wanted() && SettingsActivity.continueFromSentence(this)) backToSentenceStart(stop);
             if (resumeAfterCard && !destroyed) player.play();
         }

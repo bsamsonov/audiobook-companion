@@ -57,6 +57,8 @@ final class PlaceKeeper {
     /** Only a phone that has played the book since the last writing may write over the place of another one. */
     private final PlayedSince listened = new PlayedSince();
     private int file;
+    /** What was found in the folder while the screen could not take it: a word card was open. */
+    private Runnable skipped;
 
     private PlaceKeeper(Context app) {
         player = ReadAlongPlayer.get(app);
@@ -101,6 +103,7 @@ final class PlaceKeeper {
     void check() {
         Book b = book;
         if (b == null || screen == null) return;
+        skipped = null;
         int jumps = player.jumps();
         worker.execute(b.key, () -> {
             FolderPlace.Look look;
@@ -111,10 +114,19 @@ final class PlaceKeeper {
                 return;
             }
             main.post(() -> {
-                if (player.jumps() == jumps) check(b, look);
+                Runnable found = () -> { if (player.jumps() == jumps) check(b, look); };
+                if (screen != null && !screen.ready()) skipped = found;
+                else found.run();
                 listed(b, look);
             });
         });
+    }
+
+    /** The word card is closed: before the voice goes on, the place found while it was open is taken. */
+    void ready() {
+        Runnable now = skipped;
+        skipped = null;
+        if (now != null) now.run();
     }
 
     private void check(Book b, FolderPlace.Look look) {
@@ -142,6 +154,7 @@ final class PlaceKeeper {
         Log.d(TAG, "the place was deleted from the folder: file " + place.file() + ", " + place.ms() + " ms forgotten");
         BookPlaces.forget(prefs, b.key, b.names);
         if (FolderPlace.same(place, new BookPlaces.Place(0, 0))) return;
+        listened.reset();
         if (b.key.equals(player.key())) player.moveTo(0, 0);
         if (screen != null) screen.forgotten();
     }
@@ -154,6 +167,7 @@ final class PlaceKeeper {
         BookPlaces.share(prefs, b.key, copy, b.names, phoneOrNull());
         if (same) return;
         Log.d(TAG, "place from the folder: file " + place.file() + ", " + place.ms() + " ms");
+        listened.reset();
         if (b.key.equals(player.key())) player.moveTo(place.file(), place.ms());
         if (screen != null) screen.taken(place);
     }
