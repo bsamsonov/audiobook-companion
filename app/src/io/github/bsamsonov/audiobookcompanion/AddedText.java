@@ -74,6 +74,17 @@ final class AddedText {
         }
     }
 
+    /** By the name: the files that are taken for the text in the folder of a book too. */
+    static boolean isBook(String name) {
+        return BookDocuments.textRank(new BookDocuments.Document("", name, "", 0, -1)) != 99;
+    }
+
+    /** Whether the text may be the one that is read aloud. While little has been heard, any text may be. */
+    static boolean belongs(HeardText heard, LiveMap live) {
+        int said = heard.wordCount();
+        return said <= ENOUGH_WORDS || live.snapshot().size() * 100L >= said * (long) FOUND_PERCENT;
+    }
+
     static BookWords words(Book book) {
         List<String> texts = new ArrayList<>();
         for (var block : book.blocks) texts.add(block.text);
@@ -121,7 +132,7 @@ final class AddedText {
         File dir = dir(c, key), copy = unfinished(c.getNoBackupFilesDir(), dir);
         try {
             String name = name(c.getContentResolver(), text);
-            if (BookDocuments.textRank(new BookDocuments.Document("", name, "", 0, -1)) == 99) {
+            if (!isBook(name)) {
                 throw new Refused(c.getString(R.string.add_not_a_book));
             }
             if (!copy.getParentFile().isDirectory() && !copy.getParentFile().mkdirs()) throw new IOException("no folder");
@@ -138,9 +149,8 @@ final class AddedText {
             if (!words.english()) throw new Refused(c.getString(R.string.add_not_english));
             LiveMap live = new LiveMap(words, heard.title, heard.names, heard.sizes);
             heard.into(live);
-            int said = heard.wordCount(), found = live.snapshot().size();
-            android.util.Log.d("AudiobookCompanion", "added text: " + found + " of " + said + " words found");
-            if (said > ENOUGH_WORDS && found * 100L < said * (long) FOUND_PERCENT) throw new Refused(c.getString(R.string.add_mismatch));
+            android.util.Log.d("AudiobookCompanion", "added text: " + live.snapshot().size() + " of " + heard.wordCount() + " words found");
+            if (!belongs(heard, live)) throw new Refused(c.getString(R.string.add_mismatch));
             File map = MapMaker.file(c, key);
             synchronized (FolderCopy.lock(map)) {
                 FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
