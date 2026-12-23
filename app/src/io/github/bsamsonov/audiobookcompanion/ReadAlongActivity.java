@@ -140,6 +140,11 @@ public class ReadAlongActivity extends ThemedActivity {
     private String requestedAccess = "";
     private boolean restoringPosition, loadingBook;
     private int libraryChoices;
+    private static final String STATE_TEXT_FOR = "text_for", STATE_TEXT = "text";
+    /** The key of the book the system window is open for, and the text chosen in it; both also outlive the process. */
+    private String textFor;
+    private Uri chosenText;
+    private boolean addingText;
     /** The block of a heading the text is sent to, until the list is laid out there; -1: none. */
     private int headingAsked = -1;
     /** The voice was sent to this place and its first word is not heard yet: the text waits here, not at the last word before. */
@@ -210,6 +215,11 @@ public class ReadAlongActivity extends ThemedActivity {
         speech = SpeechModel.get(this);
         speech.addListener(speechListener);
         prefs = getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
+        if (saved != null) {
+            textFor = saved.getString(STATE_TEXT_FOR);
+            String text = saved.getString(STATE_TEXT);
+            chosenText = text == null ? null : Uri.parse(text);
+        }
         fontSp = SettingsActivity.readTextSize(this);
         int pad = dp(20);
 
@@ -502,6 +512,13 @@ public class ReadAlongActivity extends ThemedActivity {
             showEmpty(true);
         }
         updateControls();
+        addChosenText();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString(STATE_TEXT_FOR, textFor);
+        if (chosenText != null) out.putString(STATE_TEXT, chosenText.toString());
     }
 
     @Override public void onConfigurationChanged(Configuration c) {
@@ -651,7 +668,9 @@ public class ReadAlongActivity extends ThemedActivity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == REQ_TEXT) {
-            if (result == RESULT_OK && data != null && data.getData() != null) addText(data.getData());
+            chosenText = result == RESULT_OK && data != null ? data.getData() : null;
+            if (chosenText == null) textFor = null;
+            else addChosenText();
             return;
         }
         if ((request != REQ_TREE && request != REQ_LIBRARY_TREE)
@@ -691,6 +710,7 @@ public class ReadAlongActivity extends ThemedActivity {
             showStatus(loaded.note);
             if (started) maker.show(liveListener);
             liveChanged();
+            addChosenText();
             return;
         }
         open(access);
@@ -743,12 +763,14 @@ public class ReadAlongActivity extends ThemedActivity {
                         else liveChanged();   // its copy may have been deleted meanwhile
                     }
                     if (showFolder && choices == libraryChoices) showLibraryFolder(tree);   // not over a library chosen meanwhile
+                    addChosenText();
                     return;
                 }
                 BookPlaces.opened(prefs, PREF_TREE, result.access, result.key, System.currentTimeMillis());
                 kept = result;
                 show(result);
                 if (library != null) library.selectionChanged();
+                addChosenText();
             });
         });
     }
@@ -1424,6 +1446,8 @@ public class ReadAlongActivity extends ThemedActivity {
     /** Adds the text to a book that has none, or takes the added one away. */
     private void changeText(Loaded l) {
         if (l.heard != null) {
+            textFor = l.key;
+            chosenText = null;
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_TEXT);
             return;
         }
@@ -1442,9 +1466,30 @@ public class ReadAlongActivity extends ThemedActivity {
                 .setNegativeButton(R.string.no, null).show();
     }
 
-    private void addText(Uri text) {
+    /** Called again whenever a book has opened or failed to: the text may have been chosen before its book was there. */
+    private void addChosenText() {
+        if (chosenText == null || addingText) return;
         Loaded l = loaded;
-        if (l == null || l.heard == null) return;
+        PendingText.Step step = PendingText.step(textFor, l == null ? null : l.key, loadingBook,
+                l != null && l.outdated, l != null && l.heard != null, l != null && l.added);
+        if (step == PendingText.Step.WAIT) return;
+        if (step == PendingText.Step.ADD) {
+            addText(l, chosenText);
+            return;
+        }
+        forgetText();
+        if (step == PendingText.Step.LOST) {
+            new AlertDialog.Builder(this).setMessage(R.string.add_lost).setPositiveButton(android.R.string.ok, null).show();
+        }
+    }
+
+    private void forgetText() {
+        textFor = null;
+        chosenText = null;
+    }
+
+    private void addText(Loaded l, Uri text) {
+        addingText = true;
         showStatus(getString(R.string.add_checking));
         WORKER.execute(() -> {
             String error = null;
@@ -1456,8 +1501,14 @@ public class ReadAlongActivity extends ThemedActivity {
             }
             String failed = error;
             main.post(() -> {
-                if (destroyed || loaded != l) return;
-                if (failed == null) l.outdated = true;
+                if (destroyed) {   // the next screen reads the book again; built anew at once, it also has the choice in its saved state
+                    if (failed == null && kept != null && kept.key.equals(l.key)) kept.outdated = true;
+                    return;
+                }
+                addingText = false;
+                if (text.equals(chosenText)) forgetText();
+                if (loaded == null || !loaded.key.equals(l.key)) return;
+                if (failed == null) loaded.outdated = true;   // it may have been read again meanwhile, still without the text
                 if (!requestedAccess.equals(l.access)) return;   // another book is being opened
                 showStatus("");
                 if (failed == null) open(Uri.parse(l.access));

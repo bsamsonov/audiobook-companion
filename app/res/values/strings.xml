@@ -69,6 +69,7 @@
     <string name="add_not_a_book">This is not a book. An EPUB or FB2 file is needed.</string>
     <string name="add_not_english">The text is not English: only English books can be matched with the voice.</string>
     <string name="add_mismatch">This text does not match the voice. The recognized text stays.</string>
+    <string name="add_lost">The text was not added: its book is no longer open. Open the book and add the text again.</string>
     <string name="remove_text">Remove the added book</string>
     <string name="folder_write_hint">Choose the folder again to keep the recognized text next to each book.</string>
     <string name="remove_text_question">Remove the text you added and go back to the recognized one?</string>

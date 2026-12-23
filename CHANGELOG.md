@@ -21,6 +21,7 @@
 - The word card no longer makes up a "not: ..." translation for a name such as `Unwin` inside a sentence.
 - Android 12 and later: the day or night theme restored from a backup is applied again.
 - Letters written in the book file as names, such as `&oacute;` in `C&oacute;rdoba`, are shown as letters; before, only the most common names were.
+- The text chosen for a book without one is added also when Android closed the app behind the system window, and never to another book.
 
 ## 0.1.0 (2026-12-22)
 
