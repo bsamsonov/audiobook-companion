@@ -16,7 +16,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -49,8 +48,6 @@ final class MapMaker {
     private static final long EDGE_MS = 10_000;
     /** At the start of a file the title often comes after a pause, behind the number of the chapter. */
     private static final long TITLE_MS = 15_000;
-    /** A silence at which the sound may be cut without cutting a word. */
-    private static final long CUT_MS = 600;
     /** So many words are enough to tell English, where one in twenty at least is one of these. */
     private static final int ENGLISH_WORDS = 300, ENGLISH_SHARE = 20;
     private static final Set<String> ENGLISH = Set.of("the", "and", "of", "to");
@@ -623,20 +620,18 @@ final class MapMaker {
         Mp3Index ix = player.loadIndex(j.uris.get(file));
         long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
-        if (skipped && start >= Math.min(all > 0 ? all - 200 : Long.MAX_VALUE, j.sound.nextFrom(file, from.ms()))) {
-            j.troubles.giveUp(file);   // no sound after the damaged place: what was not heard is not marked as heard
+        if (HeardRun.nothingAfter(j.sound, file, from.ms(), start, all)) {
+            j.troubles.giveUp(file);
             changed();
             return;
         }
-        if (all > 0 && start >= all - 200) {   // too little for a decoder to open
+        if (all > 0 && start >= all - HeardRun.LITTLE_MS) {
             j.sound.setDuration(file, all);
             if (fileEnd && from.ms() > all) {   // the file is shorter than it says: its end is somewhere else
                 j.edges.remove(file * 2 + 1);
                 return;
             }
-            Found found = new Found(j, file, from.ms(), -1);
-            found.begin(from.ms());
-            found.reach(from.ms(), true);
+            new HeardRun(j.sound, file, from.ms(), -1).fileEnded(from.ms(), all);
             j.unsaved = true;
             changed();
             return;
@@ -658,7 +653,7 @@ final class MapMaker {
             extractor.release();
             throw e;
         }
-        Found found = new Found(j, file, from.ms(), task.by);
+        HeardRun found = new HeardRun(j.sound, file, from.ms(), task.by);
         // The words of the run end where the next stretch begins: past it nothing would be found, and all marked as listened to
         long stop = j.sound.nextFrom(file, from.ms());
         long[] taken = {0};
@@ -711,9 +706,9 @@ final class MapMaker {
                     boolean known;
                     synchronized (j) {   // words saved without the time they reach to would be heard twice
                         if (j.discarded) return;
-                        found.begin(Math.min(base[0], from.ms()));
-                        known = found.add(heard, piece, rate[0], at);
-                        found.reach(to, false);
+                        known = found.hear(base[0], heard.tokens(), heard.seconds(), piece, rate[0], at);
+                        for (HeardText.Word w : found.latest()) if (ENGLISH.contains(BookWords.norm(w.text()))) j.english++;
+                        j.words += found.latest().size();
                         j.unsaved = true;
                     }
                     if (!known) {
@@ -735,9 +730,7 @@ final class MapMaker {
             }
             if (failure != null) {
                 if (!done && count > 0) {
-                    found.end(to);
-                    found.begin(from.ms());
-                    found.reach(to, false);
+                    found.broken(to);
                     j.unsaved = true;
                     changed();
                 }
@@ -750,15 +743,11 @@ final class MapMaker {
             }
             if (!done && task.kind == Kind.VOICE) found.settle(Math.max(to, task.by));
             if (!done && reached[0]) {
-                found.begin(from.ms());
-                found.reach(stop, false);
+                found.joined(stop);
                 j.unsaved = true;
                 changed();
             } else if (!done) {   // the end of the file
-                found.end(to);
-                found.begin(from.ms());
-                j.sound.setDuration(file, ix != null ? ix.durationMs() : to);
-                found.reach(to, true);
+                found.fileEnded(to, ix != null ? ix.durationMs() : to);
                 changed();
                 j.unsaved = true;
             }
@@ -772,98 +761,6 @@ final class MapMaker {
             }
             Place p = place;   // nobody is there: the folder may be copied now, with the words heard after the last save too
             if (j != job || p == null || !p.playing && !visible) publish(j);
-        }
-    }
-
-    /** What is found in one stretch: places in the text, or the words themselves. */
-    private static final class Found {
-        private final Job job;
-        private final int file;
-        private final long from;
-        private final MapRun run;
-        private LiveMap.Stretch places;
-        private HeardText.Stretch words;
-        private int count;
-        /** Begun in the middle of a word: the words of the stretch start after the first silence, or so that they reach {@link #by}. */
-        private final long by;
-        /** Heard before such a start is found; null: found, or not needed. */
-        private List<HeardText.Word> cut;
-
-        Found(Job job, int file, long from, long by) {
-            this.job = job;
-            this.file = file;
-            this.from = from;
-            run = job.live == null ? null : job.live.run(file, from);
-            this.by = by;
-            if (by >= 0 && job.heard != null) cut = new ArrayList<>();
-        }
-
-        int size() { return run != null ? run.size() : count; }
-        int lastPlace() { return run == null || run.size() == 0 ? -1 : run.place(run.size() - 1); }
-
-        void begin(long ms) {
-            if (run != null) {
-                if (places == null) places = job.live.begin(file, ms);
-            } else if (words == null && cut == null) {
-                words = job.heard.begin(file, ms);
-            }
-        }
-
-        /** False if none of the words are in the text. */
-        boolean add(SpeechModel.Recognizer.Heard heard, float[] piece, int rate, long at) {
-            if (run != null) {
-                HeardWords found = HeardWords.of(heard.tokens(), heard.seconds(), 0, job.live.book());
-                WordTimes.correct(found, piece, rate, at);
-                return run.add(found);
-            }
-            List<HeardText.Word> found = HeardText.corrected(HeardText.words(heard.tokens(), heard.seconds(), at), piece, rate, at);
-            count += found.size();
-            for (HeardText.Word w : found) if (ENGLISH.contains(BookWords.norm(w.text()))) job.english++;
-            job.words += found.size();
-            if (cut == null) {
-                job.heard.add(words, found, at, false);
-                return true;
-            }
-            cut.addAll(found);
-            for (int i = 1; i < cut.size(); i++) {
-                if (cut.get(i).first() > by) break;
-                if (cut.get(i).first() - cut.get(i - 1).last() < CUT_MS) continue;
-                start(i, at);
-                return true;
-            }
-            settle(at + piece.length * 1000L / rate);
-            return true;
-        }
-
-        /** Listened to this place: if the words must reach back to a place before it, they start without a silence. */
-        void settle(long to) {
-            if (cut == null || to < by) return;
-            // The first word may be cut in two
-            start(cut.size() > 1 && cut.get(1).first() <= by ? 1 : 0, to);
-        }
-
-        /** The end of the file is here and no silence was found: all but the first word, which may be cut in two. */
-        void end(long to) {
-            if (cut == null) return;
-            if (cut.size() > 1) {
-                start(1, to);
-                return;
-            }
-            long ms = cut.isEmpty() ? from : Math.min(to, cut.get(0).last() + CUT_MS);
-            cut = null;
-            words = job.heard.begin(file, ms);
-        }
-
-        private void start(int i, long to) {
-            List<HeardText.Word> rest = List.copyOf(cut.subList(i, cut.size()));
-            cut = null;
-            words = job.heard.begin(file, rest.isEmpty() ? by : Math.min(by, rest.get(0).first()));
-            job.heard.add(words, rest, to, false);
-        }
-
-        void reach(long to, boolean toEnd) {
-            if (run != null) job.live.update(places, run, to, toEnd);
-            else if (words != null) job.heard.add(words, List.of(), to, toEnd);
         }
     }
 
