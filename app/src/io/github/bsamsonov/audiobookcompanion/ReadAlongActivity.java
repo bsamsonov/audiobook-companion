@@ -71,6 +71,8 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final String TAG = "AudiobookCompanion";
     /** On a tablet the lines of the text do not get longer than this, dp. */
     private static final int MAX_WIDTH = 720;
+    /** Less height than this is left while the keyboard is shown, dp. */
+    private static final int LOW_ROOM = 480;
     private static final int REQ_TREE = 10, REQ_NOTIFICATIONS = 11, REQ_LIBRARY_TREE = 12, REQ_TEXT = 13;
     private static final String PREF_TREE = "last_tree", PREF_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final int TICK_MS = 75;
@@ -427,7 +429,10 @@ public class ReadAlongActivity extends ThemedActivity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.addView(top);
-        column.addView(status);
+        // The status line has a visibility of its own, so the layout hides it through its holder
+        FrameLayout statusLine = new FrameLayout(this);
+        statusLine.addView(status);
+        column.addView(statusLine);
         column.addView(text, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         card = new WordCard(this, this::cardClosed, SettingsActivity.WORD_CARD_CONFIG, Translators.source(this));
         // The same weight as the text: a half each, whatever the number of senses
@@ -499,6 +504,11 @@ public class ReadAlongActivity extends ThemedActivity {
                 if (room != lastRoom || height != lastHeight) resized = true;
                 lastRoom = room;
                 lastHeight = height;
+                // With the keyboard on the screen an own translation is typed in a card which has all the room
+                int above = card.setLowRoom(height < dp(LOW_ROOM)) ? View.GONE : View.VISIBLE;
+                top.setVisibility(above);
+                statusLine.setVisibility(above);
+                text.setVisibility(above);
                 super.onMeasure(widthSpec, heightSpec);
             }
         };
