@@ -144,7 +144,8 @@ api29() {
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$jar:build/api29/compat:$SHERPA_JAR" -d build/api29/classes \
         "${java_sources[@]}"
     "$BT/dexdump" -d build/dex/classes.dex | python3 ../kit/tools/check_api.py "$jar" \
-        --allow 'Lio/github/bsamsonov/audiobookcompanion/Compat;' --allow 'Lio/github/bsamsonov/listenreadkit/ui/Compat;'
+        --allow 'Lio/github/bsamsonov/audiobookcompanion/Compat;' --allow 'Lio/github/bsamsonov/audiobookcompanion/Compat$' \
+        --allow 'Lio/github/bsamsonov/listenreadkit/ui/Compat;'
     echo "API 29: OK"
 }
 

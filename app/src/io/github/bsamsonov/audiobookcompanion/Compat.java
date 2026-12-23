@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 /**
  * Everything that is newer than Android 10 (minSdk), each behind its version check. {@code ./build.sh api29} lets only this
@@ -29,5 +31,22 @@ final class Compat {
     static void registerOwnReceiver(Context c, BroadcastReceiver receiver, IntentFilter filter) {
         if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         else c.registerReceiver(receiver, filter);
+    }
+
+    /**
+     * Takes the back gesture from the system until {@link #releaseBack}; the result goes there. Before Android 13 there is
+     * nothing to take: {@code onBackPressed} is called.
+     */
+    static Object catchBack(Activity a, Runnable action) {
+        if (Build.VERSION.SDK_INT < 33) return null;
+        OnBackInvokedCallback callback = action::run;
+        a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        return callback;
+    }
+
+    static void releaseBack(Activity a, Object caught) {
+        if (Build.VERSION.SDK_INT >= 33 && caught != null) {
+            a.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) caught);
+        }
     }
 }

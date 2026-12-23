@@ -174,6 +174,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private boolean touching;
     /** The anchor remains until release, even if Back has cancelled the selection. */
     private Hit selectionAnchor, selection;
+    private Object caughtBack;   // while the back gesture is for the card or the selection (Android 13)
     private Words marked;
     private int markedBlock = -1;
     /** The word of the open card, for a second tap on it. */
@@ -282,6 +283,7 @@ public class ReadAlongActivity extends ThemedActivity {
                         selectionAnchor = selection = null;
                         taps.onTouchEvent(e);
                         if (chosen != null) openCard(chosen, true);
+                        updateBack();
                     }
                     return true;
                 }
@@ -293,6 +295,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 Hit hit = find(e.getX(), e.getY());
                 if (!touching || hit == null || !canTranslate(hit)) return;
                 selectionAnchor = selection = hit;
+                updateBack();
                 if (!card.isOpen()) {
                     resumeAfterCard = wantedBeforeCard();
                     cardStop = stopPlace();
@@ -535,6 +538,7 @@ public class ReadAlongActivity extends ThemedActivity {
         started = false;
         maker.hide(liveListener);
         card.onStop();
+        updateBack();
         main.removeCallbacks(ticker);
         player.save();
         places.hide(placeScreen);
@@ -558,10 +562,27 @@ public class ReadAlongActivity extends ThemedActivity {
         super.onDestroy();
     }
 
+    /** Until Android 12: newer versions call {@link #back} only while there is something to close. */
     @Override public void onBackPressed() {
-        if (selectionAnchor != null) cancelSelection();
-        else if (card.isOpen()) card.close();
+        if (backIsOurs()) back();
         else super.onBackPressed();
+    }
+
+    private boolean backIsOurs() { return selectionAnchor != null || card.isOpen(); }
+
+    private void back() {
+        if (selectionAnchor != null) cancelSelection();
+        else card.close();
+    }
+
+    /** After every change of the selection or the card: otherwise the system closes the app instead of the card. */
+    private void updateBack() {
+        boolean ours = backIsOurs();
+        if (ours && caughtBack == null) caughtBack = Compat.catchBack(this, this::back);
+        else if (!ours && caughtBack != null) {
+            Compat.releaseBack(this, caughtBack);
+            caughtBack = null;
+        }
     }
 
     // ---------------------------------------------------------------- choosing and loading
@@ -857,6 +878,7 @@ public class ReadAlongActivity extends ThemedActivity {
         resumeAfterCard = false;
         cardStop = null;
         card.close();
+        updateBack();
     }
 
     private void show(Loaded l) {
@@ -1938,6 +1960,7 @@ public class ReadAlongActivity extends ThemedActivity {
         navigation.setVisibility(View.GONE);
         overlay.setVisibility(View.GONE);
         card.open(hit.words, loaded.title);
+        updateBack();
     }
 
     private View controls() { return (View) ((ViewGroup) play.getParent()); }
@@ -1963,6 +1986,7 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void cardClosed() {
+        updateBack();
         marked = null;
         markedBlock = -1;
         shown = null;
