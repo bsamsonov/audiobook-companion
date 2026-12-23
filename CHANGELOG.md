@@ -7,6 +7,10 @@
 - Built for Android 16. On tablets the text keeps a readable width, and the word of an open card stays in sight when the screen is turned.
 - The tool for making sync maps on a PC is removed. The app still reads `*.sync.tsv` maps made with it.
 - When the access to the folder of a book is lost, the app says so and asks to choose the folder again.
+- With the screen off the headset buttons go back and on by a sentence from the place of the voice; before, they could go minutes back.
+- No pause between two files while the phone sleeps with the screen off.
+- The message about a file that could not be played goes away when it plays again.
+- When the speech model could not be loaded, the next Play or jump tries again.
 
 ## 0.1.0 (2026-12-22)
 
