@@ -207,6 +207,16 @@ final class HeardBookTest {
         eq(Block.HEADING, b.book.blocks.get(1).kind);
         b = single(phrase("some words chapter 2. More words are spoken in the remainder of this file", 100, 899, 100, 700, 100));
         eq(List.of("a"), titles(b));
+        // With no pause after the number: a sentence that goes on is not a heading
+        b = single(phrase("some words. Part one of the plan was to wait and see what the others do", 100, 900));
+        eq(List.of("a"), titles(b));
+        eq(1L, b.book.blocks.stream().filter(block -> block.kind == Block.PARAGRAPH).count());
+        for (String text : List.of("Chapter one. It was cold and dark and the wind blew hard again",
+                "Chapter One It was cold and dark and the wind blew hard again")) {
+            eq(1L, titles(single(phrase("some words. " + text, 100, 900))).stream().filter(x -> x.startsWith("Chapter")).count());
+        }
+        eq(List.of("Part one"), titles(single(phrase("Part one of the plan was to wait and see what the others do"))));
+        eq(List.of("Part one"), titles(single(phrase("some words. Part one", 100, 900))));
     }
 
     /** The model writes titles in capitals. */

@@ -307,6 +307,9 @@ final class HeardBook {
         boolean stopped = end == words.size() ? toEnd : pause(words, end) >= 700;
         if (!stopped) {
             if (bare && (prefix == words.size() || pause(words, prefix) < 700)) return null;
+            // "Part one of the plan was": with no pause and no sign of a break after the number it is the sentence going on
+            if (numbered && !(i == 0 && atStart) && prefix < words.size() && mark(words, prefix).isBlank()
+                    && !Character.isUpperCase(words.get(prefix).text().charAt(0))) return null;
             end = prefix;
         }
         return new Heading(bare ? "chapter" : type, end, n.value, numberAt, n.count);
