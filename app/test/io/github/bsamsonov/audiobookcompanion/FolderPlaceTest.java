@@ -160,6 +160,8 @@ final class FolderPlaceTest {
         eq(FORGET, gone(met(50_300, A, OTHER), none, A, NAMES));
         eq(FORGET, gone(met(45_000, A, MINE), none, A, NAMES));   // back to the start of the sentence
         eq(FORGET, gone(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_300), new FolderPlace.Shared(MINE, 1, 3, "old.mp3", 50_000), A), none, A, NAMES));
+        eq(WRITE, heard(met(45_000, A, MINE), null));   // gone back and played from there
+        eq(FORGET, heard(met(50_300, A, MINE), null));
         // Listened to since, or gone elsewhere: the place is newer than the deleted one
         eq(WRITE, gone(met(60_000, A, MINE), none, A, NAMES));
         eq(WRITE, gone(local(2, 50_000, MINE, 50_000), none, A, NAMES));
@@ -192,7 +194,7 @@ final class FolderPlaceTest {
         eq(WRITE, gone(met(50_000, A, MINE), new FolderPlace.Look(none.found(), none.listed(), true, Map.of()), A, NAMES));
         eq(FORGET, gone(met(50_000, A, MINE), new FolderPlace.Look(none.found(), none.listed(), true, MINE), A, NAMES));
         // Nor is the file from before that writing one of another phone
-        eq(WRITE, gone(met(60_000, A, MINE), new FolderPlace.Look(new FolderPlace.Found("id", copy(OTHER, 2, 1), false), Set.copyOf(NAMES), false, OTHER), A, NAMES));
+        eq(NOTHING, gone(met(60_000, A, MINE), new FolderPlace.Look(new FolderPlace.Found("id", copy(OTHER, 2, 1), false), Set.copyOf(NAMES), false, OTHER), A, NAMES));
 
         // Forgotten: the beginning is not written; any file that comes is taken, also the deleted one
         eq(NOTHING, opened(alone(0, 0), null));

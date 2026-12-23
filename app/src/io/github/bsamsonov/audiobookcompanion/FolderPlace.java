@@ -64,12 +64,12 @@ final class FolderPlace {
         private boolean here() { return saved && (shared != null || place.file() > 0 || place.ms() >= SAME_MS); }
 
         /** Whether the book was listened to here since the file was met. */
-        private boolean moved(List<String> names) {
+        private boolean moved(boolean heard, List<String> names) {
             // The file of the audio may have been renamed since
             boolean inIt = names.contains(shared.name) ? names.get(place.file()).equals(shared.name)
                     : shared.count == names.size() && place.file() == shared.file;
             long on = place.ms() - shared.ms;
-            return !inIt || on >= SAME_MS || on <= -BACK_MS;
+            return !inIt || on >= SAME_MS || on <= -(heard ? SAME_MS : BACK_MS);
         }
     }
 
@@ -100,11 +100,12 @@ final class FolderPlace {
         if (local.place == null) return Choice.NOTHING;
         boolean here = local.here();
         Map<String, Long> known = local.shared == null ? Map.of() : local.shared.seen;
-        // The file was written after the folder was read: it is looked at again before anything is written
+        // The file was written or taken after the folder was read: what was found there tells nothing any more
         boolean late = look.shared != null && !look.shared.equals(known);
-        if (look.found.document == null && here && !late && look.deleted(local, phone, names) && !local.moved(names)) return Choice.FORGET;
+        if (look.found.document == null && here && !late && look.deleted(local, phone, names) && !local.moved(heard, names)) return Choice.FORGET;
         Copy copy = look.found.copy;
-        if (copy == null || late) return here ? Choice.WRITE : Choice.NOTHING;
+        if (late && copy != null) return Choice.NOTHING;
+        if (copy == null) return here ? Choice.WRITE : Choice.NOTHING;
         BookPlaces.Place there = copy.in(names);
         if (there != null && same(local.place, there)) return Choice.TAKE;
         // The end of the app may have come before this phone noted its own writing

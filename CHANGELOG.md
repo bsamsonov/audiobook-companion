@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `readalong.place.tsv` holds one place, written by the phone that listened last. A book opened on another phone goes on from it without a question; before, the app could ask where to continue. If a phone starts playing before the file of the other one has arrived, its place replaces that one. Files and settings of earlier versions are read.
+
 ## 0.4.1 (2026-12-23)
 
 - Deleting `readalong.place.tsv` from the folder of the book makes the app forget the place: the book starts from the beginning. Before, the app wrote the file again. If the book was listened to after the file was last written, the place stays.

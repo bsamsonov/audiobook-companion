@@ -54,8 +54,8 @@ final class PlaceKeeper {
     private Book book;
     private Screen screen;
     private boolean playing;
-    /** Played since the last writing: only then this phone may write over the place of another one. */
-    private boolean heard;
+    /** Only a phone that has played the book since the last writing may write over the place of another one. */
+    private final PlayedSince listened = new PlayedSince();
     private int file;
 
     private PlaceKeeper(Context app) {
@@ -72,7 +72,8 @@ final class PlaceKeeper {
             publish(book);
             // The player still tells of the book that goes away
             main.removeCallbacks(whilePlaying);
-            playing = heard = false;
+            playing = false;
+            listened.reset();
         }
         main.removeCallbacks(paused);
         book = opened;
@@ -133,7 +134,7 @@ final class PlaceKeeper {
     }
 
     private FolderPlace.Choice choose(Book b, FolderPlace.Look look) {
-        return FolderPlace.choose(BookPlaces.local(prefs, b.key, b.names), look, phoneOrNull(), heard, b.names);
+        return FolderPlace.choose(BookPlaces.local(prefs, b.key, b.names), look, phoneOrNull(), listened.since(player.file(), player.ms()), b.names);
     }
 
     private void forget(Book b) {
@@ -163,9 +164,10 @@ final class PlaceKeeper {
         if (now && !playing) {
             main.removeCallbacks(paused);
             main.postDelayed(whilePlaying, WHILE_PLAYING_MS);
+            listened.started(player.file(), player.ms());
         } else if (!now && playing) {
             main.removeCallbacks(whilePlaying);
-            heard = true;
+            listened.stopped(player.file(), player.ms());
             // Behind a dark screen the app may be frozen soon after the pause
             if (here) main.postDelayed(paused, screen == null ? 0 : PAUSED_MS);
         } else if (now && file != player.file()) {
@@ -207,8 +209,8 @@ final class PlaceKeeper {
     private void publish(Book b) {
         if (b == null) return;
         if (b.key.equals(player.key())) player.save();
-        boolean played = heard || playing;
-        heard = false;
+        boolean heard = b.key.equals(player.key()) && listened.since(player.file(), player.ms());
+        int mark = listened.mark();
         worker.execute(b.key, () -> {
             try {
                 FolderPlace.Look look = FolderPlace.look(b.folder, BookPlaces.shared(prefs, b.key));
@@ -217,12 +219,14 @@ final class PlaceKeeper {
                 if (found.foreign()) return;
                 FolderPlace.Local local = BookPlaces.local(prefs, b.key, b.names);
                 // A place of another phone is taken, a deleted one forgotten when the book is on the screen
-                if (FolderPlace.choose(local, look, phone(), played, b.names) != FolderPlace.Choice.WRITE || !b.folder.writable()) return;
+                if (FolderPlace.choose(local, look, phone(), heard, b.names) != FolderPlace.Choice.WRITE || !b.folder.writable()) return;
                 FolderPlace.Copy copy = FolderPlace.Copy.of(phone(), System.currentTimeMillis(), local.place(), b.names);
                 FolderPlace.write(b.folder, found, copy);
                 BookPlaces.share(prefs, b.key, copy, b.names, phone());
             } catch (IOException e) {
                 Log.w(TAG, "cannot keep the place in the folder: " + Trace.of(e));
+            } finally {
+                main.post(() -> listened.written(mark));
             }
         });
     }
