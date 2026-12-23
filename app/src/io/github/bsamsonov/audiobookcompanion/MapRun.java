@@ -52,7 +52,6 @@ final class MapRun {
 
     /** Adds the words of the next piece; returns whether any of them were found. */
     boolean add(HeardWords piece) {
-        size = settled;
         pending.addAll(piece);
         int old = pending.size - piece.size;
         if (next >= 0 && match(next, Math.min(high, next + 2 * pending.size + 60), false, old, piece.size)) return true;
@@ -119,6 +118,7 @@ final class MapRun {
         for (int[] pair : pairs) if (pair[0] >= old) fresh++;
         // A few common words fit anywhere; a short piece may well have no anchor of its own
         if (added >= 8 ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added : first && anchorJ < 0) return false;
+        size = settled;   // the words after the last anchor are among the pending ones and matched anew
         for (int[] pair : pairs) put(pending.times[pair[0]], pair[1]);
         if (anchorJ >= 0) {
             settled += settledPairs;

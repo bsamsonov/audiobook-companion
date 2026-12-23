@@ -36,6 +36,7 @@ public final class LiveMapTest {
         followsAndFinds();
         skips();
         noWayBack();
+        tailStays();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -198,6 +199,30 @@ public final class LiveMapTest {
         for (int i = 1; i < run.size(); i++) check(run.place(i) > run.place(i - 1), "in order");
         run.add(hear(0, 520_000, 540_000));
         check(run.size() > size && run.place(run.size() - 1) > 1060, "goes on");
+    }
+
+    /** What the voice says after the text, as at the end of a file, does not take the last words found away. */
+    static void tailStays() {
+        MapRun run = map().run(0, 0);
+        run.add(hear(0, 0, 20_000));
+        int size = run.size();
+        check(run.settled() < size && run.place(size - 1) == 39, "words after the last anchor");
+        for (int piece = 0; piece < 10; piece++) {   // more than is kept to be matched anew
+            HeardWords other = new HeardWords();
+            for (int i = 0; i < 30; i++) other.add(-1, 20_000 + piece * 15_000 + i * 500);
+            check(!run.add(other), "not in the text");
+            check(run.size() == size && run.place(size - 1) == 39 && run.time(size - 1) == 19_500, "the tail stays");
+        }
+        run = map().run(0, 0);
+        run.add(hear(0, 0, 20_000));
+        HeardWords other = new HeardWords();
+        for (int i = 0; i < 10; i++) other.add(-1, 20_000 + i * 500);
+        run.add(other);
+        HeardWords on = hear(0, 20_000, 40_000);
+        for (int i = 0; i < on.size; i++) on.times[i] += 5000;
+        check(run.add(on), "goes on after it");
+        for (int i = 1; i < run.size(); i++) check(run.place(i) > run.place(i - 1) && run.time(i) >= run.time(i - 1), "each word once");
+        check(run.size() > size && run.place(run.size() - 1) == 79, "up to the last word");
     }
 
     /** As MapMaker looks for a chapter. */
