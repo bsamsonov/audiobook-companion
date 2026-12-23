@@ -101,11 +101,11 @@ final class FolderPlace {
         boolean deleted(Local local, String phone, List<String> names) {
             if (phone == null || found.document != null || !listed.containsAll(names)) return false;
             // The files may still be on their way, and the names are only those that have arrived
-            if (names.size() != local.sharedCount) return false;
+            if (names.size() < local.sharedCount) return false;
             // The file was written after the folder was read
             if (shared != null && !shared.equals(local.sharedSeen)) return false;
-            // Before 0.4.1 nobody noted it, but a phone that could write has written its file here
-            return local.met == null ? writable && local.seen.containsKey(phone) : local.met.equals(phone);
+            // Before 0.4.1 nobody noted it, but the last shared place has a writing of this phone, and it can write here
+            return local.met == null ? writable && local.sharedSeen.containsKey(phone) : local.met.equals(phone);
         }
     }
 

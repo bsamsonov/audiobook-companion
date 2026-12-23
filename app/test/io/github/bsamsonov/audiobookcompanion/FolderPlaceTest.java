@@ -190,12 +190,19 @@ final class FolderPlaceTest {
         eq(WRITE, FolderPlace.choose(met(50_000, null), none, B, NAMES));
         // The first writing was cut before the file: nothing was shared yet
         eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_000), Map.of(A, 1L), Map.of(), 0, 0, null, 0), none, A, NAMES));
+        // The first writing here after the update was cut before the file: only the place of another phone was shared
+        eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_000), Map.of(A, 1L, B, 1L), Map.of(B, 1L), 1, 3, "b.mp3", 50_000, null, null),
+                none, A, NAMES));
         // The file of the place has not arrived
         eq(NOTHING, FolderPlace.choose(new FolderPlace.Local(true, null, MINE, MINE, 1, 3, "b.mp3", 50_000, null, A), none, A, NAMES));
 
         // Only a part of the audio has arrived, and the names are those of it
         eq(WRITE, FolderPlace.choose(met(50_000, A), look(null, List.of("a.mp3", "b.mp3")), A, List.of("a.mp3", "b.mp3")));
         eq(WRITE, FolderPlace.choose(met(50_000, null), look(null, List.of("a.mp3", "b.mp3")), A, List.of("a.mp3", "b.mp3")));
+        // One more file was added
+        List<String> more = List.of("0.mp3", "a.mp3", "b.mp3", "c.mp3");
+        eq(FORGET, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(2, 50_000), MINE, MINE, 1, 3, "b.mp3", 50_000, null, A),
+                look(null, more), A, more));
         // Read before the file was written: it is not deleted
         eq(WRITE, FolderPlace.choose(met(50_000, A), new FolderPlace.Look(none.found(), none.listed(), true, Map.of()), A, NAMES));
         eq(FORGET, FolderPlace.choose(met(50_000, A), new FolderPlace.Look(none.found(), none.listed(), true, MINE), A, NAMES));

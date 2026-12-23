@@ -115,7 +115,7 @@ final class TwoPhonesAndroidTest {
 
         /** The question for the reader, or null. */
         FolderPlace.Copy open() throws IOException {
-            FolderPlace.Look found = FolderPlace.look(folder);
+            FolderPlace.Look found = FolderPlace.look(folder, BookPlaces.shared(prefs, KEY));
             switch (choose(found)) {
                 case TAKE -> take(found.found().copy());
                 case FORGET -> forget();
@@ -128,7 +128,7 @@ final class TwoPhonesAndroidTest {
         }
 
         FolderPlace.Copy check() throws IOException {
-            FolderPlace.Look look = FolderPlace.look(folder);
+            FolderPlace.Look look = FolderPlace.look(folder, BookPlaces.shared(prefs, KEY));
             if (look.found().foreign()) return null;
             save();
             FolderPlace.Copy copy = look.found().copy();
@@ -175,7 +175,7 @@ final class TwoPhonesAndroidTest {
 
         void publish(Cut cut) throws IOException {
             save();
-            FolderPlace.Look look = FolderPlace.look(folder);
+            FolderPlace.Look look = FolderPlace.look(folder, BookPlaces.shared(prefs, KEY));
             FolderPlace.Found found = look.found();
             if (found.foreign()) return;
             FolderPlace.Local local = BookPlaces.local(prefs, KEY, names);
@@ -375,6 +375,19 @@ final class TwoPhonesAndroidTest {
         eq(null, p.a.open());
         at(p.a, 0, 0);
         eq(null, p.folder.place());
+
+        // The same, but the file is brought back: its place is at the start of a file that is the first one now
+        p = new Pair();
+        p.a.names = List.of("02.mp3", "01.mp3", "03.mp3");
+        p.a.listen(1, 0);
+        old = p.folder.files.remove(FolderPlace.NAME);
+        eq(null, p.a.check());
+        at(p.a, 0, 0);
+        p.folder.files.put(FolderPlace.NAME, old);
+        p.a.names = NAMES;
+        eq(null, p.a.open());
+        at(p.a, 0, 0);
+        eq("01.mp3", p.a.prefs.getString(KEY + ".name", null));
 
         // Written while a look into the folder from before that waits for the screen
         Folder first = new Folder();

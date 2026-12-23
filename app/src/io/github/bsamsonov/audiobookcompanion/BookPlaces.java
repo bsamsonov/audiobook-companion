@@ -26,11 +26,16 @@ final class BookPlaces {
         synchronized (prefs) {
             int file = prefs.getInt(key + FILE, 0);
             long ms = prefs.getLong(key + MS, 0);
-            // The beginning, whichever file is the first: the map that gave the order may have been deleted together with the place
-            if (file == 0 && ms < FolderPlace.SAME_MS && FolderPlace.FORGOTTEN.equals(prefs.getString(key + MET, null))) return new Place(0, Math.max(0, ms));
+            if (startsAnew(prefs, key)) return new Place(0, Math.max(0, ms));
             return resolve(file, ms, prefs.getString(key + NAME, null),
                     prefs.getInt(key + COUNT, 0), names);
         }
+    }
+
+    /** Forgotten and not listened to since: the beginning, whichever file is the first. The map that gave the order may have been deleted too. */
+    private static boolean startsAnew(SharedPreferences prefs, String key) {
+        return FolderPlace.FORGOTTEN.equals(prefs.getString(key + MET, null))
+                && prefs.getInt(key + FILE, 0) == 0 && prefs.getLong(key + MS, 0) < FolderPlace.SAME_MS;
     }
 
     static Place resolve(int savedFile, long ms, int count) {
@@ -133,6 +138,8 @@ final class BookPlaces {
             // From here on the way is measured from the shared place. A card closed while it was being written keeps its way back
             FolderPlace.Return card = returned(prefs, key);
             if (card != null && !(card.file() == file && Math.abs(card.from() - copy.ms()) < FolderPlace.SAME_MS)) forgetReturn(edit, key);
+            // The same place as in the folder is not saved again, but from here on it is found by the name of its file
+            if (startsAnew(prefs, key)) edit.putString(key + NAME, names.get(0)).putInt(key + COUNT, names.size());
             edit.putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
                     .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, file)
                     .putInt(key + SHARED_COUNT, names.size()).putString(key + SHARED_NAME, names.get(file))
