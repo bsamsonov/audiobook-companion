@@ -374,6 +374,13 @@ final class ChapterSearchTest {
         ChapterSearch.Target more = new ChapterSearch(map, new int[]{0}).first(1, NONE);
         eq(t.word(), more.word());
         eq(new Listened.Point(t.from().file(), t.from().ms() + 5_000), more.from());
+        // The same while the book stays open: the screen went dark, and nobody pressed anything
+        map = sound.map();
+        ChapterSearch open = new ChapterSearch(map, new int[]{0});
+        t = open.first(1, NONE);
+        sound.listen(map, t.from(), -1, 5_000);
+        eq(more, open.first(1, NONE));
+        check(open.first(1, NONE).word() != t.word(), "nothing more is heard there: not again");
         // Files of unknown length: a place in another file is its start, not listened to yet
         map = new LiveMap(book, "Book", List.of("a", "b", "c"), sizes(3));
         sound.listen(map, new Listened.Point(0, 0), -1, 180_000);

@@ -35,8 +35,8 @@ final class ChapterSearch {
     private final LiveMap live;
     private final int[] words, probes;
     private boolean begun;
-    /** Places of {@link #FIRST} given for {@link #firstMoves}. */
-    private final boolean[] given = new boolean[FIRST.length];
+    /** Where to listen for each place of {@link #FIRST}, as it was given last for {@link #firstMoves}. */
+    private final Listened.Point[] given = new Listened.Point[FIRST.length];
     private int firstMoves = -1;
 
     /** words: the first one of every chapter, in the order of the text, each once. */
@@ -85,20 +85,21 @@ final class ChapterSearch {
 
     /**
      * While not a word of the text is found: the next place to look for any; null if all are listened to, now or when the book
-     * was open before. After it {@link #next} knows what to go by. A place whose sound could not be read is given again only for
-     * other moves ({@link ReadAlongPlayer#moves}), as everywhere. Reads no files.
+     * was open before. After it {@link #next} knows what to go by. A probe broken off early is given again from where it stopped;
+     * one that left no trace, its sound could not be read, only for other moves ({@link ReadAlongPlayer#moves}), as everywhere.
+     * Reads no files.
      */
     Target first(int moves, IntPredicate broken) {
         if (live.snapshot().size() > 0) return null;
         begun = true;   // nobody has looked for the chapters yet: what is empty around them tells nothing
-        if (moves != firstMoves) Arrays.fill(given, false);
+        if (moves != firstMoves) Arrays.fill(given, null);
         firstMoves = moves;
         for (int i = 0; i < FIRST.length; i++) {
-            if (given[i]) continue;
             int word = (int) ((long) live.book().size() * FIRST[i] / 16);
             Listened.Point at = live.evenly(word, live::duration), from = live.missing(at.file(), at.ms());
             if (broken.test(at.file()) || from == null || from.file() != at.file() || from.ms() - at.ms() >= TRIED_MS) continue;
-            given[i] = true;
+            if (from.equals(given[i])) continue;   // it left no trace
+            given[i] = from;
             return new Target(word, from);
         }
         return null;
