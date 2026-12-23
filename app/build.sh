@@ -38,7 +38,8 @@ if [ "${1:-}" = "release" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
     # The published sources are those of the commit, with the kit it names.
     [ -z "$(git -C .. status --porcelain)" ] || {
         echo "A signed release needs a clean tree and the kit of the commit (git submodule update)" >&2; exit 1; }
-    [ -n "$(git -C ../kit tag --points-at HEAD "v[0-9]*")" ] || {
+    # Without its own .git the kit would answer with the tags of the app.
+    [ -e ../kit/.git ] && [ -n "$(git -C ../kit tag --points-at HEAD "v[0-9]*")" ] || {
         echo "A signed release needs a version of the kit: a commit with a v* tag (git -C kit fetch --tags)" >&2; exit 1; }
 fi
 # An extension with a translation source of your own.
