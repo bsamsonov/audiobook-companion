@@ -24,10 +24,18 @@ final class ChapterSearch {
     private static final long PROBE_MS = 60_000;
     /** The word is further than a probe can reach: the next guess will be nearer. */
     private static final int WALK_WORDS = 150;
+    /**
+     * Where in the text to listen while not a word of it is found, in sixteenths of it. Not near its start: there the sound may
+     * tell about the recording and the text about the publisher.
+     */
+    private static final int[] FIRST = {8, 4, 12, 6, 10};
+    /** So many stretches without a word of the text, those at the voice too: the text and the sound do not belong together. */
+    private static final int EMPTY = 2 * FIRST.length;
 
     private final LiveMap live;
     private final int[] words, probes;
     private boolean begun;
+    private int first;
 
     /** words: the first one of every chapter, in the order of the text, each once. */
     ChapterSearch(LiveMap live, int[] words) {
@@ -72,6 +80,24 @@ final class ChapterSearch {
         }
         return null;
     }
+
+    /**
+     * While not a word of the text is found: the next place to look for any, null if enough of them are tried, now or when the
+     * book was open before. After it {@link #next} knows what to go by. Each is given once. Reads no files.
+     */
+    Target first(IntPredicate broken) {
+        if (live.snapshot().size() > 0) return null;
+        begun = true;   // nobody has looked for the chapters yet: what is empty around them tells nothing
+        while (!triedFirst()) {
+            int word = (int) ((long) live.book().size() * FIRST[first++] / 16);
+            Listened.Point from = live.guess(word, live::duration);
+            if (from != null && !broken.test(from.file())) return new Target(word, from);
+        }
+        return null;
+    }
+
+    /** Whether {@link #first} has no more places. */
+    boolean triedFirst() { return first == FIRST.length || live.emptyAround(0) >= EMPTY; }
 
     /** The first word found, if the voice is just before it: at the title of a chapter, which is not in the map. */
     private static Position soon(SyncMap map, int file, long ms) {

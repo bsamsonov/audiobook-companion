@@ -37,6 +37,9 @@ final class ChapterSearchTest {
         notRead();
         hopeless();
         nothingToGoBy();
+        introduction();
+        otherBook();
+        introductionOfEveryFile();
         brokenFile();
         endOfProbe();
         lengths();
@@ -49,6 +52,8 @@ final class ChapterSearchTest {
     private static final class Sound {
         final long[] at = new long[WORDS];
         final int files, unread;
+        /** Something else is said for so long at the start of every third of the book. */
+        long everyMs;
 
         Sound(int files, int unread, long otherMs) {
             this.files = files;
@@ -70,6 +75,16 @@ final class ChapterSearchTest {
             }
         }
 
+        static Sound introduced(long everyMs) {
+            Sound sound = new Sound(3, 0, 0);
+            sound.everyMs = everyMs;
+            for (int i = 0; i < WORDS; i++) {
+                long in = sound.at[i] % FILE_MS;
+                sound.at[i] += everyMs - in * everyMs / FILE_MS;
+            }
+            return sound;
+        }
+
         LiveMap map() {
             LiveMap map = new LiveMap(book, "Book", List.of("a", "b", "c").subList(0, files), sizes(files));
             for (int f = 0; f < files; f++) map.setDuration(f, length());
@@ -83,6 +98,7 @@ final class ChapterSearchTest {
             HeardWords heard = new HeardWords();
             Random random = new Random(from);
             for (long ms = from; ms < Math.min(to, at[unread]); ms += 500) heard.add(-1, ms);
+            for (long ms = from; ms < to && ms % FILE_MS < everyMs; ms += 500) heard.add(-1, ms);
             for (int i = unread; i < WORDS; i++) {
                 if (at[i] >= from && at[i] < to) heard.add(random.nextInt(10) == 0 ? -1 : book.id(TEXT[i]), at[i]);
             }
@@ -285,6 +301,80 @@ final class ChapterSearchTest {
         sound.listen(map, new Listened.Point(0, 650_000), -1, 40_000);
         eq(2000, search.next(0, 0, NONE).word());
         eq(null, new ChapterSearch(map, new int[0]).next(0, 0, NONE));
+    }
+
+    /** The sound begins with something that is not in the text: a word of it is found further on, then the chapters. */
+    private static void introduction() {
+        for (int files : new int[]{3, 1}) for (long other : new long[]{70_000, 400_000}) {
+            Sound sound = new Sound(files, 0, other);
+            LiveMap map = sound.map();
+            sound.listen(map, new Listened.Point(0, 0), -1, 60_000);
+            eq(0, map.snapshot().size());
+            int[] words = {0, 1000, 3000, 5000};
+            ChapterSearch search = new ChapterSearch(map, words);
+            eq(null, search.next(0, 0, NONE));
+            int probes = 0;
+            for (ChapterSearch.Target t; (t = search.first(NONE)) != null; probes++) sound.listen(map, t.from(), t.word(), 0);
+            eq(1, probes);
+            check(map.snapshot().size() > 0, "a word of the text");
+            run(search, map, sound, 0, 0);
+            for (int i = 1; i < words.length; i++) near(sound, map, words[i]);
+            if (other == 70_000) near(sound, map, 0);
+        }
+        // A file that cannot be read is passed over
+        LiveMap map = new Sound(3, 0, 70_000).map();
+        eq(0, new ChapterSearch(map, new int[]{0}).first(f -> f > 0).from().file());
+        eq(null, new ChapterSearch(map, new int[]{0}).first(f -> true));
+    }
+
+    /** The text is of another book: a few probes, and not again and again when the book is opened. */
+    private static void otherBook() {
+        Sound sound = new Sound(3, WORDS - 1, 990_000);
+        sound.at[WORDS - 1] = Long.MAX_VALUE;
+        LiveMap map = sound.map();
+        sound.listen(map, new Listened.Point(0, 0), -1, 60_000);
+        int all = 0;
+        for (int open = 0; open < 5; open++) {
+            ChapterSearch search = new ChapterSearch(map, new int[]{0, 3000});
+            int probes = 0;
+            for (ChapterSearch.Target t; (t = search.first(NONE)) != null; probes++) {
+                check(!map.covers(t.from().file(), t.from().ms()), "listened to already: " + t);
+                sound.listen(map, t.from(), t.word(), 0);
+            }
+            check(search.triedFirst(), "the end");
+            check(probes <= 5, "probes: " + probes);
+            eq(null, search.next(0, 0, NONE));
+            all += probes;
+        }
+        eq(0, map.snapshot().size());
+        eq(9, all);
+        // A probe that leaves no trace is not repeated either
+        ChapterSearch search = new ChapterSearch(sound.map(), new int[]{0});
+        for (int i = 0; i < 5; i++) check(search.first(NONE) != null, "probe " + i);
+        eq(null, search.first(NONE));
+    }
+
+    /** "This is a recording of...", in every file. */
+    private static void introductionOfEveryFile() {
+        for (long ms : new long[]{8_000, 30_000, 55_000, 90_000}) {
+            Sound sound = Sound.introduced(ms);
+            LiveMap map = sound.map();
+            sound.listen(map, new Listened.Point(0, 0), -1, 60_000);
+            int[] words = {0, 2000, 4000};
+            ChapterSearch search = new ChapterSearch(map, words);
+            for (ChapterSearch.Target t; (t = search.first(NONE)) != null;) sound.listen(map, t.from(), t.word(), 0);
+            run(search, map, sound, 0, 0);
+            for (int word : words) near(sound, map, word);
+        }
+    }
+
+    /** The chapter is found: at its first words, or at the start of the file they come in. */
+    private static void near(Sound sound, LiveMap map, int word) {
+        Listened.Point p = map.timeOf(word);
+        check(p != null, "chapter " + word + " is not found");
+        long at = p.file() * sound.length() + p.ms();
+        boolean start = p.ms() == 0 && sound.at[word] / sound.length() == p.file();
+        check(start || at >= sound.at[word] && at < sound.at[word] + 30_000, "chapter " + word + ": " + at + ", not " + sound.at[word]);
     }
 
     private static void brokenFile() {

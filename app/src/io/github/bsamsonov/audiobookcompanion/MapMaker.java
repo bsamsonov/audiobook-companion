@@ -347,7 +347,7 @@ final class MapMaker {
                     if (s != null && !s.job.discarded) break;
                     s = null;
                     LiveMap.Point from = next(j, false);
-                    if (from != null) {
+                    if (from != null && !doubt(j)) {
                         task = voice(j, from);
                         break;
                     }
@@ -355,6 +355,7 @@ final class MapMaker {
                     if (length >= 0) break;
                     task = chore(j);
                     if (task == null) task = chapter(j);
+                    if (task == null && from != null) task = voice(j, from);
                     if (task != null) break;
                     keep = due(worked);
                     if (keep) break;
@@ -500,11 +501,16 @@ final class MapMaker {
         return rest == null ? null : new Task(rest, Kind.REST);
     }
 
-    /** The next probe for the chapters of a book with a text while the voice has enough ahead of it. */
+    /**
+     * The next probe for the chapters of a book with a text while the voice has enough ahead of it; first for any word of the
+     * text, if the voice is in something that is not in it.
+     */
     private Task chapter(Job j) {
         Place p = place;
         if (!spare(j, p) || j.chapters == null) return null;
-        ChapterSearch.Target t = j.chapters.next(p.file, p.ms, f -> j.troubles.gaveUp(f, p.moves));
+        IntPredicate broken = f -> j.troubles.gaveUp(f, p.moves);
+        ChapterSearch.Target t = j.chapters.first(broken);
+        if (t == null) t = j.chapters.next(p.file, p.ms, broken);
         return t == null ? null : new Task(t.from(), Kind.CHAPTER, -1, t.word());
     }
 
@@ -531,7 +537,7 @@ final class MapMaker {
         }
         if (kind == Kind.REST || kind == Kind.CHAPTER) {
             Place p = place;
-            return j == job && p != null && (p.playing || visible) && next(j, false) == null;
+            return j == job && p != null && (p.playing || visible) && (next(j, false) == null || doubt(j));
         }
         LiveMap.Point p = next(j, true);
         return p != null && p.file() == file && p.ms() >= ms - 100 && p.ms() <= ms + BEHIND_MS;
@@ -881,10 +887,17 @@ final class MapMaker {
         j.unheardMoves = p.moves;
         j.unheardMs += ms;
         if (j.unheardMs < MISMATCH_MS) return false;
+        if (!j.chapters.triedFirst()) return true;   // a long introduction, perhaps: the rest of the book will tell
         Log.w(TAG, "no word of the text in " + j.unheardMs + " ms");
         j.mismatch = p.moves;
         changed();
         return true;
+    }
+
+    /** So much is heard at the voice without a word of the text that the rest of the book is to be tried before going on here. */
+    private boolean doubt(Job j) {
+        Place p = place;
+        return j.live != null && p != null && p.moves == j.unheardMoves && j.unheardMs >= MISMATCH_MS && j.live.snapshot().size() == 0;
     }
 
     private static boolean due(Job j) {

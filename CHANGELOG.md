@@ -4,6 +4,7 @@
 
 - A book left at its end starts from the beginning with the first Play also after the app has been closed; before, the first press played nothing.
 - The contents show when each chapter starts, also for chapters not listened to yet: while a book with text plays or is open, the phone finds the chapters in the sound by short samples, and tapping such a chapter goes there at once. A chapter that is not found stays without a time.
+- A long introduction that is not in the text, at the start of the book or of every file, no longer keeps the chapters from being found, and the app does not say too early that the text and the sound do not belong together.
 
 ## 0.3.1 (2026-12-23)
 
