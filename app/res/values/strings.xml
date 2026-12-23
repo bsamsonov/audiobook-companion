@@ -19,6 +19,8 @@
     <string name="book_no_access">no access to the folder. Choose it again.</string>
     <string name="no_audio">No audio files in the folder</string>
     <string name="no_text">No EPUB or FB2 in the folder, and this phone cannot write the text down from the voice: only the audio plays</string>
+    <string name="text_broken">The text file in the folder is damaged or is not a book</string>
+    <string name="text_unread">The text file in the folder could not be read: only the audio plays</string>
     <string name="no_sync">No sync map: the text and the audio go on their own</string>
     <string name="sync_mismatch">The sync map is for other audio files: ignored</string>
     <string name="sync_version">Unsupported sync map version: ignored</string>

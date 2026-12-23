@@ -93,6 +93,8 @@ public class ReadAlongActivity extends ThemedActivity {
         HeardBook heardBook;
         /** The text is not in the folder, the reader has added it. */
         boolean added;
+        /** How the text file of the folder was read; null if there is none, or the reader's own text took its place. */
+        FolderText.State folderText;
         /** A text was added: this one is to be read again, also if another book was being opened then. */
         boolean outdated;
         /** Where live or heard is kept. */
@@ -715,7 +717,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void selectBook(Uri access) {
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
-        if (bookReady() && !loaded.outdated && (loaded.access.equals(access.toString())
+        if (bookReady() && !loaded.outdated && (loaded.folderText != FolderText.State.UNREAD || player.wanted()) && (loaded.access.equals(access.toString())
                 || player.wanted() && BookDocuments.identity(loaded.access)
                         .equals(BookDocuments.identity(access.toString())))) {
             requestedAccess = loaded.access;
@@ -825,10 +827,16 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         if (l.added) Log.d(TAG, "the text was added by the reader");
         else if (folder.text() != null) {
-            try (InputStream in = cr.openInputStream(BookDocuments.document(tree, folder.text().id()))) {
-                l.book = Books.open(in, folder.text().name());
+            String id = folder.text().id();
+            FolderText.Result text = FolderText.read(() -> cr.openInputStream(BookDocuments.document(tree, id)), folder.text().name());
+            l.folderText = text.state();
+            l.book = text.book();
+            l.sentences = text.sentences();
+            if (l.book == null) {
+                Log.w(TAG, "text of the folder: " + Trace.of(text.error()));
+                // The line of the status gives way to the progress of the recognition: said once as a message too
+                l.note = l.syncWarning = getString(text.state() == FolderText.State.BROKEN ? R.string.text_broken : R.string.text_unread);
             }
-            l.sentences = Sentences.of(l.book);
         } else if (!SpeechModel.supported(this)) {
             l.note = getString(R.string.no_text);
         }
@@ -895,7 +903,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 restore(l);
             }
         }
-        if (l.book == null && SpeechModel.supported(this)) {
+        if (l.book == null && (l.folderText == null || l.folderText.writesDown()) && SpeechModel.supported(this)) {
             l.heard = new HeardText(l.folder, l.names, folder.sizes());
             l.liveFile = MapMaker.heardFile(this, l.key);
             HeardText heard = l.heard;
@@ -1456,7 +1464,7 @@ public class ReadAlongActivity extends ThemedActivity {
                             updateControls();
                         }
                     });
-                }, l.heard != null ? getString(R.string.add_text) : l.added ? getString(R.string.remove_text) : null,
+                }, l.heard != null && l.folderText == null ? getString(R.string.add_text) : l.added ? getString(R.string.remove_text) : null,
                 () -> { if (loaded == l) changeText(l); });
         contentsDialog.dialog.setOnDismissListener(d -> { if (contentsDialog != null && contentsDialog.dialog == d) contentsDialog = null; });
     }
@@ -1493,7 +1501,7 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         PendingText.Step step = PendingText.step(textFor, l == null ? null : l.key, loadingBook,
-                l != null && l.outdated, l != null && l.heard != null, l != null && l.added);
+                l != null && l.outdated, l != null && l.heard != null && l.folderText == null, l != null && l.added);
         if (step == PendingText.Step.WAIT) return;
         if (step == PendingText.Step.ADD) {
             addText(l, chosenText);
