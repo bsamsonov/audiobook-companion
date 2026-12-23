@@ -36,9 +36,9 @@ final class FolderCalls {
         Running asked;
         synchronized (this) {
             asked = running.get(question);
-            if (asked == null) {
+            if (asked == null || asked.answer.isDone()) {   // a late answer is of no use to the next one who asks
                 FutureTask<T> task = new FutureTask<>(call) {
-                    @Override protected void done() { running.remove(question); }   // a late answer is of no use to the next one who asks
+                    @Override protected void done() { running.computeIfPresent(question, (q, r) -> r.answer == this ? null : r); }
                 };
                 running.put(question, asked = new Running(task, System.nanoTime()));
                 threads.execute(task);

@@ -11,6 +11,11 @@ final class FolderCallsTest {
         check("name".equals(calls.ask("a", 10_000, () -> "name")), "answer");
         check(calls.ask("a", 10_000, () -> null) == null, "null is an answer, and the earlier one is not kept");
 
+        for (int i = 0; i < 20_000; i++) {   // asked again while the thread of the last question is still finishing
+            int now = i;
+            check(calls.ask("again", 10_000, () -> now) == now, "the answer to an earlier question");
+        }
+
         CountDownLatch answer = new CountDownLatch(1);
         AtomicInteger asked = new AtomicInteger();
         silent(calls, 50, answer, asked);

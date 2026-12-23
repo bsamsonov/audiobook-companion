@@ -56,7 +56,9 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -148,7 +150,10 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The key of the book the system window is open for, and the text chosen in it; both also outlive the process. */
     private String textFor;
     private Uri chosenText;
-    private boolean addingText;
+    /** The keys of the books a text is being added to: the work goes on when the screen is built anew. Main thread only. */
+    private static final Set<String> ADDING = new HashSet<>();
+    /** The screen that hears of an added text; null if there is none. */
+    private static ReadAlongActivity screen;
     /** The block of a heading the text is sent to, until the list is laid out there; -1: none. */
     private int headingAsked = -1;
     /** The voice was sent to this place and its first word is not heard yet: the text waits here, not at the last word before. */
@@ -516,6 +521,7 @@ public class ReadAlongActivity extends ThemedActivity {
             showEmpty(true);
         }
         updateControls();
+        screen = this;
         addChosenText();
     }
 
@@ -585,6 +591,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        if (screen == this) screen = null;
         speech.removeListener(speechListener);
         stopFinding(true);
         if (speedDialog != null) {
@@ -1476,8 +1483,12 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** Called again whenever a book has opened or failed to: the text may have been chosen before its book was there. */
     private void addChosenText() {
-        if (chosenText == null || addingText) return;
+        if (chosenText == null) return;
         Loaded l = loaded;
+        if (ADDING.contains(textFor)) {   // its end calls this again
+            if (l != null && l.key.equals(textFor) && !loadingBook) showStatus(getString(R.string.add_checking));
+            return;
+        }
         PendingText.Step step = PendingText.step(textFor, l == null ? null : l.key, loadingBook,
                 l != null && l.outdated, l != null && l.heard != null, l != null && l.added);
         if (step == PendingText.Step.WAIT) return;
@@ -1497,7 +1508,7 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void addText(Loaded l, Uri text) {
-        addingText = true;
+        ADDING.add(l.key);
         showStatus(getString(R.string.add_checking));
         WORKER.execute(queue(l.access), () -> {
             String error = null;
@@ -1509,20 +1520,25 @@ public class ReadAlongActivity extends ThemedActivity {
             }
             String failed = error;
             main.post(() -> {
-                if (destroyed) {   // the next screen reads the book again; built anew at once, it also has the choice in its saved state
-                    if (failed == null && kept != null && kept.key.equals(l.key)) kept.outdated = true;
-                    return;
-                }
-                addingText = false;
-                if (text.equals(chosenText)) forgetText();
-                if (loaded == null || !loaded.key.equals(l.key)) return;
-                if (failed == null) loaded.outdated = true;   // it may have been read again meanwhile, still without the text
-                if (!requestedAccess.equals(l.access)) return;   // another book is being opened
+                ADDING.remove(l.key);
+                if (failed == null && kept != null && kept.key.equals(l.key)) kept.outdated = true;   // the next screen reads the book again
+                if (screen != null) screen.textAdded(l, text, failed);
+            });
+        });
+    }
+
+    /** @param failed what to tell the reader; null if the book has the text now */
+    private void textAdded(Loaded l, Uri text, String failed) {
+        if (text.equals(chosenText) && l.key.equals(textFor)) forgetText();
+        if (loaded != null && loaded.key.equals(l.key)) {
+            if (failed == null) loaded.outdated = true;   // it may have been read again meanwhile, still without the text
+            if (requestedAccess.equals(l.access)) {   // else another book is being opened
                 showStatus("");
                 if (failed == null) open(Uri.parse(l.access));
                 else new AlertDialog.Builder(this).setMessage(failed).setPositiveButton(android.R.string.ok, null).show();
-            });
-        });
+            }
+        }
+        addChosenText();   // another text may have been chosen for this book meanwhile
     }
 
     private void closeContents() {
