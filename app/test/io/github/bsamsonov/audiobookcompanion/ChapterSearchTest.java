@@ -60,7 +60,7 @@ final class ChapterSearchTest {
         map.update(s, run, 60_000, false);
         ChapterSearch search = new ChapterSearch(map, new int[]{0, 1500, 3000, 4500});
         eq(null, search.next(0, 30_000, NONE));
-        sound.listen(map, new Listened.Point(0, 60_000), -1, 120_000);
+        sound.listen(map, new Listened.Point(0, 60_000), -1, 200_000);
         eq(1, map.givenUp());
         ChapterSearch.Target target = search.next(0, 100_000, NONE);
         eq(1500, target.word());

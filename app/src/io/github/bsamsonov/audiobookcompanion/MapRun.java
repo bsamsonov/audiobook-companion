@@ -35,8 +35,10 @@ final class MapRun {
     private static final int PENDING = 200;
     /** Another place is believed when so many words are found there, and so many times more than are given up for it. */
     private static final int ENOUGH = 30, OUTWEIGHS = 2;
-    /** A quotation may be followed by others: so many places are followed at a time. */
-    private static final int PLACES = 4;
+    /** Words of other stretches are given up only for a longer text than a quotation: they may be short samples of many chapters. */
+    private static final int ENOUGH_FOR_OTHERS = 200;
+    /** A quotation may be followed by others, each from an earlier place: so many are followed at a time. */
+    private static final int PLACES = 16;
 
     /** The words found in the sound around this stretch. */
     interface Others {
@@ -101,6 +103,8 @@ final class MapRun {
     long time(int i) { return times[i]; }
     /** The number of the word in the book. */
     int place(int i) { return places[i]; }
+    /** Whether the voice is followed from another place too. */
+    boolean lost() { return other != null; }
     /** Whether a place believed before was given up: then words of the other stretches may contradict those found here. */
     boolean moved() { return moved; }
     /** Gives up the words of the other stretches that contradict those found here. */
@@ -111,7 +115,7 @@ final class MapRun {
         boolean found = find(piece);
         if (other != null) {
             other.add(piece);
-        } else if (!found && follow > 1 && (size > 0 || low > 0 || high < book.size())) {
+        } else if (!found && piece.size > 0 && follow > 1 && (size > 0 || low > 0 || high < book.size())) {
             lostAt = size;
             other = new MapRun(book, 0, book.size(), -1, NONE, follow - 1);
             HeardWords rest = new HeardWords();
@@ -119,17 +123,37 @@ final class MapRun {
             rest.removeFirst(tail);
             other.add(rest);
         }
-        if (other != null && move()) return true;
-        if (found && other != null && size - lostAt >= other.size) other = null;   // the voice is back
+        if (other != null) {
+            int agreed = found ? agreed() : 0;
+            if (move(agreed)) return true;
+            if (agreed > 0 || found && size - lostAt >= other.size) other = null;   // the voice is back
+        }
         return found || next >= 0 && piece.size < FEW;
     }
 
-    /** Goes over to the other place if it outweighs all that contradicts it. */
-    private boolean move() {
-        if (other.size < ENOUGH) return false;
+    /** How many of the last words found here are found at the same places from the other one too: from there on both are right. */
+    private int agreed() {
+        if (size == 0) return 0;
+        int i = size - 1, j = Arrays.binarySearch(other.places, 0, other.size, places[i]), count = 0;
+        while (i >= 0 && j >= 0 && places[i] == other.places[j] && times[i] == other.times[j]) {
+            i--;
+            j--;
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * Goes over to the other place if it outweighs all that contradicts it. agreed: so many words are found from both. Then no more
+     * will tell which is right, and the one with more words before them is.
+     */
+    private boolean move(int agreed) {
+        if (other.size - agreed < ENOUGH) return false;
         int first = other.places[0], last = other.places[other.size - 1], keep = 0;
         while (keep < size && places[keep] < first && times[keep] < other.times[0]) keep++;
-        if (other.size <= OUTWEIGHS * (size - keep + others.against(first, last))) return false;
+        int against = others.against(first, last);
+        if (against > 0 && other.size < ENOUGH_FOR_OTHERS) return false;
+        if (other.size - agreed <= (agreed > 0 ? 1 : OUTWEIGHS) * (size - keep - agreed) + OUTWEIGHS * against) return false;
         MapRun to = other;
         other = null;
         size = keep;

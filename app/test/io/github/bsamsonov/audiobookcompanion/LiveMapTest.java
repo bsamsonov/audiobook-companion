@@ -465,7 +465,8 @@ public final class LiveMapTest {
 
     /** An introduction that is not in the text quotes the book, once or more; then the book is read from its start. */
     static void quotedBefore() {
-        for (int[] quotes : new int[][]{{5000}, {4000, 5000}, {5000, 4000}, {5000, 3000, 4000, 2000}}) {
+        for (int[] quotes : new int[][]{{5000}, {4000, 5000}, {5000, 4000}, {5000, 3000, 4000, 2000}, {5000, 4000, 3000, 2000},
+                {5800, 5000, 4500, 4000, 3500, 3000, 2500, 2000}, {50}, {5000, 15}}) {
             MapRun run = map().run(0, 0);
             long at = 0;
             for (int quote : quotes) {
@@ -487,14 +488,15 @@ public final class LiveMapTest {
     /** The quotation is in a stretch heard at another time: before the place in the sound, or, from a part read already, after it. */
     static void quotedInOtherStretches() throws Exception {
         LiveMap map = map();
-        MapRun run = map.run(0, 0);
-        LiveMap.Stretch s = map.begin(0, 0);
-        run.add(say(5000, 5040, 0));
-        map.update(s, run, 40_000, false);
-        run = map.run(2, 900_000);
-        s = map.begin(2, 900_000);
+        MapRun run = map.run(2, 900_000);
+        LiveMap.Stretch s = map.begin(2, 900_000);
         run.add(say(10, 50, 900_000));
         map.update(s, run, 940_000, false);
+        check(map.find(10) != null, "a quotation at the end");
+        s = map.begin(0, 0);
+        run = new MapRun(book, 0, book.size(), -1);   // both are found only if the second one was not bounded by the first
+        run.add(say(5000, 5040, 0));
+        map.update(s, run, 40_000, false);
         check(map.find(5000) != null && map.givenUp() == 0, "found as said");
         run = map.run(0, 40_000);
         s = map.begin(0, 40_000);
@@ -503,7 +505,7 @@ public final class LiveMapTest {
             map.update(s, run, 60_000 + i * 500L, false);
         }
         check(map.snapshot().size() >= 880 && map.snapshot().size() == run.size(), "only the words of this stretch: " + map.snapshot().size());
-        check(map.find(5000) == null && map.givenUp() > 0, "the quotation has no time");
+        check(map.find(5000) == null && map.givenUp() > 0 && map.find(10).at().file() == 0, "the quotations have no time");
         for (int word : new int[]{0, 30, 500, 990}) check(map.timeOf(word).equals(new LiveMap.Point(0, 40_000 + word * 500L)), "time of " + word);
         check(map.missing(0, 0).equals(new LiveMap.Point(0, 540_000)), "all the sound is listened to");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -522,10 +524,20 @@ public final class LiveMapTest {
         map = map();
         listen(map, 2, 0, 100_000);
         run = map.run(0, 0);
-        run.add(say(5000, 5040, 0));
-        for (int i = 3800; i < 4120; i += 40) run.add(say(i, i + 40, (i - 3700) * 500L));
+        run.add(say(3950, 3990, 0));
+        for (int i = 3600; i < 4120; i += 40) run.add(say(i, i + 40, (i - 3500) * 500L));
         inOrder(run);
-        check(run.size() > 150 && run.place(run.size() - 1) < 4000, "up to the words after it: " + run.place(run.size() - 1));
+        check(run.moved() && run.size() > 330 && run.place(run.size() - 1) < 4000, "up to the words after it: " + run.place(run.size() - 1));
+        // Samples of the first chapters; a long quotation from the third one is not a reason to give them up
+        map = map();
+        listen(map, 1, 0, 20_000);
+        run = map.run(0, 0);
+        s = map.begin(0, 0);
+        for (int i = 3000; i < 3160; i += 40) {
+            run.add(say(i, i + 40, (i - 3000) * 500L));
+            map.update(s, run, (i - 2960) * 500L, false);
+        }
+        check(map.find(2005) != null && map.givenUp() == 0, "the sample stays");
     }
 
     /** A part of the text read already is said again: it is not a reason to give anything up, and the book goes on. */
@@ -540,6 +552,7 @@ public final class LiveMapTest {
             for (int i = 1000; i < 1200; i += 40) run.add(say(i, i + 40, (80 + i) * 500L));
             inOrder(run);
             check(run.size() >= size + 175 && !run.moved(), "goes on: " + run.size());
+            check(!run.lost(), "followed from one place again");
         }
     }
 
