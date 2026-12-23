@@ -2123,6 +2123,8 @@ public class ReadAlongActivity extends ThemedActivity {
         long[] start = Sentences.restart(stop, loaded.timeOf(loaded.sentences.start(s)), CARD_RESTART_MAX_MS);
         if (start == null || start[1] == stop[1]) return;
         player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
+        // After the seek, which saves the place: the second phone must not take this way back for listening
+        BookPlaces.returned(prefs, player.key(), (int) start[0], stop[1], start[1]);
         tick();
     }
 

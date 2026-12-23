@@ -12,6 +12,8 @@ final class BookPlaces {
     /** The writings of the place this phone knows of, and the last place shared with the folder of the book with what its writer knew. */
     private static final String SEEN = ".seen", SHARED_SEEN = ".sharedSeen", SHARED_FILE = ".sharedFile",
             SHARED_COUNT = ".sharedCount", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
+    /** The last way back of a word card, while the place is where it ended (see {@link FolderPlace.Return}). */
+    private static final String RETURN_FILE = ".returnFile", RETURN_FROM = ".returnFrom", RETURN_TO = ".returnTo";
     private static final String DISCOVERED = ".discovered", TEXT_FROM = ".textFrom";
 
     record Place(int file, long ms) {}
@@ -53,8 +55,11 @@ final class BookPlaces {
         synchronized (prefs) {
             // The book only stands where it was opened while the file of the place is missing
             if (missing(prefs, key, names) && FolderPlace.same(new Place(file, ms), read(prefs, key, names))) return;
-            prefs.edit().putInt(key + FILE, file).putLong(key + MS, ms).putString(key + NAME, names.get(file))
-                    .putInt(key + COUNT, names.size()).apply();
+            SharedPreferences.Editor edit = prefs.edit().putInt(key + FILE, file).putLong(key + MS, ms)
+                    .putString(key + NAME, names.get(file)).putInt(key + COUNT, names.size());
+            FolderPlace.Return card = returned(prefs, key);
+            if (card != null && !card.holds(file, ms)) forgetReturn(edit, key);   // the voice has gone on or elsewhere
+            edit.apply();
         }
     }
 
@@ -63,8 +68,27 @@ final class BookPlaces {
             return new FolderPlace.Local(hasPosition(prefs.getAll(), key), missing(prefs, key, names) ? null : read(prefs, key, names),
                     seen(prefs, key + SEEN), seen(prefs, key + SHARED_SEEN),
                     prefs.getInt(key + SHARED_FILE, 0), prefs.getInt(key + SHARED_COUNT, 0),
-                    prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0));
+                    prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0), returned(prefs, key));
         }
+    }
+
+    /** A word card has taken the voice from {@code from} back to {@code to} in this file without playing it. */
+    static void returned(SharedPreferences prefs, String key, int file, long from, long to) {
+        synchronized (prefs) {
+            FolderPlace.Return earlier = returned(prefs, key);
+            // One more card without listening in between: the way back began where the first one did
+            if (earlier != null && earlier.holds(file, from)) from = earlier.from();
+            prefs.edit().putInt(key + RETURN_FILE, file).putLong(key + RETURN_FROM, from).putLong(key + RETURN_TO, to).apply();
+        }
+    }
+
+    private static FolderPlace.Return returned(SharedPreferences prefs, String key) {
+        long to = prefs.getLong(key + RETURN_TO, -1);
+        return to < 0 ? null : new FolderPlace.Return(prefs.getInt(key + RETURN_FILE, 0), prefs.getLong(key + RETURN_FROM, 0), to);
+    }
+
+    private static void forgetReturn(SharedPreferences.Editor edit, String key) {
+        edit.remove(key + RETURN_FILE).remove(key + RETURN_FROM).remove(key + RETURN_TO);
     }
 
     private static Map<String, Long> seen(SharedPreferences prefs, String name) {
@@ -81,7 +105,9 @@ final class BookPlaces {
     /** The reader has preferred the place of this phone to the one of the folder: it is still to be written there. */
     static void keep(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
         synchronized (prefs) {
-            prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
+            SharedPreferences.Editor edit = prefs.edit();
+            forgetReturn(edit, key);
+            edit.putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
                     .remove(key + SHARED_SEEN).remove(key + SHARED_FILE).remove(key + SHARED_COUNT)
                     .remove(key + SHARED_NAME).remove(key + SHARED_MS).apply();
         }
@@ -91,7 +117,9 @@ final class BookPlaces {
     static void share(SharedPreferences prefs, String key, FolderPlace.Copy copy, List<String> names) {
         int file = copy.in(names).file();
         synchronized (prefs) {
-            prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
+            SharedPreferences.Editor edit = prefs.edit();
+            forgetReturn(edit, key);   // from here on the way is measured from the shared place
+            edit.putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
                     .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, file)
                     .putInt(key + SHARED_COUNT, names.size()).putString(key + SHARED_NAME, names.get(file))
                     .putLong(key + SHARED_MS, copy.ms()).apply();
@@ -140,6 +168,10 @@ final class BookPlaces {
             edit.remove(key + MOVED).remove(key + FILE).remove(key + MS).remove(key + OPENED).remove(key + NAME)
                     .remove(key + COUNT).remove(key + TEXT_FROM).remove(key + SEEN).remove(key + SHARED_SEEN)
                     .remove(key + SHARED_FILE).remove(key + SHARED_COUNT).remove(key + SHARED_NAME).remove(key + SHARED_MS);
+            forgetReturn(edit, key);
+            if (saved.get(source + RETURN_TO) instanceof Long to && saved.get(source + RETURN_FROM) instanceof Long from
+                    && saved.get(source + RETURN_FILE) instanceof Integer file)
+                edit.putInt(key + RETURN_FILE, file).putLong(key + RETURN_FROM, from).putLong(key + RETURN_TO, to);
             if (saved.get(source + FILE) instanceof Integer file) edit.putInt(key + FILE, file);
             if (saved.get(source + MS) instanceof Long ms) edit.putLong(key + MS, ms);
             if (saved.get(source + OPENED) instanceof Long opened) edit.putLong(key + OPENED, opened);

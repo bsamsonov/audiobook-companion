@@ -19,7 +19,7 @@ final class FolderPlace {
     private static final String MIME = "application/octet-stream", HEAD = "#place\t1\n", END = "#end\n";
     /** The player comes back to a place with an error of some milliseconds. */
     static final long SAME_MS = 1000;
-    /** A word card closed without listening takes the voice back to the start of its sentence. */
+    /** A step back this short is not listening. The longer one of a word card is told apart by its {@link Return}. */
     private static final long BACK_MS = 15_000;
 
     /** time: when it was written, only to be shown. */
@@ -38,13 +38,24 @@ final class FolderPlace {
 
     /** What the phone knows: its place (null while its file is missing), the writings it knows of and the last place it shared with the folder, with what its writer knew. */
     record Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen,
-                 int sharedFile, int sharedCount, String sharedName, long sharedMs) {
+                 int sharedFile, int sharedCount, String sharedName, long sharedMs, Return returned) {
+        Local(boolean saved, BookPlaces.Place place, Map<String, Long> seen, Map<String, Long> sharedSeen,
+              int sharedFile, int sharedCount, String sharedName, long sharedMs) {
+            this(saved, place, seen, sharedSeen, sharedFile, sharedCount, sharedName, sharedMs, null);
+        }
+
         /** Whether the place is in the file of the shared one, which may have been renamed since. */
         private boolean inSharedFile(List<String> names) {
             if (sharedName == null) return false;
             if (names.contains(sharedName)) return names.get(place.file()).equals(sharedName);
             return sharedCount == names.size() && place.file() == sharedFile;
         }
+    }
+
+    /** A word card closed without listening took the voice from {@code from} back to {@code to}, the start of its sentence. */
+    record Return(int file, long from, long to) {
+        /** Whether the voice is still where the card has put it. */
+        boolean holds(int file, long ms) { return this.file == file && Math.abs(ms - to) < SAME_MS; }
     }
 
     /** copy: null if there is none or it is damaged; foreign: written by something else or a newer version, not to be touched. */
@@ -60,7 +71,9 @@ final class FolderPlace {
         // A book only opened and never listened to must not hide the place of another phone
         boolean here = local.saved && (shared || local.place.file() > 0 || local.place.ms() >= SAME_MS);
         if (copy == null) return here ? Choice.WRITE : Choice.NOTHING;
-        long on = local.place.ms() - local.sharedMs;
+        // Nothing was listened to since a card moved the voice: the place counts as the one the card was opened at
+        boolean back = local.returned != null && local.returned.holds(local.place.file(), local.place.ms());
+        long on = (back ? local.returned.from : local.place.ms()) - local.sharedMs;
         boolean moved = here && !(shared && local.inSharedFile(names) && on < SAME_MS && on > -BACK_MS);
         if (knows(local.seen, copy.seen)) {
             // An earlier copy of the file came back, or one the reader has given up

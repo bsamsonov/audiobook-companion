@@ -25,6 +25,11 @@ final class FolderPlaceTest {
                 sharedName == null ? 0 : NAMES.indexOf(sharedName), NAMES.size(), sharedName, sharedMs);
     }
 
+    /** The second file of a book shared at {@code sharedMs}, with what a card has done to the place. */
+    private static FolderPlace.Local returned(long ms, long sharedMs, FolderPlace.Return card) {
+        return new FolderPlace.Local(true, new BookPlaces.Place(1, ms), MINE, MINE, 1, 3, "b.mp3", sharedMs, card);
+    }
+
     private static FolderPlace.Copy parsed(String text) {
         return FolderPlace.parse("id", text.getBytes(StandardCharsets.UTF_8)).copy();
     }
@@ -104,6 +109,22 @@ final class FolderPlaceTest {
         FolderPlace.Local back = local(1, 45_000, MINE, "b.mp3", 50_000);
         eq(NOTHING, FolderPlace.choose(back, copy(MINE, 1, 50_000), NAMES));
         eq(TAKE, FolderPlace.choose(back, copy(OTHER, 2, 1), NAMES));
+        // A card may take the voice further back than that: the place is still where it was before the card
+        FolderPlace.Return card = new FolderPlace.Return(1, 50_000, 5_000);
+        FolderPlace.Local returned = returned(5_200, 50_000, card);
+        eq(NOTHING, FolderPlace.choose(returned, copy(MINE, 1, 50_000), NAMES));
+        eq(TAKE, FolderPlace.choose(returned, copy(OTHER, 2, 1), NAMES));
+        // Listened to before the card was opened, and the folder has not heard of it yet
+        eq(WRITE, FolderPlace.choose(returned(5_000, 30_000, card), copy(MINE, 1, 30_000), NAMES));
+        eq(ASK, FolderPlace.choose(returned(5_000, 30_000, card), copy(OTHER, 2, 1), NAMES));
+        // The same way back made by the listener, or one more step after the card: not to be lost
+        eq(WRITE, FolderPlace.choose(returned(5_000, 50_000, null), copy(MINE, 1, 50_000), NAMES));
+        eq(ASK, FolderPlace.choose(returned(5_000, 50_000, null), copy(OTHER, 2, 1), NAMES));
+        eq(WRITE, FolderPlace.choose(returned(20_000, 50_000, card), copy(MINE, 1, 50_000), NAMES));
+        eq(WRITE, FolderPlace.choose(returned(3_000, 50_000, card), copy(MINE, 1, 50_000), NAMES));
+        // The same time in another file
+        eq(WRITE, FolderPlace.choose(returned(5_000, 50_000, new FolderPlace.Return(2, 50_000, 5_000)), copy(MINE, 1, 50_000), NAMES));
+
         // Back to the beginning on purpose
         eq(WRITE, FolderPlace.choose(local(0, 0, MINE, "b.mp3", 50_000), copy(MINE, 1, 50_000), NAMES));
         // The same time in another file is another place
