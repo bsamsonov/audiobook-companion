@@ -76,6 +76,18 @@ final class FolderTextTest {
         // Text is written down from the voice only for a book whose file is there and holds none
         eq(true, FolderText.State.BROKEN.writesDown());
         eq(false, FolderText.State.UNREAD.writesDown());
+
+        // The library shows such a book as well
+        FolderText.Shown shown = FolderText.metadata(() -> new ByteArrayInputStream(text), "book.txt");
+        eq(FolderText.State.READ, shown.state());
+        eq("book", shown.metadata().title());
+        eq(null, shown.error());
+        shown = FolderText.metadata(() -> new ByteArrayInputStream(foreign), "photos.zip");
+        eq(FolderText.State.BROKEN, shown.state());
+        eq(null, shown.metadata());
+        eq(true, shown.error() != null);
+        eq(FolderText.State.UNREAD, FolderText.metadata(() -> cut(foreign, 30), "book.epub").state());
+        eq(FolderText.State.UNREAD, FolderText.metadata(() -> { throw new SecurityException(); }, "book.epub").state());
         System.out.println("FolderTextTest: OK");
     }
 }

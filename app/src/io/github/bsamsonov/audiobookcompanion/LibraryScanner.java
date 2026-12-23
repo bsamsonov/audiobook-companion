@@ -10,10 +10,8 @@ import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.util.Log;
 
-import io.github.bsamsonov.listenreadkit.text.Books;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -191,14 +189,19 @@ final class LibraryScanner {
     private Metadata metadata(LibraryCatalog.Identity id, Uri access,
                               BookDocuments.Document text, BookDocuments.Document audio) throws IOException {
         String title = "", author = "";
-        if (text == null) title = BookDocuments.name(cr, access);   // as the reading screen calls it
-        else try (InputStream in = cr.openInputStream(BookDocuments.document(access, text.id()))) {
-            if (in == null) throw new IOException("Cannot open book text");
-            Books.Metadata metadata = Books.metadata(in, text.name());
-            title = value(metadata.title());
-            author = value(metadata.author());
+        boolean complete = true, titled = false;
+        if (text != null) {
+            FolderText.Shown shown = FolderText.metadata(() -> cr.openInputStream(BookDocuments.document(access, text.id())), text.name());
+            if (shown.metadata() != null) {
+                title = value(shown.metadata().title());
+                author = value(shown.metadata().author());
+                titled = true;
+            } else {
+                Log.w(TAG, "text of a book folder: " + Trace.of(shown.error()));
+                complete = shown.state() == FolderText.State.BROKEN;   // the next visit may read it
+            }
         }
-        boolean complete = true;
+        if (!titled) title = BookDocuments.name(cr, access);   // as the reading screen calls it
         if (title.isEmpty() || author.isEmpty()) {
             try (MediaMetadataRetriever media = new MediaMetadataRetriever()) {
                 media.setDataSource(context, BookDocuments.document(access, audio.id()));

@@ -31,21 +31,41 @@ final class FolderText {
     /** book and sentences: null unless the state is READ, then error is null. */
     record Result(State state, Book book, Sentences sentences, Exception error) {}
 
+    /** metadata: null unless the state is READ, then error is null. */
+    record Shown(State state, Books.Metadata metadata, Exception error) {}
+
+    private interface Parser<T> { T parse(InputStream in) throws IOException; }
+
+    private record Parsed<T>(State state, T value, Exception error) {}
+
     private FolderText() {}
 
     /** A silent folder keeps the caller waiting here (ADR 029): it is not an error of the text. */
     static Result read(Source source, String name) {
+        Parsed<Result> parsed = parse(source, in -> {
+            Book book = Books.open(in, name);
+            return new Result(State.READ, book, Sentences.of(book), null);
+        });
+        return parsed.state == State.READ ? parsed.value : new Result(parsed.state, null, null, parsed.error);
+    }
+
+    /** What the library shows: a book whose text does not open is there too, under the name of its folder. */
+    static Shown metadata(Source source, String name) {
+        Parsed<Books.Metadata> parsed = parse(source, in -> Books.metadata(in, name));
+        return new Shown(parsed.state, parsed.value, parsed.error);
+    }
+
+    private static <T> Parsed<T> parse(Source source, Parser<T> parser) {
         boolean[] failed = {false};
         try (InputStream in = source.open()) {
             if (in == null) throw new IOException("Cannot open the file");
             try {
-                Book book = Books.open(watched(in, failed), name);
-                return new Result(State.READ, book, Sentences.of(book), null);
+                return new Parsed<>(State.READ, parser.parse(watched(in, failed)), null);
             } catch (IOException | RuntimeException e) {
-                return new Result(failed[0] ? State.UNREAD : State.BROKEN, null, null, e);
+                return new Parsed<>(failed[0] ? State.UNREAD : State.BROKEN, null, e);
             }
         } catch (IOException | RuntimeException e) {
-            return new Result(State.UNREAD, null, null, e);
+            return new Parsed<>(State.UNREAD, null, e);
         }
     }
 
