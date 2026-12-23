@@ -48,6 +48,7 @@ final class DoubtfulWordsTest {
         twoQuotations();
         inDoubtLater();
         openedAgain();
+        otherBookOpenedAgain();
         gapBeforeSilence();
         System.out.println("DoubtfulWordsTest: ok");
     }
@@ -191,6 +192,24 @@ final class DoubtfulWordsTest {
         for (ChapterSearch.Target t; (t = search.first(1, f -> false)) != null; ) probe(map, t.from());
         for (ChapterSearch.Target t; (t = search.next(0, 100_000, f -> false)) != null; ) probe(map, t.from());
         for (int word : new int[]{1000, 2000}) eq(new Listened.Point(word / PER_CHAPTER + 1, 0), map.timeOf(word));
+    }
+
+    /** A few words are found in the sound of another book: once it is searched, opening it again does not begin that anew. */
+    private static void otherBookOpenedAgain() {
+        LiveMap map = map();
+        say(map, 0, 200_000, 240_000, 20, 6);
+        int[] tries = new int[2];
+        for (int i = 0; i < 2; i++) {
+            ChapterSearch search = new ChapterSearch(map, new int[]{1000, 2000});
+            for (ChapterSearch.Target t; (t = search.first(1, f -> false)) != null; ) silence(map, t.from());
+            for (ChapterSearch.Target t; (t = search.next(0, 100_000, f -> false)) != null; tries[i]++) silence(map, t.from());
+        }
+        eq(true, tries[0] > 0);
+        eq(0, tries[1]);
+    }
+
+    private static void silence(LiveMap map, Listened.Point at) {
+        map.update(map.begin(at.file(), at.ms()), map.run(at.file(), at.ms()), at.ms() + 40_000, false);
     }
 
     /** A gap not listened to stays one when what follows it begins with a stretch without words. */

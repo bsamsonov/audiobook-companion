@@ -97,7 +97,6 @@ final class ChapterSearch {
      */
     Target first(int moves, IntPredicate broken) {
         if (live.tells()) return null;
-        begun = true;   // nobody has looked for the chapters yet: what is empty around them tells nothing
         if (moves != firstMoves) Arrays.fill(given, null);
         firstMoves = moves;
         for (int i = 0; i < FIRST.length; i++) {
@@ -106,8 +105,11 @@ final class ChapterSearch {
             if (broken.test(at.file()) || from == null || from.file() != at.file() || from.ms() - at.ms() >= TRIED_MS) continue;
             if (from.equals(given[i])) continue;   // it left no trace
             given[i] = from;
+            begun = true;   // nobody has looked for the chapters yet: what is empty around them tells nothing
             return new Target(word, from);
         }
+        // With words in doubt the chapters were looked for when the book was open before; without a word there was nothing to go by
+        if (live.snapshot().size() == 0) begun = true;
         return null;
     }
 
