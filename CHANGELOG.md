@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-23)
 
 - Deleting `readalong.place.tsv` from the folder of the book makes the app forget the place: the book starts from the beginning. Before, the app wrote the file again. If the book was listened to after the file was last written, the place stays.
 - A ready map (`*.sync.tsv`) deleted from the folder goes from the open book too, when you return to it; before, the app had to be restarted.
