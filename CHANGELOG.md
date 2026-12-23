@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-23)
 
 - The listening position is also kept in the book folder: it survives a new installation and goes to another device with the folder.
 - The contents dialog no longer saves the recognized text as a Markdown file. Files saved before stay where they are.
