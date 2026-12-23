@@ -14,6 +14,7 @@
 - After the audio files of a book are renamed, the other phone takes the shared position without asking.
 - Words the voice says after the end of the text no longer take the last recognized words out of the sync map.
 - The dictionary finds abbreviations such as `etc.` and `et al.`; an English book with a few Russian letters and no declared language is no longer taken for a Russian one.
+- A word whose accent is a separate character, such as `naïve` in some books, is selected as a whole and found in the dictionary. A PDF named as a book gives a message instead of broken text.
 
 ## 0.1.0 (2026-12-22)
 
