@@ -14,7 +14,7 @@ import java.util.Map;
  * 4-word sequences that occur once anchor the text, the words between two anchors are matched by their longest common runs.
  * What follows the last anchor is matched anew together with the next piece, so the last few marks may still change.
  * <p>
- * The voice may say something that is not in the book, or leave a part of it out. So where two anchors do not follow each other, and
+ * The voice may say something that is not in the book, or leave a part of it out. So between two anchors far from each other, and
  * before the first and after the last one, only the words close to what is found already are matched: among many words some pairs
  * always fit by chance.
  */
@@ -125,7 +125,7 @@ final class MapRun {
         for (int[] anchor : chain) {
             int i = anchor[0], j = anchor[1];
             if (i < last[0] || j < last[1]) continue;   // overlaps the previous anchor
-            if (known && near(last, anchor)) {
+            if (known && i - last[0] <= 2 * REACH && j - last[1] <= 2 * REACH) {
                 common(heard, last[0], i, last[1], j, i - last[0] <= 10 && j - last[1] <= 10 ? 1 : 2, pairs);
             } else {
                 int[] begin = known ? after(heard, last[0], i, last[1], j, pairs) : last;
@@ -139,19 +139,21 @@ final class MapRun {
             anchorJ = last[1];
         }
         if (known) {
-            int found = pairs.size();
-            after(heard, last[0], count, last[1], to, pairs);
+            last = after(heard, last[0], count, last[1], to, pairs);
             // The voice goes on after something else where it stopped
-            for (int i = Math.max(old, last[0]); pairs.size() == found && i + 1 < count && last[1] + 1 < to; i++) {
-                if (heard[i] == book.word(last[1]) && heard[i + 1] == book.word(last[1] + 1)) after(heard, i, count, last[1], to, pairs);
+            for (int i = Math.max(old - 1, last[0]); i + 1 < count && last[1] + 1 < to; i++) {
+                if (heard[i] != book.word(last[1]) || heard[i + 1] != book.word(last[1] + 1)) continue;
+                after(heard, i, count, last[1], to, pairs);
+                break;
             }
         }
         int fresh = 0;
         for (int[] pair : pairs) if (pair[0] >= old) fresh++;
         // A few common words fit anywhere; a short piece may well have no anchor of its own
-        if (added >= FEW ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added : first && anchorJ < 0) return false;
+        if (added >= FEW ? fresh * 4 < added || anchorJ < 0 && fresh * 2 < added
+                : first && (anchorJ < 0 || fresh == 0 || fresh * 2 < added)) return false;
         // A short piece with nothing new: what is found stays, unless an old sequence has become unique and none of it is lost
-        if (fresh == 0 && (anchorJ < 0 || kept + pairs.size() < size)) return false;
+        if (fresh == 0 && (anchorJ < 0 || settled + pairs.size() < size)) return false;
         settled = kept;
         size = kept;   // the words after the last anchor are among the pending ones and matched anew
         for (int[] pair : pairs) put(pending.times[pair[0]], pair[1]);

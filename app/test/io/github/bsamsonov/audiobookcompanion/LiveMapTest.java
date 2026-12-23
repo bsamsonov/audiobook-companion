@@ -39,6 +39,9 @@ public final class LiveMapTest {
         tailStays();
         notInTheText();
         shortPieceAfterGap();
+        otherWordsInstead();
+        goesOnAfterTail();
+        rejectedStaysRejected();
         search();
         searchInPart();
         firstWordsUnheard();
@@ -309,6 +312,62 @@ public final class LiveMapTest {
         check(run.add(last), "silence is not another text");
         for (int i = 1004; i < 1011; i++) last.add(book.id(words[i]), i * 500);
         check(run.add(last) && run.size() == size + 7 && run.place(size) == 1004, "a short piece after a gap: " + run.size() + " of " + (size + 7));
+    }
+
+    /** Words of the book, and unknown ones for the numbers below zero. */
+    static HeardWords said(long at, int... places) {
+        HeardWords w = new HeardWords();
+        for (int place : places) w.add(place < 0 ? -1 : book.id(words[place]), at += 500);
+        return w;
+    }
+
+    static int[] places(int from, int to) { return java.util.stream.IntStream.range(from, to).toArray(); }
+
+    /** As many other words are said instead of a part of the text. */
+    static void otherWordsInstead() {
+        int[] heard = places(0, 100);
+        for (int i = 30; i < 70; i++) heard[i] = -1;
+        heard[50] = 44;
+        heard[51] = 45;
+        MapRun run = map().run(0, 0);
+        run.add(said(0, heard));
+        check(run.size() == 60, "none of the other words has a time: " + run.size());
+        for (int i = 0; i < run.size(); i++) check(run.time(i) == (run.place(i) + 1) * 500L, "word " + run.place(i) + " at " + run.time(i));
+    }
+
+    /** The last words found are not settled yet, something else is said, and the text goes on with two words. */
+    static void goesOnAfterTail() {
+        for (int cut : new int[]{0, 15, 16}) {   // the piece ends before the other words, after them, between the two words
+            int[] other = new int[17];
+            java.util.Arrays.fill(other, -1);
+            other[15] = 38;
+            other[16] = 39;
+            MapRun run = map().run(0, 0);
+            run.add(said(0, places(0, 38)));
+            if (cut > 0) run.add(said(20_000, java.util.Arrays.copyOf(other, cut)));
+            run.add(said(20_000 + cut * 500, java.util.Arrays.copyOfRange(other, cut, 17)));
+            int size = run.size();
+            // Two words are too few for a long piece, and one is not looked for: they are found with the next piece
+            check(size == (cut == 15 ? 40 : 38) || cut == 16 && size == 40, "goes on after " + cut + ": " + size);
+            run.add(said(30_000, places(40, 60)));
+            check(run.size() == 60, "and on: " + run.size());
+        }
+    }
+
+    /** A few words of a piece that does not belong to the book are like a place far on: silence or a word after it do not confirm it. */
+    static void rejectedStaysRejected() {
+        MapRun run = map().run(0, 0);
+        run.add(said(0, places(0, 20)));
+        int[] other = new int[40];
+        java.util.Arrays.fill(other, -1);
+        for (int i = 0; i < 6; i++) other[20 + i] = 1000 + i;
+        check(!run.add(said(20_000, other)), "another text");
+        run.add(new HeardWords());
+        run.add(said(41_000, -1));
+        run.add(said(42_000, -1, -1, -1));
+        check(run.size() == 20 && run.place(19) == 19, "still another text: " + run.size());
+        run.add(said(50_000, places(20, 40)));
+        check(run.size() == 40, "goes on");
     }
 
     /** As MapMaker looks for a chapter. */
