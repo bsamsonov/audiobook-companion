@@ -155,6 +155,7 @@ final class HeardKeeperTest {
                 savedBeforeTheRetry();
                 failsWhileTheFolderWaits();
                 closedMeanwhile();
+                listedDuringTheChange();
                 deletedFromFolder();
                 discarded();
                 folderNotRead();
@@ -547,6 +548,22 @@ final class HeardKeeperTest {
             eq(5_000L, a.saved());
             eq(5_000L, a.copied());
         }
+    }
+
+    /** A book is read again or deleted at the very moment another one is opened: the closed one must be found. */
+    private static void listedDuringTheChange() throws Exception {
+        World w = new World();
+        Book a = book(), b = book();
+        w.open(a);
+        w.run();   // the worker has not come to this one yet
+        List<Book> found = new ArrayList<>();
+        Thread reader = new Thread(() -> found.addAll(w.keeper.jobs()));
+        w.keeper.open(b, () -> {
+            reader.start();
+            while (reader.getState() != Thread.State.BLOCKED && reader.isAlive()) Thread.onSpinWait();
+        });
+        reader.join();
+        eq(true, found.contains(a));
     }
 
     /** DATA-02: the words are forgotten, and what the model still has on its way does not bring them back. */

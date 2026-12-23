@@ -322,7 +322,7 @@ final class MapMaker {
             if (s == null && task == null) {
                 if (length >= 0) {
                     length(j, length);
-                    if (unmeasured(j) < 0) keeper.keep(j);
+                    if (unmeasured(j) < 0 || j != job()) keeper.keep(j);   // a closed book has no other time
                 } else {
                     if (j != null) keeper.keep(j);
                     model.close();

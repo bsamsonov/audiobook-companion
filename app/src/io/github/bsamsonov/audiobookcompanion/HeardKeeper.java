@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>
  * The locks are taken in this order: {@link FolderCopy#lock} of the file, the job, those of the writing itself. The worker saves
  * without the first one: a folder that does not answer would stop the listening for all books.
+ * The lock of {@link MapMaker} is taken while the first one is held, never the other way round.
  */
 final class HeardKeeper<J extends HeardKeeper.Job> {
     static final long RETRY_MS = 1000;
@@ -94,11 +95,12 @@ final class HeardKeeper<J extends HeardKeeper.Job> {
 
     /** Those that may have something to write. */
     Set<J> jobs() {
-        Set<J> all = new HashSet<>(pending);
-        J current = job, last = worked;
-        if (current != null) all.add(current);
-        if (last != null) all.add(last);
-        return all;
+        synchronized (lock) {   // not between two books: the closed one would be in none of the three
+            Set<J> all = new HashSet<>(pending);
+            if (job != null) all.add(job);
+            if (worked != null) all.add(worked);
+            return all;
+        }
     }
 
     /** Saves what is still open for this file before reading it again. Not on the main thread. */
