@@ -31,7 +31,6 @@ import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ImageSpan;
 import android.text.style.UnderlineSpan;
-import android.text.format.DateUtils;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.GestureDetector;
@@ -132,17 +131,12 @@ public class ReadAlongActivity extends ThemedActivity {
     private ReadAlongPlayer player;
     private MapMaker maker;
     private PlaceKeeper places;
-    private AlertDialog placeDialog;
     private final PlaceKeeper.Screen placeScreen = new PlaceKeeper.Screen() {
-        @Override public boolean ready() { return started && !loadingBook && !card.isOpen() && placeDialog == null; }
+        @Override public boolean ready() { return started && !loadingBook && !card.isOpen(); }
 
         @Override public void taken(BookPlaces.Place place) {
             Toast.makeText(ReadAlongActivity.this, getString(R.string.place_taken,
                     LibraryDialog.position(ReadAlongActivity.this, place.file(), place.ms())), Toast.LENGTH_LONG).show();
-        }
-
-        @Override public void ask(BookPlaces.Place folder, long written, BookPlaces.Place phone, Runnable take, Runnable keep) {
-            askPlace(folder, written, phone, take, keep);
         }
 
         @Override public void forgotten() { Toast.makeText(ReadAlongActivity.this, R.string.place_forgotten, Toast.LENGTH_LONG).show(); }
@@ -628,7 +622,6 @@ public class ReadAlongActivity extends ThemedActivity {
         if (library != null) library.dismiss();
         card.onDestroy();
         if (menuDialog != null) menuDialog.dismiss();
-        if (placeDialog != null) placeDialog.dismiss();
         player.setSkipper(null);
         super.onDestroy();
     }
@@ -947,21 +940,8 @@ public class ReadAlongActivity extends ThemedActivity {
         catch (IOException e) { Log.w(TAG, "saved map: " + Trace.of(e)); }
     }
 
-    /** The book was listened to on this phone and elsewhere since they last had the same place. */
-    private void askPlace(BookPlaces.Place folder, long written, BookPlaces.Place phone, Runnable take, Runnable keep) {
-        String date = DateUtils.formatDateTime(this, written,
-                DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_ALL);
-        placeDialog = new AlertDialog.Builder(this).setTitle(R.string.place_question)
-                .setMessage(getString(R.string.place_two, LibraryDialog.position(this, folder.file(), folder.ms()), date,
-                        LibraryDialog.position(this, phone.file(), phone.ms())))
-                .setPositiveButton(R.string.place_folder, (d, w) -> take.run())
-                .setNegativeButton(R.string.place_phone, (d, w) -> keep.run()).show();
-        placeDialog.setOnDismissListener(d -> { if (placeDialog == d) placeDialog = null; });
-    }
-
     /** The book goes away: the card must not bring it back with its Continue. */
     private void closeCardForGood() {
-        if (placeDialog != null) placeDialog.dismiss();
         cancelSelection();
         selectionAnchor = null;
         touching = false;
@@ -2163,12 +2143,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (s < 0) return;
         long[] start = Sentences.restart(stop, loaded.timeOf(loaded.sentences.start(s)), CARD_RESTART_MAX_MS);
         if (start == null || start[1] == stop[1]) return;
-        // The seek saves the place, so the way back is noted after it: the second phone must not take it for listening.
-        // Both under the lock of BookPlaces, or the worker that writes the place into the folder could see one without the other
-        synchronized (prefs) {
-            player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
-            BookPlaces.returned(prefs, player.key(), (int) start[0], stop[1], start[1]);
-        }
+        player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
         tick();
     }
 

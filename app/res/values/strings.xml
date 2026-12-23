@@ -95,10 +95,6 @@
     <string name="library_position">Audio file %1$d · %2$s</string>
     <string name="place_taken">Place from the book folder: %s</string>
     <string name="place_forgotten">Place file deleted: the book starts from the beginning</string>
-    <string name="place_question">Where to continue?</string>
-    <string name="place_two">The book was also listened to on another device.\n\nThere: %1$s (%2$s)\n\nHere: %3$s</string>
-    <string name="place_folder">As there</string>
-    <string name="place_phone">As here</string>
     <string name="library_folder_loading">The folder is still loading. Try again.</string>
     <string name="speech_section">Sync map</string>
     <string name="speech_model">Speech model</string>

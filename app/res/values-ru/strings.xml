@@ -95,10 +95,6 @@
     <string name="library_position">Аудиофайл %1$d · %2$s</string>
     <string name="place_taken">Место взято из папки книги: %s</string>
     <string name="place_forgotten">Файл места удалён: книга начнётся сначала</string>
-    <string name="place_question">Откуда продолжить?</string>
-    <string name="place_two">Книгу слушали ещё и на другом устройстве.\n\nТам: %1$s (%2$s)\n\nЗдесь: %3$s</string>
-    <string name="place_folder">Как там</string>
-    <string name="place_phone">Как здесь</string>
     <string name="library_folder_loading">Папка ещё загружается. Повторите попытку.</string>
     <string name="speech_section">Карта синхронизации</string>
     <string name="speech_model">Модель речи</string>
