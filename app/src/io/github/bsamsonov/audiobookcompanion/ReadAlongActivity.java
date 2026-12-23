@@ -71,8 +71,8 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final String TAG = "AudiobookCompanion";
     /** On a tablet the lines of the text do not get longer than this, dp. */
     private static final int MAX_WIDTH = 720;
-    /** Less height than this is left while the keyboard is shown, dp. */
-    private static final int LOW_ROOM = 480;
+    /** Less height than this is left while the keyboard is shown, dp: the margins and buttons, and the lines at the usual size of the text. */
+    private static final int LOW_ROOM = 360, LOW_ROOM_LINES = 120;
     private static final int REQ_TREE = 10, REQ_NOTIFICATIONS = 11, REQ_LIBRARY_TREE = 12, REQ_TEXT = 13;
     private static final String PREF_TREE = "last_tree", PREF_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final int TICK_MS = 75;
@@ -505,7 +505,8 @@ public class ReadAlongActivity extends ThemedActivity {
                 lastRoom = room;
                 lastHeight = height;
                 // With the keyboard on the screen an own translation is typed in a card which has all the room
-                int above = card.setLowRoom(height < dp(LOW_ROOM)) ? View.GONE : View.VISIBLE;
+                int low = dp(Math.round(LOW_ROOM + LOW_ROOM_LINES * getResources().getConfiguration().fontScale));
+                int above = card.setLowRoom(height < low) ? View.GONE : View.VISIBLE;
                 top.setVisibility(above);
                 statusLine.setVisibility(above);
                 text.setVisibility(above);
