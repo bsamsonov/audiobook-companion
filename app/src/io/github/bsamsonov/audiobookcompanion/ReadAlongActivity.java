@@ -992,6 +992,8 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The string shown by {@link #showLiveStatus}, 0 when the line belongs to somebody else. */
     private int liveStatus;
+    /** The error of the player in the status line; it goes away with the error. */
+    private String shownError = "";
     /** When the voice came to a place that has not been listened to, 0 when it is not at one. */
     private long unknownSince;
     /** The word looked for in the sound was asked for while the book played. */
@@ -1625,8 +1627,12 @@ public class ReadAlongActivity extends ThemedActivity {
             forward.setAlpha(ready ? 1f : 0.4f);
         }
         String error = player.error();
-        if (!error.isEmpty()) showStatus(error);
-        else if (ready) showLiveStatus();
+        if (!error.isEmpty()) showStatus(shownError = error);
+        else {
+            if (!shownError.isEmpty() && shownError.contentEquals(status.getText())) showStatus(loaded == null ? "" : loaded.note);
+            shownError = "";
+            if (ready) showLiveStatus();
+        }
     }
 
     private void tick() {
