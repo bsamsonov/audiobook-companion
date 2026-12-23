@@ -364,6 +364,28 @@ final class TwoPhonesAndroidTest {
             eq(null, p.folder.place());
         }
 
+        // Deleted together with the map that gave the order of the audio: the beginning is that of the new first file
+        p = new Pair();
+        p.a.names = List.of("02.mp3", "01.mp3", "03.mp3");
+        p.a.listen(1, 60_000);
+        p.folder.files.remove(FolderPlace.NAME);
+        eq(null, p.a.check());
+        p.a.save();   // the player does when it gets the audio in another order
+        p.a.names = NAMES;
+        eq(null, p.a.open());
+        at(p.a, 0, 0);
+        eq(null, p.folder.place());
+
+        // Written while a look into the folder from before that waits for the screen
+        Folder first = new Folder();
+        Phone writer = new Phone(A, first, 1);
+        FolderPlace.Look before = FolderPlace.look(first, BookPlaces.shared(writer.prefs, KEY));
+        writer.listen(1, 100_000);
+        eq(FolderPlace.Choice.WRITE, writer.choose(before));   // looks again and finds nothing to write
+        writer.publish(Cut.NONE);
+        at(writer, 1, 100_000);
+        folderAt(first, 1, 100_000);
+
         // Listened to here after the last writing: that place stays
         p = new Pair();
         p.folder.files.remove(FolderPlace.NAME);

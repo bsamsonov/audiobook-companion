@@ -914,7 +914,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.names = folder.names();
         l.audio = folder.uris(tree);
         l.documents = new DocumentFolder(cr, tree);
-        try { l.place = FolderPlace.look(l.documents); }
+        try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         if (l.book != null && l.map == null && SpeechModel.supported(this)) {
             BookWords words = AddedText.words(l.book);

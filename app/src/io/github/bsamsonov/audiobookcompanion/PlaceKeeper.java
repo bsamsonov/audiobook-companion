@@ -98,7 +98,7 @@ final class PlaceKeeper {
         worker.execute(b.key, () -> {
             FolderPlace.Look look;
             try {
-                look = FolderPlace.look(b.folder);
+                look = FolderPlace.look(b.folder, BookPlaces.shared(prefs, b.key));
             } catch (IOException e) {
                 Log.w(TAG, "place in the folder: " + Trace.of(e));
                 return;
@@ -209,7 +209,7 @@ final class PlaceKeeper {
         if (b.key.equals(player.key())) player.save();
         worker.execute(b.key, () -> {
             try {
-                FolderPlace.Look look = FolderPlace.look(b.folder);
+                FolderPlace.Look look = FolderPlace.look(b.folder, BookPlaces.shared(prefs, b.key));
                 main.post(() -> listed(b, look));
                 FolderPlace.Found found = look.found();
                 if (found.foreign()) return;

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import static io.github.bsamsonov.audiobookcompanion.FolderPlace.Choice.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
@@ -191,6 +192,16 @@ final class FolderPlaceTest {
         eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_000), Map.of(A, 1L), Map.of(), 0, 0, null, 0), none, A, NAMES));
         // The file of the place has not arrived
         eq(NOTHING, FolderPlace.choose(new FolderPlace.Local(true, null, MINE, MINE, 1, 3, "b.mp3", 50_000, null, A), none, A, NAMES));
+
+        // Only a part of the audio has arrived, and the names are those of it
+        eq(WRITE, FolderPlace.choose(met(50_000, A), look(null, List.of("a.mp3", "b.mp3")), A, List.of("a.mp3", "b.mp3")));
+        eq(WRITE, FolderPlace.choose(met(50_000, null), look(null, List.of("a.mp3", "b.mp3")), A, List.of("a.mp3", "b.mp3")));
+        // Read before the file was written: it is not deleted
+        eq(WRITE, FolderPlace.choose(met(50_000, A), new FolderPlace.Look(none.found(), none.listed(), true, Map.of()), A, NAMES));
+        eq(FORGET, FolderPlace.choose(met(50_000, A), new FolderPlace.Look(none.found(), none.listed(), true, MINE), A, NAMES));
+        // The number of the phone cannot be read, and the settings are of an earlier version
+        eq(WRITE, FolderPlace.choose(new FolderPlace.Local(true, new BookPlaces.Place(1, 50_000), new TreeMap<>(MINE), MINE, 1, 3, "b.mp3", 50_000, null, null),
+                none, null, NAMES));
 
         // Forgotten: the beginning is not written; any file that comes is taken, also the deleted one
         FolderPlace.Local forgotten = new FolderPlace.Local(true, new BookPlaces.Place(0, 0), MINE, Map.of(), 0, 0, null, 0, null, FolderPlace.FORGOTTEN);

@@ -90,11 +90,20 @@ final class FolderPlace {
     /** copy: null if there is none or it is damaged; foreign: written by something else or a newer version, not to be touched. */
     record Found(String document, Copy copy, boolean foreign) {}
 
-    /** listed: the names of all the files; writable: only asked if there is no file of the place. */
-    record Look(Found found, Set<String> listed, boolean writable) {
+    /**
+     * listed: the names of all the files; writable: only asked if there is no file of the place; shared: {@link Local#sharedSeen} from before the folder
+     * was read, null if not noted.
+     */
+    record Look(Found found, Set<String> listed, boolean writable, Map<String, Long> shared) {
+        Look(Found found, Set<String> listed, boolean writable) { this(found, listed, writable, null); }
+
         /** Whether the file was there for this phone and is deleted: all the audio is still there, so the folder was read as a whole. */
         boolean deleted(Local local, String phone, List<String> names) {
-            if (found.document != null || !listed.containsAll(names)) return false;
+            if (phone == null || found.document != null || !listed.containsAll(names)) return false;
+            // The files may still be on their way, and the names are only those that have arrived
+            if (names.size() != local.sharedCount) return false;
+            // The file was written after the folder was read
+            if (shared != null && !shared.equals(local.sharedSeen)) return false;
             // Before 0.4.1 nobody noted it, but a phone that could write has written its file here
             return local.met == null ? writable && local.seen.containsKey(phone) : local.met.equals(phone);
         }
@@ -183,13 +192,16 @@ final class FolderPlace {
 
     static Found read(FolderCopy.Folder folder) throws IOException { return look(folder).found; }
 
-    static Look look(FolderCopy.Folder folder) throws IOException {
+    static Look look(FolderCopy.Folder folder) throws IOException { return look(folder, null); }
+
+    /** {@code shared}: see {@link Look}. */
+    static Look look(FolderCopy.Folder folder, Map<String, Long> shared) throws IOException {
         List<FolderCopy.Document> files = folder.list();
         String document = document(files);
         Set<String> listed = new HashSet<>();
         for (FolderCopy.Document d : files) listed.add(d.name());
-        return document == null ? new Look(new Found(null, null, false), listed, folder.writable())
-                : new Look(parse(document, folder.read(document)), listed, false);
+        return document == null ? new Look(new Found(null, null, false), listed, folder.writable(), shared)
+                : new Look(parse(document, folder.read(document)), listed, false, shared);
     }
 
     private static String document(List<FolderCopy.Document> files) {

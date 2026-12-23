@@ -24,7 +24,11 @@ final class BookPlaces {
 
     static Place read(SharedPreferences prefs, String key, List<String> names) {
         synchronized (prefs) {
-            return resolve(prefs.getInt(key + FILE, 0), prefs.getLong(key + MS, 0), prefs.getString(key + NAME, null),
+            int file = prefs.getInt(key + FILE, 0);
+            long ms = prefs.getLong(key + MS, 0);
+            // The beginning, whichever file is the first: the map that gave the order may have been deleted together with the place
+            if (file == 0 && ms < FolderPlace.SAME_MS && FolderPlace.FORGOTTEN.equals(prefs.getString(key + MET, null))) return new Place(0, Math.max(0, ms));
+            return resolve(file, ms, prefs.getString(key + NAME, null),
                     prefs.getInt(key + COUNT, 0), names);
         }
     }
@@ -73,6 +77,11 @@ final class BookPlaces {
                     prefs.getString(key + SHARED_NAME, null), prefs.getLong(key + SHARED_MS, 0), returned(prefs, key),
                     prefs.getString(key + MET, null));
         }
+    }
+
+    /** The last writing shared with the folder, see {@link FolderPlace.Look}. */
+    static Map<String, Long> shared(SharedPreferences prefs, String key) {
+        synchronized (prefs) { return seen(prefs, key + SHARED_SEEN); }
     }
 
     /** A word card has taken the voice from {@code from} back to {@code to} in this file without playing it. */
