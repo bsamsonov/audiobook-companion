@@ -213,6 +213,12 @@ public final class LiveMapTest {
             check(!run.add(other), "not in the text");
             check(run.size() == size && run.place(size - 1) == 39 && run.time(size - 1) == 19_500, "the tail stays");
         }
+        HeardWords one = new HeardWords();
+        one.add(-1, 175_000);
+        for (HeardWords last : List.of(one, new HeardWords())) {   // a short piece, silence
+            run.add(last);
+            check(run.size() == size && run.place(size - 1) == 39, "the tail stays after a short piece");
+        }
         run = map().run(0, 0);
         run.add(hear(0, 0, 20_000));
         HeardWords other = new HeardWords();

@@ -124,7 +124,7 @@ final class PlaceKeeper {
         BookPlaces.Place place = copy.in(b.names);
         boolean same = FolderPlace.same(place, BookPlaces.read(prefs, b.key, b.names));
         if (!same) BookPlaces.save(prefs, b.key, place.file(), place.ms(), b.names);
-        BookPlaces.share(prefs, b.key, copy);
+        BookPlaces.share(prefs, b.key, copy, b.names);
         if (same) return;
         Log.d(TAG, "place from the folder: file " + place.file() + ", " + place.ms() + " ms");
         if (b.key.equals(player.key())) player.moveTo(place.file(), place.ms());
@@ -184,7 +184,7 @@ final class PlaceKeeper {
                         System.currentTimeMillis(), file, b.names.size(), local.place().ms(), b.names.get(file));
                 BookPlaces.writing(prefs, b.key, copy);
                 FolderPlace.write(b.folder, found, copy);
-                BookPlaces.share(prefs, b.key, copy);
+                BookPlaces.share(prefs, b.key, copy, b.names);
             } catch (IOException e) {
                 Log.w(TAG, "cannot keep the place in the folder: " + Trace.of(e));
             }

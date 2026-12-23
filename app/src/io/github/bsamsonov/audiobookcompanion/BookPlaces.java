@@ -87,12 +87,12 @@ final class BookPlaces {
         }
     }
 
-    /** This phone and the folder have the same place now. */
-    static void share(SharedPreferences prefs, String key, FolderPlace.Copy copy) {
+    /** This phone and the folder have the same place now. Its file is numbered as here: the writer may have had other files. */
+    static void share(SharedPreferences prefs, String key, FolderPlace.Copy copy, List<String> names) {
         synchronized (prefs) {
             prefs.edit().putString(key + SEEN, FolderPlace.text(FolderPlace.together(seen(prefs, key + SEEN), copy.seen())))
-                    .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, copy.file())
-                    .putInt(key + SHARED_COUNT, copy.count()).putString(key + SHARED_NAME, copy.name())
+                    .putString(key + SHARED_SEEN, FolderPlace.text(copy.seen())).putInt(key + SHARED_FILE, copy.in(names).file())
+                    .putInt(key + SHARED_COUNT, names.size()).putString(key + SHARED_NAME, copy.name())
                     .putLong(key + SHARED_MS, copy.ms()).apply();
         }
     }
