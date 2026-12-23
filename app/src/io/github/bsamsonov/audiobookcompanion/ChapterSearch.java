@@ -29,13 +29,13 @@ final class ChapterSearch {
      * tell about the recording and the text about the publisher.
      */
     private static final int[] FIRST = {8, 4, 12, 6, 10};
-    /** So many stretches without a word of the text, those at the voice too: the text and the sound do not belong together. */
-    private static final int EMPTY = 2 * FIRST.length;
 
     private final LiveMap live;
     private final int[] words, probes;
     private boolean begun;
-    private int first;
+    /** Places of {@link #FIRST} given for {@link #firstMoves}. */
+    private final boolean[] given = new boolean[FIRST.length];
+    private int firstMoves = -1;
 
     /** words: the first one of every chapter, in the order of the text, each once. */
     ChapterSearch(LiveMap live, int[] words) {
@@ -82,22 +82,31 @@ final class ChapterSearch {
     }
 
     /**
-     * While not a word of the text is found: the next place to look for any, null if enough of them are tried, now or when the
-     * book was open before. After it {@link #next} knows what to go by. Each is given once. Reads no files.
+     * While not a word of the text is found: the next place to look for any; null if all are listened to, now or when the book
+     * was open before. After it {@link #next} knows what to go by. A place whose sound could not be read is given again only for
+     * other moves ({@link ReadAlongPlayer#moves}), as everywhere. Reads no files.
      */
-    Target first(IntPredicate broken) {
+    Target first(int moves, IntPredicate broken) {
         if (live.snapshot().size() > 0) return null;
         begun = true;   // nobody has looked for the chapters yet: what is empty around them tells nothing
-        while (!triedFirst()) {
-            int word = (int) ((long) live.book().size() * FIRST[first++] / 16);
+        if (moves != firstMoves) Arrays.fill(given, false);
+        firstMoves = moves;
+        for (int i = 0; i < FIRST.length; i++) {
+            if (given[i]) continue;
+            int word = (int) ((long) live.book().size() * FIRST[i] / 16);
             Listened.Point from = live.guess(word, live::duration);
-            if (from != null && !broken.test(from.file())) return new Target(word, from);
+            if (from == null || broken.test(from.file()) || heardBefore(from)) continue;
+            given[i] = true;
+            return new Target(word, from);
         }
         return null;
     }
 
-    /** Whether {@link #first} has no more places. */
-    boolean triedFirst() { return first == FIRST.length || live.emptyAround(0) >= EMPTY; }
+    /** Whether the guess was moved here, to the end of what is listened to: its own place is tried, and nothing was found. */
+    private boolean heardBefore(Listened.Point p) {
+        if (p.ms() > 0) return live.endsAt(p.file(), p.ms());
+        return p.file() > 0 && live.covers(p.file() - 1, Math.max(0, live.duration(p.file() - 1) - 1));
+    }
 
     /** The first word found, if the voice is just before it: at the title of a chapter, which is not in the map. */
     private static Position soon(SyncMap map, int file, long ms) {

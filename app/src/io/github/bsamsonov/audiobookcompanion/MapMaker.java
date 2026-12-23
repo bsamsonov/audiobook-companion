@@ -355,8 +355,13 @@ final class MapMaker {
                     if (length >= 0) break;
                     task = chore(j);
                     if (task == null) task = chapter(j);
-                    if (task == null && from != null) task = voice(j, from);
                     if (task != null) break;
+                    if (doubt(j) && spare(j, place)) {   // not a long introduction: the rest of the book is tried too
+                        Log.w(TAG, "no word of the text in " + j.unheardMs + " ms");
+                        j.mismatch = j.unheardMoves;
+                        changed();
+                        continue;
+                    }
                     keep = due(worked);
                     if (keep) break;
                     long left = model == null ? 0 : speech.installed() ? used + KEEP_MODEL_MS - SystemClock.elapsedRealtime() : -1;
@@ -509,7 +514,7 @@ final class MapMaker {
         Place p = place;
         if (!spare(j, p) || j.chapters == null) return null;
         IntPredicate broken = f -> j.troubles.gaveUp(f, p.moves);
-        ChapterSearch.Target t = j.chapters.first(broken);
+        ChapterSearch.Target t = j.chapters.first(p.moves, broken);
         if (t == null) t = j.chapters.next(p.file, p.ms, broken);
         return t == null ? null : new Task(t.from(), Kind.CHAPTER, -1, t.word());
     }
@@ -870,7 +875,7 @@ final class MapMaker {
         return m == null ? Long.MAX_VALUE : j.sound.between(p.file, p.ms, m);
     }
 
-    /** Whether the text and the sound do not belong together; a new place chosen by the reader is a new try. */
+    /** Whether to stop: the text and the sound may not belong together. A new place chosen by the reader is a new try. */
     private boolean nothingHeard(Job j, long ms) {
         Place p = place;
         if (p == null) return false;
@@ -886,18 +891,13 @@ final class MapMaker {
         if (p.moves != j.unheardMoves) j.unheardMs = 0;
         j.unheardMoves = p.moves;
         j.unheardMs += ms;
-        if (j.unheardMs < MISMATCH_MS) return false;
-        if (!j.chapters.triedFirst()) return true;   // a long introduction, perhaps: the rest of the book will tell
-        Log.w(TAG, "no word of the text in " + j.unheardMs + " ms");
-        j.mismatch = p.moves;
-        changed();
-        return true;
+        return j.unheardMs >= MISMATCH_MS;   // see doubt()
     }
 
     /** So much is heard at the voice without a word of the text that the rest of the book is to be tried before going on here. */
     private boolean doubt(Job j) {
         Place p = place;
-        return j.live != null && p != null && p.moves == j.unheardMoves && j.unheardMs >= MISMATCH_MS && j.live.snapshot().size() == 0;
+        return j != null && j.live != null && p != null && p.moves == j.unheardMoves && j.unheardMs >= MISMATCH_MS && j.live.snapshot().size() == 0;
     }
 
     private static boolean due(Job j) {

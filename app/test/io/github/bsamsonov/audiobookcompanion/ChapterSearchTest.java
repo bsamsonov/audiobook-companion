@@ -314,7 +314,7 @@ final class ChapterSearchTest {
             ChapterSearch search = new ChapterSearch(map, words);
             eq(null, search.next(0, 0, NONE));
             int probes = 0;
-            for (ChapterSearch.Target t; (t = search.first(NONE)) != null; probes++) sound.listen(map, t.from(), t.word(), 0);
+            for (ChapterSearch.Target t; (t = search.first(1, NONE)) != null; probes++) sound.listen(map, t.from(), t.word(), 0);
             eq(1, probes);
             check(map.snapshot().size() > 0, "a word of the text");
             run(search, map, sound, 0, 0);
@@ -323,8 +323,15 @@ final class ChapterSearchTest {
         }
         // A file that cannot be read is passed over
         LiveMap map = new Sound(3, 0, 70_000).map();
-        eq(0, new ChapterSearch(map, new int[]{0}).first(f -> f > 0).from().file());
-        eq(null, new ChapterSearch(map, new int[]{0}).first(f -> true));
+        eq(0, new ChapterSearch(map, new int[]{0}).first(1, f -> f > 0).from().file());
+        ChapterSearch again = new ChapterSearch(map, new int[]{0});
+        eq(null, again.first(1, f -> true));
+        eq(3000, again.first(1, NONE).word());   // it can be read now
+        // Listened to here and there in a long introduction before: that tells nothing about the rest of the book
+        Sound sound = new Sound(3, 0, 600_000);
+        map = sound.map();
+        for (int i = 0; i < 12; i++) sound.listen(map, new Listened.Point(0, i * 40_000), -1, 9_000);
+        eq(3000, new ChapterSearch(map, new int[]{0}).first(1, NONE).word());
     }
 
     /** The text is of another book: a few probes, and not again and again when the book is opened. */
@@ -337,21 +344,22 @@ final class ChapterSearchTest {
         for (int open = 0; open < 5; open++) {
             ChapterSearch search = new ChapterSearch(map, new int[]{0, 3000});
             int probes = 0;
-            for (ChapterSearch.Target t; (t = search.first(NONE)) != null; probes++) {
+            for (ChapterSearch.Target t; (t = search.first(1, NONE)) != null; probes++) {
                 check(!map.covers(t.from().file(), t.from().ms()), "listened to already: " + t);
                 sound.listen(map, t.from(), t.word(), 0);
             }
-            check(search.triedFirst(), "the end");
             check(probes <= 5, "probes: " + probes);
             eq(null, search.next(0, 0, NONE));
+            eq(null, search.first(2, NONE));   // Play once more
             all += probes;
         }
         eq(0, map.snapshot().size());
-        eq(9, all);
-        // A probe that leaves no trace is not repeated either
+        eq(5, all);
+        // A probe that leaves no trace, a file that cannot be read, is repeated only when another place is chosen
         ChapterSearch search = new ChapterSearch(sound.map(), new int[]{0});
-        for (int i = 0; i < 5; i++) check(search.first(NONE) != null, "probe " + i);
-        eq(null, search.first(NONE));
+        for (int i = 0; i < 5; i++) check(search.first(1, NONE) != null, "probe " + i);
+        eq(null, search.first(1, NONE));
+        eq(3000, search.first(2, NONE).word());
     }
 
     /** "This is a recording of...", in every file. */
@@ -362,7 +370,7 @@ final class ChapterSearchTest {
             sound.listen(map, new Listened.Point(0, 0), -1, 60_000);
             int[] words = {0, 2000, 4000};
             ChapterSearch search = new ChapterSearch(map, words);
-            for (ChapterSearch.Target t; (t = search.first(NONE)) != null;) sound.listen(map, t.from(), t.word(), 0);
+            for (ChapterSearch.Target t; (t = search.first(1, NONE)) != null;) sound.listen(map, t.from(), t.word(), 0);
             run(search, map, sound, 0, 0);
             for (int word : words) near(sound, map, word);
         }
