@@ -90,13 +90,13 @@ final class ChapterSearch {
     }
 
     /**
-     * While not a word of the text is found: the next place to look for any; null if all are listened to, now or when the book
+     * While not a word of the text is found for certain: the next place to look for any; null if all are listened to, now or when the book
      * was open before. After it {@link #next} knows what to go by. A probe broken off early is given again from where it stopped;
      * one that left no trace, its sound could not be read, only for other moves ({@link ReadAlongPlayer#moves}), as everywhere.
      * Reads no files.
      */
     Target first(int moves, IntPredicate broken) {
-        if (live.snapshot().size() > 0) return null;
+        if (live.tells()) return null;
         begun = true;   // nobody has looked for the chapters yet: what is empty around them tells nothing
         if (moves != firstMoves) Arrays.fill(given, null);
         firstMoves = moves;

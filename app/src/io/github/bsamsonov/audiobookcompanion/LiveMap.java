@@ -18,10 +18,11 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     static final class Stretch extends Listened.Stretch {
         private long[] times = {};
         private int[] places = {};
-        /** Its words tell nothing about what is around it: they may be a quotation in something that is not in the text. */
-        private boolean doubtful;
-
-        private boolean tells() { return places.length > 0 && !doubtful; }
+        /**
+         * Whether its words tell what is around it. Not if there are none, or if they are in doubt: they may be a quotation in
+         * something that is not in the text. As of the last {@link #weigh}.
+         */
+        private boolean tells;
 
         private Stretch(int file, long from) { super(file, from); }
     }
@@ -54,7 +55,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     BookWords book() { return book; }
     SyncMap snapshot() { return snapshot; }
 
-    /** How many times words found before were given up: what could not be looked for then may be found now. */
+    /** How many times words found before were given up or came to be in doubt: what could not be looked for then may be found now. */
     synchronized int givenUp() { return givenUp; }
 
     // ---------------------------------------------------------------- adding
@@ -107,8 +108,17 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         @Override public int against(int first, int last) {
             synchronized (LiveMap.this) {
                 int count = 0;
-                for (Stretch s : before) if (s.tells()) count += s.places.length - from(s, first);
-                for (Stretch s : after) if (s.tells()) count += from(s, last + 1);
+                for (Stretch s : before) if (s.tells) count += s.places.length - from(s, first);
+                for (Stretch s : after) if (s.tells) count += from(s, last + 1);
+                return count;
+            }
+        }
+
+        @Override public int doubtful(int first, int last) {
+            synchronized (LiveMap.this) {
+                int count = 0;
+                for (Stretch s : before) if (!s.tells) count += s.places.length - from(s, first);
+                for (Stretch s : after) if (!s.tells) count += from(s, last + 1);
                 return count;
             }
         }
@@ -116,8 +126,8 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         @Override public int against(int first, int last, int[] places, int size) {
             synchronized (LiveMap.this) {
                 int count = 0;
-                for (Stretch s : before) if (s.tells()) count += without(s, from(s, first), s.places.length, places, size);
-                for (Stretch s : after) if (s.tells()) count += without(s, 0, from(s, last + 1), places, size);
+                for (Stretch s : before) if (s.tells) count += without(s, from(s, first), s.places.length, places, size);
+                for (Stretch s : after) if (s.tells) count += without(s, 0, from(s, last + 1), places, size);
                 return count;
             }
         }
@@ -131,6 +141,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         @Override public int after(int last) {
             synchronized (LiveMap.this) {
                 for (Stretch s : after) {
+                    if (!s.tells) continue;
                     int i = from(s, last + 1);
                     if (i < s.places.length) return s.places[i];
                 }
@@ -204,17 +215,23 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         Point end = new Point(0, 0);
         for (Stretch s : stretches) {
             if (s.file != end.file() || s.from - end.ms() > JOIN_MS) return -1;
-            if (s.tells()) return s.places[0];
+            if (s.tells) return s.places[0];
             end = s.toEnd ? new Point(s.file + 1, 0) : new Point(s.file, s.to);
         }
         return -1;
+    }
+
+    /** Whether any words of the text are found for certain. */
+    synchronized boolean tells() {
+        for (Stretch s : stretches) if (s.tells) return true;
+        return false;
     }
 
     /** How many stretches without a word of the text, or with doubtful ones, lie between the words found before and after this one. */
     synchronized int emptyAround(int word) {
         int empty = 0;
         for (Stretch s : stretches) {
-            if (!s.tells()) empty++;
+            if (!s.tells) empty++;
             else if (s.places[s.places.length - 1] < word) empty = 0;
             else break;
         }
@@ -225,7 +242,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     synchronized int foundBefore(int word) {
         int found = -1;
         for (Stretch s : stretches) {
-            if (!s.tells()) continue;
+            if (!s.tells) continue;
             int last = s.places[s.places.length - 1];
             if (last >= word) break;
             found = last;
@@ -236,7 +253,7 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
     /** Whether the place is after all the words found that come before this one, and before the others. */
     synchronized boolean fits(int word, Point p) {
         for (Stretch s : stretches) {
-            if (s.tells() && before(s, p.file(), p.ms()) != s.places[s.places.length - 1] < word) return false;
+            if (s.tells && before(s, p.file(), p.ms()) != s.places[s.places.length - 1] < word) return false;
         }
         return true;
     }
@@ -268,12 +285,12 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         double spokenSize = 0;
         int spokenWords = 0;
         for (Stretch s : stretches) {
-            if (!s.tells()) continue;
+            if (!s.tells) continue;
             spokenSize += at(s.file, s.times[s.places.length - 1], length) - at(s.file, s.times[0], length);
             spokenWords += s.places[s.places.length - 1] - s.places[0];
         }
         for (Stretch s : stretches) {
-            if (!s.tells()) continue;
+            if (!s.tells) continue;
             int last = s.places.length - 1;
             if (s.places[last] < word) {
                 low = s.places[last];
@@ -330,16 +347,21 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         weigh();
         int n = 0;
         for (Stretch s : stretches) n += s.places.length;
-        int[] files = new int[n], blocks = new int[n], offsets = new int[n], breaks = new int[stretches.size()];
+        int[] files = new int[n], blocks = new int[n], offsets = new int[n], breaks = new int[n];
         long[] times = new long[n];
         int size = 0, parts = 0, place = -1;
+        boolean open = false, doubt = false;
         Stretch before = null;
         for (Stretch s : stretches) {
-            if (!joined(before, s) && (parts == 0 || breaks[parts - 1] != size)) breaks[parts++] = size;
+            open |= !joined(before, s);
             before = s;
             for (int i = 0; i < s.places.length; i++) {
                 int j = s.places[i];
                 if (j <= place || size > 0 && files[size - 1] == s.file && times[size - 1] > s.times[i]) continue;
+                // Two quotations: what is between them in the text is not known to be missing in the sound
+                if (open || (doubt || !s.tells) && j - place > NEAR_WORDS) breaks[parts++] = size;
+                open = false;
+                doubt = !s.tells;
                 place = j;
                 files[size] = s.file;
                 times[size] = s.times[i];
@@ -360,7 +382,11 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
                 found += stretches.get(end).places.length;
             }
             boolean doubtful = found < MapRun.ENOUGH_FOR_OTHERS && listened > found * SPARSE_MS;
-            for (Stretch s : stretches.subList(start, end)) s.doubtful = doubtful;
+            for (Stretch s : stretches.subList(start, end)) {
+                boolean told = s.tells;
+                s.tells = s.places.length > 0 && !doubtful;
+                if (told && !s.tells && s.places.length > 0) givenUp++;
+            }
         }
     }
 

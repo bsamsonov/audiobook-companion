@@ -42,6 +42,11 @@ final class DoubtfulWordsTest {
         readAgain();
         chapterAfterIntroduction();
         shortSamples();
+        moreWordsStay();
+        twoQuotations();
+        inDoubtLater();
+        openedAgain();
+        gapBeforeSilence();
         System.out.println("DoubtfulWordsTest: ok");
     }
 
@@ -106,7 +111,82 @@ final class DoubtfulWordsTest {
         eq(false, map.fits(2000, new Listened.Point(5, 0)));
     }
 
+    /** Few words of a chapter were made out, but more than a quotation has: they stay. */
+    private static void moreWordsStay() {
+        LiveMap map = map();
+        for (int i = 0; i < 100; i += 10) say(map, 2, i * 5000L, i * 5000L + 50_000, 1000 + i, 10);
+        eq(-1, map.firstHeard());
+        eq(100, map.snapshot().size());
+        say(map, 0, 0, 40_000, 3500, 40);
+        eq(true, map.find(1000) != null && map.find(1090) != null);
+    }
+
+    /** What is between two quotations in the text is not known to be missing in the sound. */
+    private static void twoQuotations() {
+        for (boolean one : new boolean[]{true, false}) {
+            LiveMap map = map();
+            if (one) {
+                MapRun run = map.run(0, 0);
+                run.add(words(500, 40, 0));
+                run.add(words(4500, 40, 200_000));
+                map.update(map.begin(0, 0), run, 500_000, false);
+            } else {
+                say(map, 0, 0, 200_000, 500, 40);
+                say(map, 0, 200_000, 500_000, 4500, 40);
+            }
+            eq(80, map.snapshot().size());
+            for (TocEntry chapter : TOC) eq(false, Chapters.textOnly(map.snapshot(), map, TOC, chapter));
+            eq(false, map.snapshot().knows(new Position(2, 0)));
+        }
+    }
+
+    /** The chapters given up beside a quotation are looked for when it comes to be in doubt. */
+    private static void inDoubtLater() {
+        LiveMap map = map();
+        say(map, 0, 0, 60_000, 3500, 40);
+        ChapterSearch search = new ChapterSearch(map, new int[]{1000, 2000});
+        eq(null, search.next(0, 30_000, f -> false));
+        map.update(map.begin(0, 60_000), map.run(0, 60_000), 260_000, false);
+        eq(1, map.givenUp());
+        eq(true, search.next(0, 100_000, f -> false) != null);
+        map.update(map.begin(0, 260_000), map.run(0, 260_000), 300_000, false);
+        eq(1, map.givenUp());
+    }
+
+    /** Listening to the introduction was not a search for the chapters. */
+    private static void openedAgain() {
+        LiveMap map = map();
+        for (long at = 0; at < 200_000; at += 40_000) map.update(map.begin(0, at), map.run(0, at), at + 40_000, false);
+        say(map, 0, 200_000, 240_000, 20, 6);
+        ChapterSearch search = new ChapterSearch(map, new int[]{1000, 2000});
+        for (ChapterSearch.Target t; (t = search.first(1, f -> false)) != null; ) probe(map, t.from());
+        for (ChapterSearch.Target t; (t = search.next(0, 100_000, f -> false)) != null; ) probe(map, t.from());
+        for (int word : new int[]{1000, 2000}) eq(new Listened.Point(word / PER_CHAPTER + 1, 0), map.timeOf(word));
+    }
+
+    /** A gap not listened to stays one when what follows it begins with a stretch without words. */
+    private static void gapBeforeSilence() {
+        LiveMap map = map();
+        listen(map, 1, 0, 45_000);
+        map.update(map.begin(1, 300_000), map.run(1, 300_000), 310_000, false);
+        listen(map, 1, 310_000, 355_000);
+        eq(true, map.find(620) != null);
+        eq(false, map.snapshot().knows(new Position(0, book.offset(300))));
+    }
+
     // ---------------------------------------------------------------- the sound
+
+    private static HeardWords words(int from, int count, long ms) {
+        HeardWords heard = new HeardWords();
+        for (int i = 0; i < count; i++) heard.add(book.id(TEXT[from + i]), ms + i * 500L);
+        return heard;
+    }
+
+    private static void say(LiveMap map, int file, long from, long to, int word, int count) {
+        MapRun run = map.run(file, from);
+        run.add(words(word, count, from));
+        map.update(map.begin(file, from), run, to, false);
+    }
 
     /** 220 s of the introduction, the last of them with so many words of the book. */
     private static LiveMap quoted(int from, int words) {

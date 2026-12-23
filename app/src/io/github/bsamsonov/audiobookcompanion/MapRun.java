@@ -42,9 +42,11 @@ final class MapRun {
 
     /** The words found in the sound around this stretch. */
     interface Others {
-        /** How many of them cannot be right if the stretch has the words of the book from first to last. */
+        /** How many of them, found for certain, cannot be right if the stretch has the words of the book from first to last. */
         int against(int first, int last);
-        /** The same, without the words that are among these places, in order. */
+        /** How many more there are that may be wrong themselves: they need not be outweighed so much. */
+        int doubtful(int first, int last);
+        /** As the first one, without the words that are among these places, in order. */
         int against(int first, int last, int[] places, int size);
         /** The first word heard after the stretch that comes after this one in the book; the size of the book if there is none. */
         int after(int last);
@@ -54,6 +56,7 @@ final class MapRun {
 
     private static final Others NONE = new Others() {
         @Override public int against(int first, int last) { return 0; }
+        @Override public int doubtful(int first, int last) { return 0; }
         @Override public int against(int first, int last, int[] places, int size) { return 0; }
         @Override public int after(int last) { return Integer.MAX_VALUE; }
         @Override public void giveUp(int first, int last) {}
@@ -166,7 +169,7 @@ final class MapRun {
         }
         int against = others.against(first, last);
         // No more words will tell which is right once both go on together. The one that has more before is, if it is not the same said again
-        if (theirs < ENOUGH || theirs <= (earlier ? 1 : OUTWEIGHS) * mine + OUTWEIGHS * against) return false;
+        if (theirs < ENOUGH || theirs <= (earlier ? 1 : OUTWEIGHS) * mine + OUTWEIGHS * against + others.doubtful(first, last)) return false;
         if (against > 0 && theirs < ENOUGH_FOR_OTHERS) {
             // The words both share tell nothing against the others, unless those are heard here too
             if (2 * others.against(first, last, other.places, other.size) >= against) return false;
