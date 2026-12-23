@@ -3,12 +3,12 @@
 ## Unreleased
 
 - A book left at its end starts from the beginning with the first Play also after the app has been closed; before, the first press played nothing.
+- The contents show when each chapter starts, also for chapters not listened to yet: while a book with text plays or is open, the phone finds the chapters in the sound by short samples, and tapping such a chapter goes there at once. A chapter that is not found stays without a time.
 
 ## 0.3.1 (2026-12-23)
 
 - The download of the speech model goes on by itself after a silent server or a broken connection, and waits longer for an answer; before, it could stop at 98 % and had to be started again by hand.
 - Old text files with vertical tabs open again. A damaged file named as a web page gives a message instead of broken text.
-- The contents show when each chapter starts, also for chapters not listened to yet: while a book with text plays or is open, the phone finds the chapters in the sound by short samples, and tapping such a chapter goes there at once. A chapter that is not found stays without a time.
 
 ## 0.3.0 (2026-12-23)
 
