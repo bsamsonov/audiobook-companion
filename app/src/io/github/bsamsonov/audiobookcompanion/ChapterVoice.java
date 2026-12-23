@@ -4,6 +4,7 @@ import io.github.bsamsonov.listenreadkit.text.TocEntry;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Where the voice goes when a chapter is chosen in the contents. A part nobody reads aloud (a copyright page, a dedication) has no
@@ -24,7 +25,8 @@ final class ChapterVoice {
      */
     static Goal of(SyncMap map, LiveMap live, List<TocEntry> toc, TocEntry chosen, boolean canSearch, List<TocEntry> missed) {
         if (map == null) return null;
-        List<TocEntry> after = toc.stream().filter(c -> c.block > chosen.block).sorted(Comparator.comparingInt(c -> c.block)).toList();
+        List<TocEntry> after = toc.stream().filter(c -> c.block > chosen.block).sorted(Comparator.comparingInt(c -> c.block))
+                .collect(Collectors.toList());
         for (int i = -1; i < after.size(); i++) {
             TocEntry chapter = i < 0 ? chosen : after.get(i);
             boolean searched = searched(live, chapter, missed);
