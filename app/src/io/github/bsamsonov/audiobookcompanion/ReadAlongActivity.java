@@ -1971,10 +1971,10 @@ public class ReadAlongActivity extends ThemedActivity {
             updateControls();
         }
         if (!selected) Ui.buzz(list);
-        bringInSight(hit);
+        mark(hit.words, hit.block);
+        bringInSight(hit);   // after mark(): a change of the adapter puts back the place the list had before
         shown = hit.words;
         shownBlock = hit.block;
-        mark(hit.words, hit.block);
         controls().setVisibility(View.INVISIBLE);
         navigation.setVisibility(View.GONE);
         overlay.setVisibility(View.GONE);
