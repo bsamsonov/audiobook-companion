@@ -18,7 +18,7 @@ final class OtherTextTest {
     private static File root;
     private static int sequence;
 
-    private static final class Memory implements FolderCopy.Folder {
+    static final class Memory implements FolderCopy.Folder {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         boolean whole = true, writable = true, noList, noDelete;
 

@@ -79,7 +79,7 @@ final class TextChangeTest {
         System.out.println("TextChangeTest: OK");
     }
 
-    private static final String TEXT = text("word", 400), OTHER = text("other", 400);
+    static final String TEXT = text("word", 400), OTHER = text("other", 400);
 
     private static String text(String word, int count) {
         StringBuilder text = new StringBuilder();
@@ -87,9 +87,9 @@ final class TextChangeTest {
         return text.toString();
     }
 
-    private static LiveMap map(String text) { return new LiveMap(new BookWords(List.of(text)), "Book", AUDIO, new long[]{10, 10}); }
+    static LiveMap map(String text) { return new LiveMap(new BookWords(List.of(text)), "Book", AUDIO, new long[]{10, 10}); }
 
-    private static HeardText heard(String text, int count) {
+    static HeardText heard(String text, int count) {
         HeardText heard = new HeardText("Book", AUDIO, new long[]{10, 10});
         List<HeardText.Word> words = new ArrayList<>();
         String[] all = text.split(" ");

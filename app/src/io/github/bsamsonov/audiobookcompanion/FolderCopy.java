@@ -44,6 +44,8 @@ final class FolderCopy {
     private final Folder folder;
     final File file;
     private final File mark, legacyMark, internalTemp, swap;
+    /** The head of the map the reader has deleted, while no other text has come. Beside the mark, which goes on to the next copy. */
+    private final File deleted;
     /** The value of the mark after {@link #leaveOtherText}: the map in .old is looked at although there is no other one. */
     private static final String LEFT = "left";
     private final String name, temp;
@@ -58,6 +60,7 @@ final class FolderCopy {
         legacyMark = new File(file.getPath() + ".mark");
         internalTemp = privateFile(noBackup, file, ".tmp");
         swap = privateFile(noBackup, file, ".swap");
+        deleted = privateFile(noBackup, file, ".deleted");
         String base = empty.get() instanceof HeardText ? "readalong.heard" : "readalong.map";
         name = base + ".tsv";
         temp = base + ".tmp.tsv";
@@ -79,6 +82,7 @@ final class FolderCopy {
     static void clearMark(File file, File noBackup) {
         privateFile(noBackup, file, ".mark").delete();
         new File(file.getPath() + ".mark").delete();
+        privateFile(noBackup, file, ".deleted").delete();
     }
 
     // Backup paths are literal. Move the old marks even for books that are not opened again.
@@ -307,8 +311,17 @@ final class FolderCopy {
         }
     }
 
-    /** Whether the map restored is an earlier one, from before another text or other audio. */
-    boolean returned() { return returned; }
+    /**
+     * Whether the words heard without a text are to be found in this one: its map is empty, or is an earlier one that came back.
+     * Not if the reader has deleted its map: the book is to be listened to again (DATA-02).
+     */
+    boolean takesHeard(Listened<?> map) {
+        if (map.covered() > 0) return returned;
+        synchronized (lock(file)) {
+            try { return !Arrays.equals(Files.readAllBytes(deleted.toPath()), map.head().getBytes(StandardCharsets.UTF_8)); }
+            catch (IOException e) { return true; }
+        }
+    }
 
     /**
      * After the text of the book has changed or gone. A map of an earlier text goes to .old, where it waits for that text, and its
@@ -334,6 +347,7 @@ final class FolderCopy {
             // Without a single stretch it is not worth the one that may be there
             if (new String(map, StandardCharsets.UTF_8).contains("\n#part\t")) writeFile(new File(file.getPath() + ".old"), internalTemp, map);
             mark(LEFT);   // before the copy goes: that is not a deletion by the reader
+            deleted.delete();
             if (document != null) deleteQuietly(document);
             if (!file.delete() && file.isFile()) throw new IOException("Cannot leave the map of the earlier text");
         }
@@ -368,7 +382,11 @@ final class FolderCopy {
     void forget() throws IOException {
         preserveInvalid(file, local(file).kind == Kind.VALID);
         if (!file.delete() && file.isFile()) writeFile(file, internalTemp, new byte[0]);
-        try { mark("fresh"); }
+        try {
+            // Before the mark: after an interruption the deletion is noticed once more
+            if (empty.get() instanceof LiveMap map) writeFile(deleted, new File(deleted.getPath() + ".tmp"), map.head().getBytes(StandardCharsets.UTF_8));
+            mark("fresh");
+        }
         catch (IOException e) {
             if (mark.exists() && !mark.delete() || legacyMark.exists() && !legacyMark.delete()) throw e;
         }   // a full disk: "saved" would mean deleted again and again

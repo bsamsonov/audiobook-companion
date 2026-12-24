@@ -936,7 +936,7 @@ public class ReadAlongActivity extends ThemedActivity {
                         () -> new LiveMap(words, l.folder, l.names, live.sizes));
                 restore(l);
                 leaveOtherText(l, words);
-                if (live.covered() == 0 || l.folderCopy.returned()) addHeard(l, words);
+                if (l.folderCopy.takesHeard(live)) addHeard(l, words);
             }
         }
         if (folder.text() == null && added == null) leaveOtherText(l, new BookWords(List.of()));
