@@ -932,7 +932,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
                         () -> new LiveMap(words, l.folder, l.names, live.sizes));
                 restore(l);
-                leaveOtherText(l, words);
+                leaveOtherText(l.folderCopy);
                 if (l.folderCopy.takesHeard(live)) addHeard(l, words);
             }
         }
@@ -954,10 +954,13 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The map of the text the book had before is not kept as its map any more. words: of the text now, empty if there is none. */
     private void leaveOtherText(Loaded l, BookWords words) {
         long[] sizes = l.sizes;
-        try {
-            MapMaker.leaveOtherText(new FolderCopy(l.documents, MapMaker.file(this, l.key), getNoBackupFilesDir(),
-                    () -> new LiveMap(words, l.folder, l.names, sizes)));
-        } catch (IOException e) { Log.w(TAG, "map of the earlier text: " + Trace.of(e)); }
+        leaveOtherText(new FolderCopy(l.documents, MapMaker.file(this, l.key), getNoBackupFilesDir(),
+                () -> new LiveMap(words, l.folder, l.names, sizes)));
+    }
+
+    private static void leaveOtherText(FolderCopy map) {
+        try { MapMaker.leaveOtherText(map); }
+        catch (IOException e) { Log.w(TAG, "map of the earlier text: " + Trace.of(e)); }
     }
 
     /** What was heard before the text came is found in it at once. */

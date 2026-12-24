@@ -50,7 +50,8 @@ final class FolderCopy {
     private static final String LEFT = "left";
     private final String name, temp;
     private final Supplier<Listened<?>> empty;
-    private boolean returned;
+    /** returned: the map restored is an earlier one; otherCopy: the copy in the folder was of another text then. */
+    private boolean returned, otherCopy;
 
     FolderCopy(Folder folder, File file, File noBackup, Supplier<Listened<?>> empty) {
         this.folder = folder;
@@ -288,8 +289,10 @@ final class FolderCopy {
                 main = main(documents);
             } catch (IOException e) { read(sound, internal); return; }
             Copy copy = main.copy;
-            if (copy.kind == Kind.ABSENT && internal.kind == Kind.FOREIGN && saved()) {
-                // Some audio of the internal copy is missing: its files may be on their way, and it waits for them
+            otherCopy = copy.kind == Kind.OTHER_TEXT;
+            if (copy.kind == Kind.ABSENT && (internal.kind == Kind.FOREIGN || internal.kind == Kind.OTHER_TEXT) && saved()) {
+                // Some audio of the internal copy is missing: its files may be on their way, and it waits for them.
+                // Or another phone has noticed the new text first: leaveOtherText does the rest
                 mark("fresh");
             } else if (copy.kind == Kind.ABSENT && saved() && whole) {
                 // Even if deletion fails, the old words must not be read again.
@@ -306,7 +309,7 @@ final class FolderCopy {
                 mark(main.id == null ? "fresh" : "saved");
             } else {
                 read(sound, internal);
-                if (copy.kind == Kind.OTHER_TEXT) mark(main.id == null ? "fresh" : "saved");
+                if (otherCopy && !LEFT.equals(markValue())) mark(main.id == null ? "fresh" : "saved");
             }
         }
     }
@@ -326,11 +329,15 @@ final class FolderCopy {
     /**
      * After the text of the book has changed or gone. A map of an earlier text goes to .old, where it waits for that text, and its
      * copy goes out of the folder. A copy without a map of the same text in this phone stays: it is of another phone, and the text
-     * for it may be still on its way. So does everything that is of other audio.
+     * for it may be still on its way. It may go at any time, and that is no deletion of the map of the text that is here now.
+     * Everything that is of other audio stays. After {@link #restore}, if the book has a text.
      */
     void leaveOtherText() throws IOException {
         synchronized (lock(file)) {
-            if (local(file).kind != Kind.OTHER_TEXT) return;
+            if (local(file).kind != Kind.OTHER_TEXT) {
+                if (otherCopy && saved()) mark("fresh");
+                return;
+            }
             byte[] map = Files.readAllBytes(file.toPath());
             String document = null;
             try {

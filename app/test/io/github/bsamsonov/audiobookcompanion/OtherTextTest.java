@@ -47,8 +47,9 @@ final class OtherTextTest {
         /** Opens the book as the screen does; what is known of this text. */
         long open(String text) throws IOException {
             LiveMap map = map(text, 0);
-            if (text != null) copy(text).restore(map);
-            copy(text).leaveOtherText();
+            FolderCopy copy = copy(text);
+            if (text != null) copy.restore(map);
+            copy.leaveOtherText();
             return map.covered();
         }
         void listen(String text, long to) throws IOException {

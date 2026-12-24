@@ -85,6 +85,9 @@ final class SharedFolderTest {
         root = Files.createTempDirectory("shared-folder").toFile();
         try {
             for (String next : Arrays.asList(THIRD, null)) stillOpen(next);
+            openedLater();
+            notItsOwn();
+            waiting();
         } finally {
             try (var paths = Files.walk(root.toPath())) {
                 for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
@@ -115,5 +118,54 @@ final class SharedFolderTest {
         text(a.files, FIRST);
         eq(FolderCopy.Result.GONE, b.save());
         eq(0L, b.open());
+    }
+
+    /** The map is out of the folder already when this phone opens the book with the new text: its own goes to .old and comes back. */
+    private static void openedLater() throws Exception {
+        Phone[] phones = two(folder(FIRST));
+        Phone a = phones[0], b = phones[1];
+        text(a.files, SECOND);
+        a.open();
+        eq(0L, b.open());
+        eq(false, b.file.exists());
+        text(a.files, FIRST);
+        a.files.remove(MAP);
+        eq(100L, b.open());
+    }
+
+    /** The copy in the folder is of a text this phone has not: when it goes, the map of the new text stays. */
+    private static void notItsOwn() throws Exception {
+        Phone[] phones = two(folder(FIRST));
+        Phone a = phones[0], b = phones[1], c = new Phone(a.files);
+        text(a.files, SECOND);
+        eq(0L, c.open());
+        eq(true, a.files.containsKey(MAP));
+        c.hear(50);
+        a.open();
+        eq(false, a.files.containsKey(MAP));
+        eq(50L, c.open());
+        // The same if this phone has had the book open all the time, or has a map already
+        text(a.files, FIRST);
+        eq(100L, a.open());
+        eq(FolderCopy.Result.SAVED, a.save());
+        text(a.files, SECOND);
+        eq(50L, c.open());
+        a.open();
+        eq(FolderCopy.Result.SAVED, c.save());
+        c.files.remove(MAP);
+        eq(FolderCopy.Result.GONE, c.save());
+    }
+
+    /** The map in .old waits for its text also while the folder has a copy of a third one. */
+    private static void waiting() throws Exception {
+        Phone[] phones = two(folder(FIRST));
+        Phone a = phones[0];
+        text(a.files, SECOND);
+        a.open();
+        a.files.put(MAP, OtherTextTest.bytes(THIRD, 70));
+        for (int i = 0; i < 2; i++) eq(0L, a.open());
+        text(a.files, FIRST);
+        a.files.remove(MAP);
+        eq(100L, a.open());
     }
 }
