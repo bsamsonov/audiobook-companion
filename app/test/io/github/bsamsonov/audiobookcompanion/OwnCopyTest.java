@@ -14,7 +14,11 @@ final class OwnCopyTest {
 
     /** As the screen asks: whether the book is to be read again. */
     private static boolean listed(OwnCopy own, BookDocuments.Document opened, List<FolderCopy.Document> files) {
-        OwnCopy.View view = own.listed(opened, files, 0);   // asked for before anything here has happened
+        return listed(own, opened, files, System.nanoTime());
+    }
+
+    private static boolean listed(OwnCopy own, BookDocuments.Document opened, List<FolderCopy.Document> files, long asked) {
+        OwnCopy.View view = own.listed(opened, files, asked);
         return TextChange.changed(view.opened(), view.files(), AUDIO);
     }
 
@@ -26,6 +30,7 @@ final class OwnCopyTest {
 
     /** The text file and what is known of our copy are told and asked together: background threads never see half of a change. */
     private static void oneValue() {
+        long early = System.nanoTime() - 1;
         OwnCopy own = new OwnCopy(null);
         eq(null, own.text());
         own.copying();
@@ -34,7 +39,7 @@ final class OwnCopyTest {
         eq(COPY.file(), own.check(AFTER).opened());
         eq(List.of(SOUND, COPY), own.check(List.of(SOUND, COPY, STRANGER)).files());
         // A list from before the copy is no deletion
-        OwnCopy.View view = own.listed(BEFORE, 0);
+        OwnCopy.View view = own.listed(BEFORE, early);
         eq(false, TextChange.changed(view.opened(), view.files(), AUDIO));
         // The book read again may only tell the file in another way, see TextChange.settled
         BookDocuments.Document dateless = new BookDocuments.Document("c", "book.fb2", null, 0, 100);
@@ -51,7 +56,7 @@ final class OwnCopyTest {
     private static void deletedUnseen() {
         OwnCopy own = new OwnCopy(null);
         own.copying();
-        long early = System.nanoTime();
+        long early = System.nanoTime() - 1;
         own.own(COPY);
         OwnCopy.View view = own.listed(BEFORE, early);
         eq(false, TextChange.changed(view.opened(), view.files(), AUDIO));
@@ -78,9 +83,10 @@ final class OwnCopyTest {
         }
 
         // Made. A list taken before the rename comes late: no deletion, and the maps are not told the same
+        long early = System.nanoTime() - 1;
         own.have(true);
-        eq(false, listed(own, COPY.file(), BEFORE));
-        eq(false, listed(own, COPY.file(), List.of(SOUND, STRANGER)));
+        eq(false, listed(own, COPY.file(), BEFORE, early));
+        eq(false, listed(own, COPY.file(), List.of(SOUND, STRANGER), early));
         eq(true, changed(own, COPY.file(), BEFORE));
         // The end of another attempt takes nothing away
         own.ended();
@@ -88,7 +94,8 @@ final class OwnCopyTest {
         eq(false, listed(own, COPY.file(), AFTER));
         eq(false, listed(own, COPY.file(), List.of(SOUND, COPY, STRANGER)));
         eq(false, changed(own, COPY.file(), List.of(SOUND, COPY, STRANGER)));
-        // From now on its absence is a deletion
+        // Also after that an earlier list may come late; in a later one its absence is a deletion
+        eq(false, listed(own, COPY.file(), BEFORE, early));
         eq(true, listed(own, COPY.file(), BEFORE));
         eq(true, listed(own, COPY.file(), List.of(SOUND, STRANGER)));
 

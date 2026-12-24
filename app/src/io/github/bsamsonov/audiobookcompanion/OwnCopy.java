@@ -14,9 +14,7 @@ final class OwnCopy {
         NONE,
         /** No text in a list counts: it may be our own, half done. */
         COPYING,
-        /** Made, but the lists that came to the screen so far may have been asked for before that. */
-        MADE,
-        SEEN
+        MADE
     }
 
     /** The text file the book was read from, as it was then, or our copy of the added text; and how far that copy is, since when. */
@@ -86,8 +84,7 @@ final class OwnCopy {
     synchronized View listed(BookDocuments.Document opened, List<FolderCopy.Document> files, long asked) {
         if (now.state == State.MADE) {
             boolean there = opened != null && files.stream().anyMatch(d -> d.name().equals(opened.name()));
-            if (there || asked - now.since >= 0) now = new Now(State.SEEN, now.text);
-            else return new View(null, TextChange.withoutOtherTexts(null, files));
+            if (!there && asked - now.since < 0) return new View(null, TextChange.withoutOtherTexts(null, files));
         }
         return check(opened, files);
     }
