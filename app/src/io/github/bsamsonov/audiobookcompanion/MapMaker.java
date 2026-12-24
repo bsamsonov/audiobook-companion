@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Makes the {@link LiveMap} of the open book while it plays: listens ahead of the voice with the {@link SpeechModel} and finds
@@ -294,7 +295,7 @@ final class MapMaker {
                     s = null;
                     LiveMap.Point from = next(j, false);
                     if (from != null && !doubt(j)) {
-                        task = voice(j, from);
+                        task = voice(j, from, moves);
                         break;
                     }
                     length = unmeasured(j);
@@ -353,8 +354,8 @@ final class MapMaker {
                     }
                     Log.d(TAG, "model loaded in " + (SystemClock.elapsedRealtime() - t) + " ms");
                 }
-                if (s != null) found = search(s, model);
-                else listen(j, task, null, model);
+                if (s != null) found = search(s, moves, model);
+                else listen(j, task, moves, null, model);
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "cannot listen: " + Trace.of(e));
                 if (task != null) failed(j, task, moves, e);   // a search takes a failure for "not found"
@@ -411,12 +412,19 @@ final class MapMaker {
     private LiveMap.Point next(Job j, boolean working) {
         Place p = place;
         if (j == null || j.discarded || j != job() || p == null || modelFailed == p.moves || !speech.installed() || j.mismatch == p.moves) return null;
-        return next(j.sound, p.file, p.ms, p.playing, visible, working, f -> j.troubles.gaveUp(f, p.moves));
+        return next(j.sound, p.file, p.ms, p.playing, visible, working, f -> j.troubles.gaveUp(f, p.moves),
+                at -> j.troubles.past(j.sound, at, p.moves));
     }
 
     static LiveMap.Point next(Listened<?> live, int file, long ms, boolean playing, boolean visible, boolean working, IntPredicate broken) {
+        return next(live, file, ms, playing, visible, working, broken, p -> p);
+    }
+
+    /** past: {@link Troubles#past}. */
+    private static LiveMap.Point next(Listened<?> live, int file, long ms, boolean playing, boolean visible, boolean working,
+            IntPredicate broken, UnaryOperator<LiveMap.Point> past) {
         if (!playing && !visible) return null;
-        LiveMap.Point p = live.missing(file, ms);
+        LiveMap.Point p = past.apply(live.missing(file, ms));
         if (p == null || broken.test(p.file())) return null;
         boolean text = live instanceof LiveMap;
         long goal = playing ? working ? PLAY_GOAL_MS : PLAY_LOW_MS
@@ -424,9 +432,9 @@ final class MapMaker {
         return live.between(file, ms, p) < goal ? p : null;
     }
 
-    private Task voice(Job j, LiveMap.Point p) {
+    private Task voice(Job j, LiveMap.Point p, int moves) {
         if (j.heard == null) return new Task(p, Kind.VOICE);
-        LiveMap.Point from = j.sound.before(p.file(), p.ms(), LEAD_MS);
+        LiveMap.Point from = j.troubles.after(j.sound.before(p.file(), p.ms(), LEAD_MS), p, moves);
         return new Task(from, Kind.VOICE, from.ms() == 0 || j.sound.endsAt(from.file(), from.ms()) ? -1 : p.ms());
     }
 
@@ -434,11 +442,13 @@ final class MapMaker {
     private Task chore(Job j, Place p) {
         for (int f = 0; f < j.uris.size(); f++) {
             if (j.troubles.gaveUp(f, p.moves)) continue;
-            Listened.Point start = j.edges.contains(f * 2) ? null : j.sound.missing(f, 0);
+            Listened.Point start = j.edges.contains(f * 2) ? null : j.troubles.missing(j.sound, f, 0, p.moves);
             if (start != null && start.file() == f && start.ms() < TITLE_MS) return new Task(start, Kind.FILE_START);
             long end = j.sound.duration(f);
-            if (end > 2 * EDGE_MS && !j.edges.contains(f * 2 + 1) && !j.sound.covers(f, end - 1000)) {
+            if (end > 2 * EDGE_MS && !j.edges.contains(f * 2 + 1) && !j.troubles.covers(j.sound, f, end - 1000, p.moves)) {
                 long from = j.sound.heardTo(f, end - EDGE_MS);
+                Listened.Point round = j.troubles.past(j.sound, new Listened.Point(f, from), p.moves);
+                if (round != null && round.file() == f) from = round.ms();
                 return new Task(new Listened.Point(f, from), Kind.FILE_END, from > end - EDGE_MS ? -1 : Long.MAX_VALUE);
             }
         }
@@ -454,8 +464,9 @@ final class MapMaker {
     private Task chapter(Job j, Place p) {
         if (j.chapters == null) return null;
         IntPredicate broken = f -> j.troubles.gaveUp(f, p.moves);
-        ChapterSearch.Target t = j.chapters.first(p.moves, broken);
-        if (t == null) t = j.chapters.next(p.file, p.ms, broken);
+        UnaryOperator<Listened.Point> past = at -> j.troubles.past(j.sound, at, p.moves);
+        ChapterSearch.Target t = j.chapters.first(p.moves, broken, past);
+        if (t == null) t = j.chapters.next(p.file, p.ms, broken, past);
         return t == null ? null : new Task(t.from(), Kind.CHAPTER, -1, t.word());
     }
 
@@ -466,8 +477,8 @@ final class MapMaker {
     }
 
     private static Listened.Point missing(Job j, int file, long ms, int moves) {
-        Listened.Point p = j.sound.missing(file, ms);
-        while (p != null && j.troubles.gaveUp(p.file(), moves)) p = j.sound.missing(p.file() + 1, 0);
+        Listened.Point p = j.troubles.missing(j.sound, file, ms, moves);
+        while (p != null && j.troubles.gaveUp(p.file(), moves)) p = j.troubles.missing(j.sound, p.file() + 1, 0, moves);
         return p;
     }
 
@@ -520,17 +531,21 @@ final class MapMaker {
         return ms;
     }
 
-    private LiveMap.Point search(Search s, SpeechModel.Recognizer model) throws IOException {
+    private LiveMap.Point search(Search s, int moves, SpeechModel.Recognizer model) throws IOException {
         Job j = s.job;
         long start = SystemClock.elapsedRealtime();
         for (int probe = 0; ; probe++) {
             LiveMap.Point p = j.live.timeOf(s.word);
             LiveMap.Point at = p != null || probe == PROBES || search != s ? null : guess(j, s.word);
+            if (at != null) {   // round what was passed over, if the word may be there
+                LiveMap.Point round = j.troubles.past(j.sound, at, moves);
+                at = round == null || !round.equals(at) && !j.live.fits(s.word, round) ? null : round;
+            }
             if (at == null) {
                 Log.d(TAG, "search result " + p + " after " + probe + " probes, " + (SystemClock.elapsedRealtime() - start) + " ms");
                 return p;
             }
-            listen(j, new Task(at, Kind.SEARCH), s, model);
+            listen(j, new Task(at, Kind.SEARCH), moves, s, model);
         }
     }
 
@@ -552,7 +567,7 @@ final class MapMaker {
      * Listens from the place on, not further than the next stretch listened to before: for the voice while {@link #goOn} says so,
      * for a search until the text around it is known, and up to the word if it is not far. The same for a chapter, but not for long.
      */
-    private void listen(Job j, Task task, Search s, SpeechModel.Recognizer model) throws IOException {
+    private void listen(Job j, Task task, int moves, Search s, SpeechModel.Recognizer model) throws IOException {
         long t0 = SystemClock.elapsedRealtime();
         LiveMap.Point from = task.from;
         boolean fileEnd = task.kind == Kind.FILE_END;
@@ -560,10 +575,16 @@ final class MapMaker {
         int file = from.file();
         heardTo = from.ms();
         boolean chapter = task.kind == Kind.CHAPTER;
-        long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
+        long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms(), moves) : from.ms();   // past a damaged place
         Mp3Index ix = player.loadIndex(j.uris.get(file));
         long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
+        long passedTo = HeardRun.passedOver(j.sound, file, from.ms(), start, j.troubles.nextSkip(file, from.ms(), moves));
+        if (passedTo >= 0) {   // the sound after it was read before
+            j.troubles.skipped(file, from.ms(), passedTo, moves);
+            changed();
+            return;
+        }
         if (HeardRun.nothingAfter(j.sound, file, from.ms(), start, all)) {
             j.troubles.giveUp(file);
             changed();
@@ -597,9 +618,9 @@ final class MapMaker {
             extractor.release();
             throw e;
         }
-        HeardRun found = new HeardRun(j.sound, file, from.ms(), task.by);
+        HeardRun found = new HeardRun(j.sound, file, from.ms(), start, task.by);
         // The words of the run end where the next stretch begins: past it nothing would be found, and all marked as listened to
-        long stop = j.sound.nextFrom(file, from.ms());
+        long stop = Math.min(j.sound.nextFrom(file, from.ms()), j.troubles.nextSkip(file, from.ms(), moves));
         long[] taken = {0};
         boolean[] reached = {false};
         AudioPieces[] pieces = {null};
@@ -655,6 +676,8 @@ final class MapMaker {
                         j.words += found.latest().size();
                         j.unsaved = true;
                     }
+                    // Read past the damaged place: before goOn() asks where to listen next
+                    if (skipped && count == 0) j.troubles.skipped(file, from.ms(), start, moves);
                     if (!known) {
                         lost++;
                         Log.d(TAG, "not in the text, file " + file + " at " + at + " ms");
@@ -685,7 +708,7 @@ final class MapMaker {
                 changed();
                 return;
             }
-            if (!done && task.kind == Kind.VOICE) found.settle(Math.max(to, task.by));
+            if (!done && task.kind == Kind.VOICE) found.settle(Math.max(to, Math.max(start, task.by)));
             if (!done && reached[0]) {
                 found.joined(stop);
                 j.unsaved = true;
@@ -711,7 +734,7 @@ final class MapMaker {
     private long ahead(Job j) {
         Place p = place;
         if (p == null) return Long.MAX_VALUE;
-        LiveMap.Point m = j.sound.missing(p.file, p.ms);
+        LiveMap.Point m = j.troubles.missing(j.sound, p.file, p.ms, p.moves);
         return m == null ? Long.MAX_VALUE : j.sound.between(p.file, p.ms, m);
     }
 

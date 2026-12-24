@@ -42,6 +42,24 @@ final class HeardRun {
     }
 
     /**
+     * The same where listening began past a damaged place, at {@code start} instead of {@code from}: what was passed over is
+     * not marked as listened to, and the words do not reach back into it. A frame before the place is not passing over.
+     */
+    HeardRun(Listened<?> sound, int file, long from, long start, long by) {
+        this(sound, file, start - from > Listened.JOIN_MS ? start : from,
+                by >= 0 && start - from > Listened.JOIN_MS ? Math.max(by, start) : by);
+    }
+
+    /**
+     * Where the sound already known begins, if passing over a damaged place reaches it: the next stretch listened to, or
+     * {@code skip}, where sound passed over before begins. All up to there is to be passed over; -1: it is not reached.
+     */
+    static long passedOver(Listened<?> sound, int file, long from, long start, long skip) {
+        long known = Math.min(sound.nextFrom(file, from), skip);
+        return known != Long.MAX_VALUE && start >= known && known - from > Listened.JOIN_MS && start > from ? known : -1;
+    }
+
+    /**
      * Whether no sound is left once a damaged place is passed over: what was not heard is not to be marked as heard then.
      * start: where listening begins instead of the place asked for; length: of the file, 0 if it is not known.
      */

@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import java.util.Arrays;
 import java.util.function.IntPredicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Where to listen next for the starts of the chapters that are not found yet: those after the voice first, then back from it.
@@ -53,6 +54,11 @@ final class ChapterSearch {
      * it: a probe that leaves no trace in the map is not repeated for ever. broken: files not to listen to. Reads no files.
      */
     Target next(int file, long ms, IntPredicate broken) {
+        return next(file, ms, broken, p -> p);
+    }
+
+    /** past: the place itself, or the first one after it where listening makes sense, null if there is none. */
+    Target next(int file, long ms, IntPredicate broken, UnaryOperator<Listened.Point> past) {
         SyncMap map = live.snapshot();
         if (map.size() == 0) return null;   // the text and the sound may not belong together
         if (!begun) {
@@ -80,7 +86,11 @@ final class ChapterSearch {
                     probes[i] = DONE;
                     continue;
                 }
-                from = fileStart(words[i], from, broken);
+                from = fileStart(words[i], from, broken, past);
+                Listened.Point round = past.apply(from);
+                // Not counted and not done: another time it may be tried
+                if (round == null || !round.equals(from) && !live.fits(words[i], round)) continue;
+                from = round;
                 if (broken.test(from.file())) continue;
                 probes[i]++;
                 return new Target(words[i], from);
@@ -96,12 +106,17 @@ final class ChapterSearch {
      * Reads no files.
      */
     Target first(int moves, IntPredicate broken) {
+        return first(moves, broken, p -> p);
+    }
+
+    /** past: as in {@link #next}. */
+    Target first(int moves, IntPredicate broken, UnaryOperator<Listened.Point> past) {
         if (live.tells()) return null;
         if (moves != firstMoves) Arrays.fill(given, null);
         firstMoves = moves;
         for (int i = 0; i < FIRST.length; i++) {
             int word = (int) ((long) live.book().size() * FIRST[i] / 16);
-            Listened.Point at = live.evenly(word, live::duration), from = live.missing(at.file(), at.ms());
+            Listened.Point at = live.evenly(word, live::duration), from = past.apply(live.missing(at.file(), at.ms()));
             if (broken.test(at.file()) || from == null || from.file() != at.file() || from.ms() - at.ms() >= TRIED_MS) continue;
             if (from.equals(given[i])) continue;   // it left no trace
             given[i] = from;
@@ -133,7 +148,8 @@ final class ChapterSearch {
     }
 
     /** The nearest start of a file not listened to yet, if the place is near to one; else the place itself. */
-    private Listened.Point fileStart(int word, Listened.Point place, IntPredicate broken) {
+    private Listened.Point fileStart(int word, Listened.Point place, IntPredicate broken,
+            UnaryOperator<Listened.Point> past) {
         Listened.Point best = place;
         long nearest = FILE_START_MS, at = place.ms();
         for (int f = 0; f < place.file(); f++) {
@@ -145,7 +161,7 @@ final class ChapterSearch {
             Listened.Point p = new Listened.Point(f, 0);
             long far = Math.abs(start - at);
             // Not a start on the other side of a word found: the chapter cannot be there
-            if (far < nearest && !broken.test(f) && p.equals(live.missing(f, 0)) && live.fits(word, p)) {
+            if (far < nearest && !broken.test(f) && p.equals(past.apply(live.missing(f, 0))) && live.fits(word, p)) {
                 nearest = far;
                 best = p;
             }

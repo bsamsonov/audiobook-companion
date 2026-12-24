@@ -13,6 +13,7 @@
 - A chapter chosen in the contents always gets an answer: when its place in the sound is not known and cannot be looked for (no speech model, a text that is not English), the app says so. A search interrupted because the book is read again no longer leaves the voice paused.
 - The folder of the book that is playing, chosen again, no longer stops the voice.
 - “Back to where I was” goes away 10 seconds after the jump; it was 30.
+- Sound passed over because it could not be read no longer counts as listened to: the app tries it again after you choose another place or open the book again.
 
 ## 0.4.1 (2026-12-23)
 
