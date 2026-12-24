@@ -60,10 +60,8 @@ final class TextCopy {
     static boolean carryMark(File from, File dir, File noBackup) throws IOException {
         Mark known = read(mark(from, noBackup));
         if (known == null) return false;
-        File file = mark(dir, noBackup);
-        synchronized (FolderCopy.lock(file)) {
-            keep(file, new Mark(known.name, known.size, known.modified, known.sha, false, known.audio));
-        }
+        // Without the lock of the mark: AddedText.class is held here, and AddedText.replace takes the two the other way round
+        keep(mark(dir, noBackup), new Mark(known.name, known.size, known.modified, known.sha, false, known.audio));
         return true;
     }
 
