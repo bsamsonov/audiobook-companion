@@ -115,6 +115,14 @@ final class HeardText extends Listened<HeardText.Stretch> {
                 text.append(c);
             }
         }
+        return List.copyOf(split(text, (before, word, after, first, last) -> new Word(before, word, after,
+                times[first], times[first], times[last])));
+    }
+
+    /** first, last: the characters of the word in the text. */
+    interface Maker { Word word(String before, String word, String after, int first, int last); }
+
+    static List<Word> split(CharSequence text, Maker maker) {
         List<Word> words = new ArrayList<>();
         Matcher m = BookWords.WORD.matcher(text);
         int before = 0;
@@ -130,11 +138,11 @@ final class HeardText extends Listened<HeardText.Stretch> {
                 }
             }
             // A quote following a space starts the next word.
-            words.add(new Word(text.substring(before, start), text.substring(start, end), text.substring(end, after),
-                    times[start], times[start], times[end - 1]));
+            words.add(maker.word(text.subSequence(before, start).toString(), text.subSequence(start, end).toString(),
+                    text.subSequence(end, after).toString(), start, end - 1));
             before = after;
         }
-        return List.copyOf(words);
+        return words;
     }
 
     static List<Word> corrected(List<Word> words, float[] piece, int rate, long pieceStartMs) {
@@ -238,7 +246,7 @@ final class HeardText extends Listened<HeardText.Stretch> {
                 String line = reader.readLine();
                 if (line == null) return false;
                 if (line.equals("#end") || line.startsWith("#part\t")) {
-                    if (s != null) s.append(words);
+                    if (s != null) s.append(HeardBytes.repaired(words));
                     words.clear();
                     if (line.equals("#end")) {
                         // The end marker itself must be a complete line.
