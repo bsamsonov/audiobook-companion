@@ -42,7 +42,7 @@ final class TextCopyTest {
         /** dead: after the failed call nothing is answered, as if the app were gone. */
         /** The folder is still being filled: a file of the audio is not there, and the book is opened without it. */
         boolean filling;
-        boolean after, dead, gone, readOnly, silent, badRename, badWrite, noDelete, partial, noRead;
+        boolean keepsId, after, dead, gone, readOnly, silent, badRename, badWrite, noDelete, partial, noRead;
         Runnable meanwhile = () -> {}, check = () -> {};
 
         private void before(String call) throws IOException {
@@ -117,6 +117,11 @@ final class TextCopyTest {
             before("rename");
             if (!documents.containsKey(id)) throw new IOException("rename");
             Data d = documents.remove(id);
+            if (keepsId) {
+                documents.put(id, new Data(id(name) != null ? name.replace(".fb2", " (1).fb2") : name, d.bytes, d.modified));
+                after();
+                return id;
+            }
             String newId = put(badRename || id(name) != null ? name.replace(".fb2", " (1).fb2") : name, d.bytes);
             after();
             return newId;
@@ -683,6 +688,44 @@ final class TextCopyTest {
         p.has(false, false);
     }
 
+    /** A part of the list without our temporary file does not say that the copy was renamed. */
+    private static void unconfirmedInPart() throws IOException {
+        // Gone before the rename; the reader puts the same book there; the list lacks the temporary file and some audio
+        Phone p = cutAt(8);
+        p.folder.put(NAME, TEXT);
+        String temp = p.folder.id(TEMP);
+        Data hidden = p.folder.documents.remove(temp);
+        p.folder.filling = true;
+        eq(OWN, p.look());
+        eq(false, p.copy.remove());
+        same(TEXT, p.folder.bytes(NAME));
+        p.has(true, true);
+        // All of it is there: the file is the reader's
+        p.folder.filling = false;
+        p.folder.documents.put(temp, hidden);
+        eq(true, p.copy.remove());
+        same(TEXT, p.folder.bytes(NAME));
+        eq(null, p.folder.bytes(TEMP));
+        p.has(false, false);
+    }
+
+    /** The provider has kept the ID, given our file another name and then failed: the file under our name is the reader's. */
+    private static void renamedAside() throws IOException {
+        Phone p = new Phone().add();
+        p.folder.keepsId = p.folder.after = true;
+        p.folder.failure = p.folder.meanwhileAt = 8;
+        p.folder.meanwhile = () -> p.folder.put(NAME, TEXT);
+        try {
+            p.copy.copy();
+            throw new AssertionError("copied");
+        } catch (IOException expected) {}
+        p.folder.heal();
+        eq(false, p.mark.exists());
+        eq(null, p.folder.bytes(RENAMED));
+        eq(true, p.copy.remove());
+        same(TEXT, p.folder.bytes(NAME));
+    }
+
     /** An unconfirmed mark: size and date prove nothing, the file is confirmed only after its content has been compared. */
     private static void unconfirmedCompared() throws IOException {
         // Another file of the same size under our name, before the copy was ever seen
@@ -789,6 +832,8 @@ final class TextCopyTest {
             incomplete();
             replacedOrder();
             unconfirmedCompared();
+            unconfirmedInPart();
+            renamedAside();
             markMoves();
             anotherText();
             names();

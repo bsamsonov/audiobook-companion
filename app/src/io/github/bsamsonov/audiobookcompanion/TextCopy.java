@@ -60,8 +60,9 @@ final class TextCopy {
     static boolean carryMark(File from, File dir, File noBackup) throws IOException {
         Mark known = read(mark(from, noBackup));
         if (known == null) return false;
-        // Without the lock of the mark: AddedText.class is held here, and AddedText.replace takes the two the other way round
-        keep(mark(dir, noBackup), new Mark(known.name, known.size, known.modified, known.sha, false, known.audio));
+        // Without the lock of the mark: AddedText.class is held here, and AddedText.replace takes the two the other way round.
+        // So the temporary file has a name of its own
+        keep(mark(dir, noBackup), ".carry.tmp", new Mark(known.name, known.size, known.modified, known.sha, false, known.audio));
         return true;
     }
 
@@ -97,7 +98,11 @@ final class TextCopy {
                 return new Found(Look.FOLDER, null);
             }
             FolderCopy.Document copy = named(files, known.name);
-            if (copy != null) return compare(counted(known, audio(files)), copy, inside);
+            if (copy != null) {
+                // In a part of the list our temporary file may be just not seen: nothing is confirmed by it
+                boolean sure = known.confirmed || folder.allAudio(files) && audio(files) >= known.audio;
+                return compare(sure ? counted(known, audio(files)) : known, copy, inside, sure);
+            }
             if (text(files)) return new Found(Look.FOLDER, null);
             // With less audio than there was the folder is not all there, even if the book was opened with no more
             if (!folder.whole(files) || audio(files) < known.audio) return new Found(Look.OWN, null);
@@ -132,14 +137,14 @@ final class TextCopy {
         }
     }
 
-    private Found compare(Mark known, FolderCopy.Document copy, File inside) {
+    private Found compare(Mark known, FolderCopy.Document copy, File inside, boolean sure) {
         boolean sameSize = known.size < 0 || copy.size() < 0 || known.size == copy.size();
         boolean sameDate = known.modified <= 0 || copy.modified() <= 0 || known.modified == copy.modified();
         // Before the copy is confirmed size and date prove nothing: only the content makes the file ours
         if (known.confirmed && sameSize && sameDate) return new Found(Look.OWN, copy);
         try {
             if (known.sha.equals(sha(copy.id()))) {
-                keep(new Mark(known.name, copy.size(), copy.modified(), known.sha, true, known.audio));
+                if (sure) keep(new Mark(known.name, copy.size(), copy.modified(), known.sha, true, known.audio));
                 return new Found(Look.OWN, copy);
             }
         } catch (IOException | RuntimeException e) {   // not read: still taken for ours
@@ -224,19 +229,19 @@ final class TextCopy {
     }
 
     /**
-     * After a rename that failed. Only the temporary file is deleted, by its ID: what else the rename may have left is not known,
+     * After a rename that failed. Only the file we have made is deleted, by its ID: what else the rename may have left is not known,
      * and a file with the bytes of the text may be the reader's.
      */
     private void undo(String tmp, String name, String sha) {
         try {
             List<FolderCopy.Document> files = folder.list();
             var left = byId(files, tmp);
-            if (left == null || !TEMP.equals(left.name())) {
+            if (left == null || name.equals(left.name())) {
                 var copy = named(files, name);
                 if (copy != null && sha.equals(sha(copy.id()))) return;   // renamed after all
             }
             mark.delete();
-            if (left != null && TEMP.equals(left.name())) deleteQuietly(tmp);
+            if (left != null && !name.equals(left.name())) deleteQuietly(tmp);
         } catch (IOException | RuntimeException ignored) {}   // not known what has happened: the mark stays
     }
 
@@ -254,8 +259,8 @@ final class TextCopy {
                     if (unfinished != null) folder.delete(unfinished.id());   // never renamed: a file of this name is the reader's
                     else {
                         var copy = named(files, known.name);
-                        // In a part of the list our file may be just not seen
-                        if (copy == null && !folder.allAudio(files)) return false;
+                        // In a part of the list our file, or the temporary one, may be just not seen
+                        if ((copy == null || !known.confirmed) && !folder.allAudio(files)) return false;
                         if (copy != null && known.sha.equals(sha(copy.id()))) folder.delete(copy.id());
                     }
                 } catch (IOException | RuntimeException e) {
@@ -315,12 +320,12 @@ final class TextCopy {
     }
 
     /** The name is last: it is the only part that could have a line break in it. */
-    private void keep(Mark value) throws IOException { keep(mark, value); }
+    private void keep(Mark value) throws IOException { keep(mark, ".tmp", value); }
 
-    private static void keep(File mark, Mark value) throws IOException {
+    private static void keep(File mark, String temporary, Mark value) throws IOException {
         String text = value.size + "\n" + value.modified + "\n" + value.sha + "\n" + (value.confirmed ? 1 : 0) + "\n" + value.audio + "\n"
                 + value.name;
-        FolderCopy.writeFile(mark, new File(mark.getPath() + ".tmp"), text.getBytes(StandardCharsets.UTF_8));
+        FolderCopy.writeFile(mark, new File(mark.getPath() + temporary), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Null if there is no mark or it cannot be read. */
