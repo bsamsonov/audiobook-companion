@@ -264,7 +264,7 @@ final class TextCopyTest {
         p = new Phone().shared();
         Files.write(p.mark.toPath(), JUNK);
         eq(FOLDER, p.look());
-        p.has(true, true);
+        p.has(false, true);   // the same file is in the folder: it is the text now, one is not kept inside beside it
 
         // The text of a shared folder: the other phone takes it for a plain text, and the book can take no new one
         p = new Phone().shared();
@@ -358,7 +358,7 @@ final class TextCopyTest {
         p.has(true, false);
         eq(INSIDE, p.look());
 
-        // The same, and the app is gone before the file is deleted: the text inside stays
+        // The same, and the app is gone before the file is deleted: the text is kept, inside or as the file of the folder
         for (int call = 1; call <= 12; call++) {
             p = new Phone().add();
             p.folder.badRename = true;
@@ -367,7 +367,7 @@ final class TextCopyTest {
             try { p.copy.copy(); } catch (IOException expected) {}
             p.folder.heal();
             eq(true, p.look() != DELETED);
-            eq(true, p.inside());
+            eq(true, p.inside() || Arrays.equals(TEXT, p.folder.bytes(RENAMED)));
         }
 
         // The reader puts a text there while ours is written, under another name or ours
@@ -586,6 +586,48 @@ final class TextCopyTest {
         p.has(true, false);
     }
 
+    /** The folder has come to a new place: the same file there is the text now, and nothing is kept inside beside it. */
+    private static void moved() throws IOException {
+        Phone p = new Phone().add();
+        p.folder.put("mine.fb2", TEXT);
+        eq(FOLDER, p.look());
+        p.has(false, false);
+        same(TEXT, p.folder.bytes("mine.fb2"));
+        p.folder.documents.clear();   // the reader deletes it: it does not come back
+        eq(FOLDER, p.look());
+
+        // A provider that does not tell the size
+        p = new Phone().add();
+        String id = p.folder.put(NAME, TEXT);
+        eq(FOLDER, p.copy.look(List.of(new FolderCopy.Document(id, NAME, null, 0, -1))).look());
+        p.has(false, false);
+
+        // Other content of the same size, or not read: the text inside stays
+        byte[] sameSize = fb2("It was a dark light.");
+        eq(TEXT.length, sameSize.length);
+        for (boolean noRead : new boolean[]{false, true}) {
+            p = new Phone().add();
+            p.folder.put(NAME, noRead ? TEXT : sameSize);
+            p.folder.noRead = noRead;
+            eq(FOLDER, p.look());
+            p.has(true, false);
+        }
+
+        // Only the text the book takes is looked at: the best kind, the first of equals
+        for (String first : List.of("a.epub", "b.fb2")) {
+            p = new Phone().add();
+            p.folder.put(first, OTHER);
+            p.folder.put("mine.fb2", TEXT);
+            eq(FOLDER, p.look());
+            p.has(true, false);
+        }
+        p = new Phone().add();
+        p.folder.put("other.zip", OTHER);
+        p.folder.put("mine.fb2", TEXT);
+        eq(FOLDER, p.look());
+        p.has(false, false);
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -597,6 +639,7 @@ final class TextCopyTest {
             readOnly();
             unconfirmed();
             noGuess();
+            moved();
             anotherText();
             names();
         } finally {

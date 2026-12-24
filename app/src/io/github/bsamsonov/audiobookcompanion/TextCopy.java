@@ -76,7 +76,13 @@ final class TextCopy {
                 mark.delete();
                 known = null;
             }
-            if (known == null) return new Found(text(files) || inside == null ? Look.FOLDER : Look.INSIDE, null);
+            if (known == null) {
+                FolderCopy.Document text = best(files);
+                if (text == null) return new Found(inside == null ? Look.FOLDER : Look.INSIDE, null);
+                // The folder has come here with the copy, without its mark: that file is the text now
+                if (inside != null && same(text, inside)) inside.delete();
+                return new Found(Look.FOLDER, null);
+            }
             FolderCopy.Document copy = named(files, known.name);
             if (copy != null) return compare(known.confirmed ? known : confirm(known), copy, inside);
             if (text(files)) return new Found(Look.FOLDER, null);
@@ -92,6 +98,23 @@ final class TextCopy {
         Mark value = new Mark(known.name, known.size, known.modified, known.sha, true);
         try { keep(value); } catch (IOException ignored) {}
         return value;
+    }
+
+    /** The text file the book takes, as {@link BookDocuments#folder} chooses it; null if there is none. */
+    private static FolderCopy.Document best(List<FolderCopy.Document> files) {
+        FolderCopy.Document best = null;
+        for (var d : files) if (book(d) && (best == null || BookDocuments.textRank(d.file()) < BookDocuments.textRank(best.file()))) best = d;
+        return best;
+    }
+
+    /** Whether the document has the very bytes of the file. False if not read. */
+    private boolean same(FolderCopy.Document document, File file) {
+        if (document.size() >= 0 && document.size() != file.length()) return false;
+        try {
+            return sha(file).equals(sha(document.id()));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     private Found compare(Mark known, FolderCopy.Document copy, File inside) {
