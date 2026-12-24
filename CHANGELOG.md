@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3 (2026-12-24)
+
+- **Own translation** under an answer of MyMemory too, for a word or a phrase the dictionary lacks: the answer may be wrong. Your translation is saved instead of it and is shown first the next time.
+- A word saved from one place in a book is recognized in another whichever apostrophe the book has there, `don’t` or `don't`. Before, it could be saved twice.
+
 ## 0.6.2 (2026-12-24)
 
 - The buttons **Translate word**, **Translate phrase** and **Translate sentence** open the same small Google Translate window over the book for every translation language. Before, with any language but Russian the app opened empty. Choose the language in that window: it keeps its own setting.
