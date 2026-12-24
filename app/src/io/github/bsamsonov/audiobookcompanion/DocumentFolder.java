@@ -21,24 +21,25 @@ final class DocumentFolder implements FolderCopy.Folder {
     private final ContentResolver cr;
     private final Uri tree;
     private final List<String> audio;
-    /** The text file the book was read from, as it was then; null if there was none. */
-    volatile BookDocuments.Document text;
-    /** Whether {@link #text} is our copy of the added text, or one is being made. */
-    private final OwnCopy own = new OwnCopy();
+    /** The text file the book was read from, and whether it is our copy of the added text, or one is being made. */
+    private final OwnCopy own;
 
     /** audio: the names of the audio files of the book. */
     DocumentFolder(ContentResolver cr, Uri tree, List<String> audio, BookDocuments.Document text) {
         this.cr = cr;
         this.tree = tree;
         this.audio = List.copyOf(audio);
-        this.text = text;
+        own = new OwnCopy(text);
     }
 
     /** The book is read with the added text, and this is its copy in the folder; null if it is not there. */
-    void own(FolderCopy.Document copy) {
-        text = copy == null ? null : copy.file();
-        own.have(copy != null);
-    }
+    void own(FolderCopy.Document copy) { own.own(copy); }
+
+    /** The text file the book was read from, as it was then; null if there was none. */
+    BookDocuments.Document text() { return own.text(); }
+
+    /** The same file, told in another way, see {@link TextChange#settled}. */
+    void text(BookDocuments.Document text) { own.text(text); }
 
     /** A copy of the added text is going to be made; {@link #own} or {@link #copyEnded} follows. */
     void copying() { own.copying(); }
@@ -46,7 +47,7 @@ final class DocumentFolder implements FolderCopy.Folder {
     void copyEnded() { own.ended(); }
 
     /** What tells whether the book is to be read again, for a list of the folder that has come to the screen. */
-    OwnCopy.View listedView(List<FolderCopy.Document> files) { return own.listed(text, files); }
+    OwnCopy.View listedView(List<FolderCopy.Document> files) { return own.listed(files); }
 
     private Uri uri(String id) { return BookDocuments.document(tree, id); }
 
@@ -65,12 +66,12 @@ final class DocumentFolder implements FolderCopy.Folder {
     }
 
     @Override public boolean whole(List<FolderCopy.Document> files) {
-        OwnCopy.View view = own.check(text, files);
+        OwnCopy.View view = own.check(files);
         return TextChange.whole(view.opened(), view.files(), audio);
     }
 
     @Override public boolean sameText(List<FolderCopy.Document> files) {
-        OwnCopy.View view = own.check(text, files);
+        OwnCopy.View view = own.check(files);
         return !TextChange.changed(view.opened(), view.files(), audio);
     }
 

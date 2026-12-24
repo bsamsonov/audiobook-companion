@@ -24,6 +24,29 @@ final class OwnCopyTest {
         return TextChange.changed(view.opened(), view.files(), AUDIO);
     }
 
+    /** The text file and what is known of our copy are told and asked together: background threads never see half of a change. */
+    private static void oneValue() {
+        OwnCopy own = new OwnCopy(null);
+        eq(null, own.text());
+        own.copying();
+        own.own(COPY);
+        eq(COPY.file(), own.text());
+        eq(COPY.file(), own.check(AFTER).opened());
+        eq(List.of(SOUND, COPY), own.check(List.of(SOUND, COPY, STRANGER)).files());
+        // A list from before the copy is no deletion
+        OwnCopy.View view = own.listed(BEFORE);
+        eq(false, TextChange.changed(view.opened(), view.files(), AUDIO));
+        // The book read again may only tell the file in another way, see TextChange.settled
+        BookDocuments.Document dateless = new BookDocuments.Document("c", "book.fb2", null, 0, 100);
+        own.text(dateless);
+        eq(dateless, own.check(AFTER).opened());
+        eq(AFTER, own.check(List.of(SOUND, COPY)).files());
+        own.own(null);
+        eq(null, own.text());
+        eq(AFTER, own.check(AFTER).files());
+        eq(null, own.check(AFTER).opened());
+    }
+
     public static void main(String[] args) {
         // Before the copy the list is as it is
         OwnCopy own = new OwnCopy();
@@ -62,6 +85,7 @@ final class OwnCopyTest {
         own.have(true);
         own.have(false);
         eq(true, listed(own, null, AFTER));
+        oneValue();
         System.out.println("OwnCopyTest: OK");
     }
 }

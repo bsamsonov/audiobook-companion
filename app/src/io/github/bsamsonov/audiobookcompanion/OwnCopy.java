@@ -19,24 +19,47 @@ final class OwnCopy {
         SEEN
     }
 
-    private State state = State.NONE;
+    /** The text file the book was read from, as it was then, or our copy of the added text; and how far that copy is. */
+    private record Now(State state, BookDocuments.Document text) {}
+
+    /** Changed by one assignment only, under the lock. */
+    private volatile Now now;
+
+    OwnCopy() { this(null); }
+
+    /** text: the text file the book was read from; null if there was none. */
+    OwnCopy(BookDocuments.Document text) { now = new Now(State.NONE, text); }
+
+    BookDocuments.Document text() { return now.text; }
+
+    /** The same file, told in another way. */
+    synchronized void text(BookDocuments.Document text) { now = new Now(now.state, text); }
+
+    /** The book is read with the added text, and this is its copy in the folder; null if it is not there. */
+    synchronized void own(FolderCopy.Document copy) {
+        now = new Now(copy == null ? State.NONE : State.MADE, copy == null ? null : copy.file());
+    }
 
     synchronized void copying() {
-        if (state == State.NONE) state = State.COPYING;
+        if (now.state == State.NONE) now = new Now(State.COPYING, now.text);
     }
 
     /** there: the folder has our copy of the text the book is read with. */
-    synchronized void have(boolean there) { state = there ? State.MADE : State.NONE; }
+    synchronized void have(boolean there) { now = new Now(there ? State.MADE : State.NONE, now.text); }
 
     /** The copying is over and has left no copy of its own. */
     synchronized void ended() {
-        if (state == State.COPYING) state = State.NONE;
+        if (now.state == State.COPYING) now = new Now(State.NONE, now.text);
     }
+
+    synchronized View check(List<FolderCopy.Document> files) { return check(now.text, files); }
+
+    synchronized View listed(List<FolderCopy.Document> files) { return listed(now.text, files); }
 
     /** For the maps and the place kept in the folder. */
     synchronized View check(BookDocuments.Document opened, List<FolderCopy.Document> files) {
-        if (state == State.NONE) return new View(opened, files);
-        BookDocuments.Document text = state == State.COPYING ? null : opened;
+        if (now.state == State.NONE) return new View(opened, files);
+        BookDocuments.Document text = now.state == State.COPYING ? null : opened;
         return new View(text, TextChange.withoutOtherTexts(text, files));
     }
 
@@ -45,8 +68,8 @@ final class OwnCopy {
      * Until the copy has been in such a list, its absence is not a deletion.
      */
     synchronized View listed(BookDocuments.Document opened, List<FolderCopy.Document> files) {
-        if (state == State.MADE) {
-            if (opened != null && files.stream().anyMatch(d -> d.name().equals(opened.name()))) state = State.SEEN;
+        if (now.state == State.MADE) {
+            if (opened != null && files.stream().anyMatch(d -> d.name().equals(opened.name()))) now = new Now(State.SEEN, now.text);
             else return new View(null, TextChange.withoutOtherTexts(null, files));
         }
         return check(opened, files);

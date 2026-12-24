@@ -1033,7 +1033,7 @@ public class ReadAlongActivity extends ThemedActivity {
         attach(null);
         if (l.key.equals(player.key())) dropSearch();
         if (loaded != null && loaded != l && loaded.key.equals(l.key)) {
-            l.documents.text = TextChange.settled(loaded.documents.text, l.documents.text, loaded.textPrint == l.textPrint);
+            l.documents.text(TextChange.settled(loaded.documents.text(), l.documents.text(), loaded.textPrint == l.textPrint));
         }
         loaded = l;
         awaited = null;
