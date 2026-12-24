@@ -525,6 +525,51 @@ final class TextCopyTest {
         for (String name : List.of(TEMP, "readalong.text.tmp (1).tsv", "readalong.text.tmp.tsv (1)")) eq(true, FolderCopy.ownName(name));
     }
 
+    /** As the app leaves it when it is gone in the given call of the copy: see {@link #interrupted}. */
+    private static Phone cutAt(int call) throws IOException {
+        Phone p = new Phone().add();
+        p.folder.failure = call;
+        p.folder.dead = true;
+        try { p.copy.copy(); } catch (IOException expected) {}
+        p.folder.heal();
+        p.folder.calls.clear();
+        return p;
+    }
+
+    /** The mark is there before the rename, but it does not make a file ours until the copy has been seen under its name. */
+    private static void unconfirmed() throws IOException {
+        // Gone before the rename; the reader puts the same book there under the same name
+        Phone p = cutAt(8);
+        eq(true, p.folder.bytes(TEMP) != null && p.mark.isFile());
+        p.folder.put(NAME, TEXT);
+        eq(FOLDER, p.look());
+        eq(false, p.mark.exists());
+        eq(true, p.copy.remove());
+        same(TEXT, p.folder.bytes(NAME));
+
+        // The same, taken away at once: our temporary file goes, the file of the reader stays
+        p = cutAt(8);
+        p.folder.put(NAME, TEXT);
+        eq(true, p.copy.remove());
+        same(TEXT, p.folder.bytes(NAME));
+        eq(null, p.folder.bytes(TEMP));
+        p.has(false, false);
+
+        // Gone right after the rename: the file is ours, and from then on a temporary file says nothing
+        p = cutAt(9);
+        eq(null, p.folder.bytes(TEMP));
+        eq(OWN, p.look());
+        p.folder.documents.clear();
+        p.folder.put(TEMP, TEXT);   // of another phone
+        eq(DELETED, p.look());
+
+        // A copy that was seen to the end is confirmed too
+        p = new Phone().shared();
+        p.folder.documents.clear();
+        p.folder.put(TEMP, TEXT);
+        eq(DELETED, p.look());
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -534,6 +579,7 @@ final class TextCopyTest {
             removal();
             reader();
             readOnly();
+            unconfirmed();
             anotherText();
             names();
         } finally {

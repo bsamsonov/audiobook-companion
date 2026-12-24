@@ -35,8 +35,11 @@ final class TextCopy {
     /** copy: our file as it is in the list now; null if it is not there, and always unless the look is {@link Look#OWN}. */
     record Found(Look look, FolderCopy.Document copy) {}
 
-    /** What is known of the file we have put into the folder. modified: 0 if not known. */
-    private record Mark(String name, long size, long modified, String sha) {}
+    /**
+     * What is known of the file we have put into the folder. modified: 0 if not known. confirmed: the copy has been seen under its
+     * name. The mark is written before the rename; until then the name may belong to a file of the reader.
+     */
+    private record Mark(String name, long size, long modified, String sha, boolean confirmed) {}
 
     private final FolderCopy.Folder folder;
     /** Where the text is kept inside the app. */
@@ -70,20 +73,27 @@ final class TextCopy {
                 mark.delete();
                 known = null;
             }
+            // Never renamed: whatever has the name of the copy is not ours, and nothing missing has been deleted by the reader
+            if (known != null && !known.confirmed && named(files, TEMP) != null) {
+                mark.delete();
+                known = null;
+            }
             if (known == null) return new Found(text(files) || inside == null ? Look.FOLDER : Look.INSIDE, null);
             FolderCopy.Document copy = named(files, known.name);
-            if (copy != null) return compare(known, copy, inside);
+            if (copy != null) return compare(known.confirmed ? known : confirm(known), copy, inside);
             if (text(files)) return new Found(Look.FOLDER, null);
-            if (named(files, TEMP) != null) {
-                // The copy was not finished. Without the mark nothing can pass for a deletion while it is made again.
-                mark.delete();
-                return new Found(Look.INSIDE, null);
-            }
             if (!folder.whole(files)) return new Found(Look.OWN, null);
             // The mark stays while the text does: after an interruption this is noticed once more
             if (inside.delete() || !inside.exists()) mark.delete();
             return new Found(Look.DELETED, null);
         }
+    }
+
+    /** The copy is seen under its name. If that cannot be written down now, it is at the next look. */
+    private Mark confirm(Mark known) {
+        Mark value = new Mark(known.name, known.size, known.modified, known.sha, true);
+        try { keep(value); } catch (IOException ignored) {}
+        return value;
     }
 
     private Found compare(Mark known, FolderCopy.Document copy, File inside) {
@@ -92,7 +102,7 @@ final class TextCopy {
         if (sameSize && sameDate) return new Found(Look.OWN, copy);
         try {
             if (known.sha.equals(sha(copy.id()))) {
-                keep(new Mark(known.name, copy.size(), copy.modified(), known.sha));
+                keep(new Mark(known.name, copy.size(), copy.modified(), known.sha, true));
                 return new Found(Look.OWN, copy);
             }
         } catch (IOException | RuntimeException e) {   // not read: still taken for ours
@@ -153,7 +163,7 @@ final class TextCopy {
                 if (!free(files)) return null;
                 for (var d : files) before.add(d.id());
                 // Before the rename: after an interruption right behind it our own file would pass for the reader's
-                keep(new Mark(name, inside.length(), 0, sha));
+                keep(new Mark(name, inside.length(), 0, sha, false));
                 renaming = true;
             } finally {
                 if (!renaming) deleteQuietly(tmp);
@@ -172,7 +182,7 @@ final class TextCopy {
                 deleteQuietly(renamed);
                 return null;
             }
-            keep(new Mark(name, copy.size(), copy.modified(), sha));
+            keep(new Mark(name, copy.size(), copy.modified(), sha, true));
             return copy;
         }
     }
@@ -206,10 +216,14 @@ final class TextCopy {
             if (known != null) {
                 try {
                     List<FolderCopy.Document> files = folder.list();
-                    var copy = named(files, known.name);
-                    // In a part of the list our file may be just not seen
-                    if (copy == null && !folder.allAudio(files)) return false;
-                    if (copy != null && known.sha.equals(sha(copy.id()))) folder.delete(copy.id());
+                    var unfinished = known.confirmed ? null : named(files, TEMP);
+                    if (unfinished != null) folder.delete(unfinished.id());   // never renamed: a file of this name is the reader's
+                    else {
+                        var copy = named(files, known.name);
+                        // In a part of the list our file may be just not seen
+                        if (copy == null && !folder.allAudio(files)) return false;
+                        if (copy != null && known.sha.equals(sha(copy.id()))) folder.delete(copy.id());
+                    }
                 } catch (IOException | RuntimeException e) {
                     return false;
                 }
@@ -264,16 +278,16 @@ final class TextCopy {
 
     /** The name is last: it is the only part that could have a line break in it. */
     private void keep(Mark value) throws IOException {
-        String text = value.size + "\n" + value.modified + "\n" + value.sha + "\n" + value.name;
+        String text = value.size + "\n" + value.modified + "\n" + value.sha + "\n" + (value.confirmed ? 1 : 0) + "\n" + value.name;
         FolderCopy.writeFile(mark, new File(mark.getPath() + ".tmp"), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Null if there is no mark or it cannot be read. */
     private static Mark read(File file) {
         try {
-            String[] parts = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\n", 4);
-            if (parts.length != 4 || !parts[2].matches("[0-9a-f]{64}") || parts[3].isEmpty()) return null;
-            return new Mark(parts[3], Long.parseLong(parts[0]), Long.parseLong(parts[1]), parts[2]);
+            String[] parts = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\n", 5);
+            if (parts.length != 5 || !parts[2].matches("[0-9a-f]{64}") || parts[4].isEmpty()) return null;
+            return new Mark(parts[4], Long.parseLong(parts[0]), Long.parseLong(parts[1]), parts[2], "1".equals(parts[3]));
         } catch (IOException | NumberFormatException e) {
             return null;
         }
