@@ -53,6 +53,20 @@ final class TextCopy {
 
     static File mark(File dir, File noBackup) { return FolderCopy.privateFile(noBackup, dir, ".copy"); }
 
+    /**
+     * The book has moved with its folder: the mark of the earlier place comes along, unconfirmed, so the file that arrives there is
+     * taken for ours only by its content. False if there is no mark to take.
+     */
+    static boolean carryMark(File from, File dir, File noBackup) throws IOException {
+        Mark known = read(mark(from, noBackup));
+        if (known == null) return false;
+        File file = mark(dir, noBackup);
+        synchronized (FolderCopy.lock(file)) {
+            keep(file, new Mark(known.name, known.size, known.modified, known.sha, false, known.audio));
+        }
+        return true;
+    }
+
     /** The text inside the app is another one now: a copy made of the earlier one is not looked after any more. */
     static void forgetOther(File dir, File noBackup, File text) {
         File file = mark(dir, noBackup);
@@ -303,7 +317,9 @@ final class TextCopy {
     }
 
     /** The name is last: it is the only part that could have a line break in it. */
-    private void keep(Mark value) throws IOException {
+    private void keep(Mark value) throws IOException { keep(mark, value); }
+
+    private static void keep(File mark, Mark value) throws IOException {
         String text = value.size + "\n" + value.modified + "\n" + value.sha + "\n" + (value.confirmed ? 1 : 0) + "\n" + value.audio + "\n"
                 + value.name;
         FolderCopy.writeFile(mark, new File(mark.getPath() + ".tmp"), text.getBytes(StandardCharsets.UTF_8));

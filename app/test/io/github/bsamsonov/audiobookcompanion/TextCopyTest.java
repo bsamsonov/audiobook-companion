@@ -141,9 +141,13 @@ final class TextCopyTest {
         final Memory folder = new Memory();
         final TextCopy copy;
 
-        Phone() throws IOException {
-            File base = new File(root, "p" + ++sequence);
-            dir = new File(base, "files/texts/book");
+        Phone() throws IOException { this(new File(root, "p" + ++sequence), "book"); }
+
+        /** The same book under another key on the same phone, its folder empty so far. */
+        Phone moved() throws IOException { return new Phone(dir.getParentFile().getParentFile().getParentFile(), "moved"); }
+
+        private Phone(File base, String key) throws IOException {
+            dir = new File(base, "files/texts/" + key);
             noBackup = new File(base, "no-backup");
             eq(true, dir.mkdirs());
             mark = TextCopy.mark(dir, noBackup);
@@ -700,6 +704,69 @@ final class TextCopyTest {
         eq(1, p.folder.calls.size());
     }
 
+    /** The book moves to a new key with its folder: the file there is still our copy. */
+    private static Phone movedTo(Phone old) throws IOException {
+        Phone p = old.moved();
+        p.folder.serial = old.folder.serial;
+        old.folder.documents.forEach((id, d) -> p.folder.documents.put(id, d));
+        AddedText.copy(old.dir, p.dir, p.noBackup);
+        return p;
+    }
+
+    private static void markMoves() throws IOException {
+        // The file has come with the folder: ours, so it can be removed
+        Phone p = movedTo(new Phone().shared());
+        p.has(true, true);
+        eq(OWN, p.look());
+        eq(true, p.copy.remove());
+        eq(null, p.folder.bytes(NAME));
+        p.has(false, false);
+
+        // Deleted by the reader before the first opening there: not put back
+        p = movedTo(new Phone().shared());
+        p.folder.documents.clear();
+        eq(DELETED, p.look());
+        p.has(false, false);
+
+        // Not all of the audio has arrived: the mark knows how much there was
+        p = movedTo(new Phone().shared());
+        p.folder.documents.clear();
+        p.folder.filling = true;
+        eq(OWN, p.look());
+        p.has(true, true);
+
+        // It comes unconfirmed: another file of the same size and date is not taken for ours
+        Phone old = new Phone().shared();
+        old.look();
+        p = movedTo(old);
+        byte[] sameSize = fb2("It was a dark light.");
+        Data d = p.folder.documents.get(p.folder.id(NAME));
+        p.folder.documents.put(p.folder.id(NAME), new Data(NAME, sameSize, d.modified));
+        eq(FOLDER, p.look());
+        p.has(false, false);
+
+        // And a temporary file beside it takes the mark away, as with any unconfirmed one
+        p = movedTo(new Phone().shared());
+        p.folder.put(TEMP, TEXT);
+        eq(FOLDER, p.look());
+        eq(false, p.mark.exists());
+
+        // Gone before the text is inside: the mark alone is forgotten
+        old = new Phone().shared();
+        p = old.moved();
+        eq(true, p.dir.setWritable(false));
+        try {
+            AddedText.copy(old.dir, p.dir, p.noBackup);
+            throw new AssertionError("moved");
+        } catch (IOException expected) {
+        } finally {
+            p.dir.setWritable(true);
+        }
+        p.has(false, true);
+        eq(FOLDER, p.look());
+        p.has(false, false);
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -715,6 +782,7 @@ final class TextCopyTest {
             incomplete();
             replacedOrder();
             unconfirmedCompared();
+            markMoves();
             anotherText();
             names();
         } finally {

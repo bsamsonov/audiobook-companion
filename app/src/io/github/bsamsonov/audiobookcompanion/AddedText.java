@@ -65,8 +65,9 @@ final class AddedText {
         if (!tmp.getParentFile().isDirectory() && !tmp.getParentFile().mkdirs()) throw new IOException("no folder");
         try {
             Files.copy(text.toPath(), tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            // A copy in the folder is not ours at the new place, unless it was made of this same text
-            TextCopy.forgetOther(destination, noBackup, tmp);
+            // The copy in the folder moves with it, so the mark does too, before the text is there. Without one, a mark of the
+            // new place stays only if it was made of this same text
+            if (!TextCopy.carryMark(source, destination, noBackup)) TextCopy.forgetOther(destination, noBackup, tmp);
             if (!tmp.renameTo(new File(destination, text.getName()))) throw new IOException("rename");
             // A folder that came back may have the text it had before
             File[] others = destination.listFiles((d, name) -> !name.equals(text.getName()));
