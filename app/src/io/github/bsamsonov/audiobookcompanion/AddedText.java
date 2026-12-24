@@ -85,6 +85,21 @@ final class AddedText {
         return said <= ENOUGH_WORDS || live.snapshot().size() * 100L >= said * (long) FOUND_PERCENT;
     }
 
+    /**
+     * The map of a text that is being added. file: where the map of the book is kept. If the book had this text before, what was
+     * heard with it is only in the map put by then.
+     */
+    static LiveMap map(HeardText heard, BookWords words, File file) throws IOException {
+        LiveMap live = new LiveMap(words, heard.title, heard.names, heard.sizes);
+        File old = new File(file.getPath() + ".old");
+        boolean earlier = false;
+        if (old.isFile()) try (InputStream in = new FileInputStream(old)) { earlier = live.read(in); }
+        catch (IOException e) { android.util.Log.w("AudiobookCompanion", "earlier map of the text: " + Trace.of(e)); }
+        if (earlier) return TextChange.withHeard(live, heard, new LiveMap(words, heard.title, heard.names, heard.sizes));
+        heard.into(live);
+        return live;
+    }
+
     static BookWords words(Book book) {
         List<String> texts = new ArrayList<>();
         for (var block : book.blocks) texts.add(block.text);
@@ -147,11 +162,10 @@ final class AddedText {
                 words = words(Books.open(in, name));
             }
             if (!words.english()) throw new Refused(c.getString(R.string.add_not_english));
-            LiveMap live = new LiveMap(words, heard.title, heard.names, heard.sizes);
-            heard.into(live);
+            File map = MapMaker.file(c, key);
+            LiveMap live = map(heard, words, map);
             android.util.Log.d("AudiobookCompanion", "added text: " + live.snapshot().size() + " of " + heard.wordCount() + " words found");
             if (!belongs(heard, live)) throw new Refused(c.getString(R.string.add_mismatch));
-            File map = MapMaker.file(c, key);
             synchronized (FolderCopy.lock(map)) {
                 FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
                 MapMaker.write(live, map, c.getNoBackupFilesDir());
@@ -170,9 +184,7 @@ final class AddedText {
     static synchronized void remove(Context c, String key) {
         File text = of(c, key);
         if (text != null) text.delete();
-        File map = MapMaker.file(c, key);
-        map.delete();
-        FolderCopy.clearMark(map, c.getNoBackupFilesDir());
+        FolderCopy.drop(MapMaker.file(c, key), c.getNoBackupFilesDir());
     }
 
     private static String name(ContentResolver cr, Uri uri) {

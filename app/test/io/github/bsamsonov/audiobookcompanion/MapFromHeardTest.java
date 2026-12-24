@@ -44,6 +44,8 @@ final class MapFromHeardTest {
             deleted();
             deletedWhileOpen();
             cameBack();
+            removed();
+            addedAgain();
         } finally {
             try (var paths = Files.walk(root.toPath())) {
                 for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
@@ -92,30 +94,61 @@ final class MapFromHeardTest {
     private static void cameBack() throws Exception {
         for (int before : new int[]{100, 200}) {   // more was heard without the text, or with it
             Phone p = phone();
-            LiveMap map = TextChangeTest.map(TEXT);
-            // From the middle on, with other times than the words have: what the map knows is not taken from the words
-            MapRun run = map.run(0, 150 * WORD_MS);
-            HeardWords piece = new HeardWords();
-            for (int i = 150; i < 150 + before; i++) piece.add(map.book().id(TEXT.split(" ")[i]), i * WORD_MS + 7);
-            run.add(piece);
-            map.update(map.begin(0, 150 * WORD_MS), run, (150 + before) * WORD_MS, false);
-            eq(before, map.snapshot().size());
-            MapMaker.write(map, p.file(), p.noBackup());
+            listened(p, before);
             p.save(TEXT);
             p.check(0, "", 0);
-
             int heard = 160, end = Math.max(heard, 150 + before);
-            LiveMap both = p.open(TEXT, heard);
-            eq(end * WORD_MS, both.covered());
-            eq(end, both.snapshot().size());
-            Position start = new Position(0, both.book().offset(155));
-            eq(155 * WORD_MS + 7, both.snapshot().timeOf(start)[1]);
-            eq(149 * WORD_MS, both.snapshot().timeOf(new Position(0, both.book().offset(149)))[1]);
+            both(p.open(TEXT, heard), end);
             // It is written, and nothing is added twice
             p.check(end, TEXT, heard);
             p.check(0, "", 0);
             p.check(end, TEXT, heard);
         }
+    }
+
+    /** The text is read from its middle on, with other times than the words have: what the map knows is not taken from the words. */
+    private static void listened(Phone p, int words) throws IOException {
+        LiveMap map = TextChangeTest.map(TEXT);
+        MapRun run = map.run(0, 150 * WORD_MS);
+        HeardWords piece = new HeardWords();
+        for (int i = 150; i < 150 + words; i++) piece.add(map.book().id(TEXT.split(" ")[i]), i * WORD_MS + 7);
+        run.add(piece);
+        map.update(map.begin(0, 150 * WORD_MS), run, (150 + words) * WORD_MS, false);
+        eq(words, map.snapshot().size());
+        MapMaker.write(map, p.file(), p.noBackup());
+    }
+
+    /** The words to 150 are those heard without the text, the next ones to the end those of {@link #listened}. */
+    private static void both(LiveMap map, int end) {
+        eq(end * WORD_MS, map.covered());
+        eq(end, map.snapshot().size());
+        eq(149 * WORD_MS, map.snapshot().timeOf(new Position(0, map.book().offset(149)))[1]);
+        eq(155 * WORD_MS + 7, map.snapshot().timeOf(new Position(0, map.book().offset(155)))[1]);
+    }
+
+    /** The reader takes the added text away: its map waits for it in .old. */
+    private static void removed() throws Exception {
+        Phone p = phone();
+        listened(p, 100);
+        p.save(TEXT);
+        p.check(0, "", 0);
+        FolderCopy.drop(p.file(), p.noBackup());
+        both(p.open(TEXT, 160), 250);   // the same book comes to the folder
+        // It could not be put by: then it goes, and that is no deletion in the folder
+        p.save(TEXT);
+        FolderCopy.drop(p.file(), p.noBackup());
+        p.folder().files.remove(MAP);
+        p.check(160, TEXT, 160);
+    }
+
+    private static void addedAgain() throws Exception {
+        Phone p = phone();
+        listened(p, 100);
+        p.check(0, "", 0);
+        FolderCopy.drop(p.file(), p.noBackup());
+        both(AddedText.map(TextChangeTest.heard(TEXT, 160), new BookWords(java.util.List.of(TEXT)), p.file()), 250);
+        // Another text has nothing to do with that map
+        eq(160, AddedText.map(TextChangeTest.heard(TEXT, 160), new BookWords(java.util.List.of(MIXED)), p.file()).snapshot().size());
     }
 
     private static byte[] bytes(String text) throws IOException {

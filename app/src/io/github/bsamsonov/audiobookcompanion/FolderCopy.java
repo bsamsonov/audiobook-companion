@@ -86,6 +86,14 @@ final class FolderCopy {
         privateFile(noBackup, file, ".deleted").delete();
     }
 
+    /** The text added to the book is taken away: its map goes too, if {@link #leaveOtherText} has not put it by already. */
+    static void drop(File file, File noBackup) {
+        synchronized (lock(file)) {
+            file.delete();
+            if (!LEFT.equals(value(privateFile(noBackup, file, ".mark")))) clearMark(file, noBackup);
+        }
+    }
+
     // Backup paths are literal. Move the old marks even for books that are not opened again.
     static void migrateLocalFiles(File files, File noBackup) {
         for (String name : List.of("livemap", "heard")) {
@@ -208,8 +216,10 @@ final class FolderCopy {
 
     private boolean saved() { return "saved".equals(markValue()); }
 
-    private String markValue() {
-        try { return new String(Files.readAllBytes((mark.exists() ? mark : legacyMark).toPath()), StandardCharsets.UTF_8); }
+    private String markValue() { return value(mark.exists() ? mark : legacyMark); }
+
+    private static String value(File mark) {
+        try { return new String(Files.readAllBytes(mark.toPath()), StandardCharsets.UTF_8); }
         catch (IOException e) { return ""; }
     }
 
