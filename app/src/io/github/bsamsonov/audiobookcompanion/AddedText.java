@@ -89,7 +89,7 @@ final class AddedText {
 
     /**
      * The map of a text that is being added. file: where the map of the book is kept. If the book had this text before, what was
-     * heard with it is only in the map put by then.
+     * heard with it is only in the map put by then. Null if the text is not the one that is read aloud.
      */
     static LiveMap map(HeardText heard, BookWords words, File file) throws IOException {
         LiveMap live = new LiveMap(words, heard.title, heard.names, heard.sizes);
@@ -97,9 +97,14 @@ final class AddedText {
         boolean earlier = false;
         if (old.isFile()) try (InputStream in = new FileInputStream(old)) { earlier = live.read(in); }
         catch (IOException e) { android.util.Log.w("AudiobookCompanion", "earlier map of the text: " + Trace.of(e)); }
-        if (earlier) return TextChange.withHeard(live, heard, new LiveMap(words, heard.title, heard.names, heard.sizes));
+        if (earlier) {
+            LiveMap filled = new LiveMap(words, heard.title, heard.names, heard.sizes), map = TextChange.withHeard(live, heard, filled);
+            // The text was good for what the map knows already, however little of that was found in it
+            boolean news = filled.covered() > live.covered();
+            return map != live || !news || belongs(heard, live) ? map : null;
+        }
         heard.into(live);
-        return live;
+        return belongs(heard, live) ? live : null;
     }
 
     static BookWords words(Book book) {
@@ -166,8 +171,8 @@ final class AddedText {
             if (!words.english()) throw new Refused(c.getString(R.string.add_not_english));
             File map = MapMaker.file(c, key);
             LiveMap live = map(heard, words, map);
+            if (live == null) throw new Refused(c.getString(R.string.add_mismatch));
             android.util.Log.d("AudiobookCompanion", "added text: " + live.snapshot().size() + " of " + heard.wordCount() + " words found");
-            if (!belongs(heard, live)) throw new Refused(c.getString(R.string.add_mismatch));
             synchronized (FolderCopy.lock(map)) {
                 FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
                 MapMaker.write(live, map, c.getNoBackupFilesDir());

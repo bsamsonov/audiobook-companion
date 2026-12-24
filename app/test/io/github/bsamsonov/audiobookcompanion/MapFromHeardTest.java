@@ -204,6 +204,18 @@ final class MapFromHeardTest {
         both(AddedText.map(TextChangeTest.heard(TEXT, 160), new BookWords(java.util.List.of(TEXT)), p.file()), 250);
         // Another text has nothing to do with that map
         eq(160, AddedText.map(TextChangeTest.heard(TEXT, 160), new BookWords(java.util.List.of(MIXED)), p.file()).snapshot().size());
+
+        // The map knows a long foreword that is not in the text: that was no reason to refuse it before, and is none now
+        LiveMap foreword = TextChangeTest.map(TEXT);
+        foreword.update(foreword.begin(0, 0), foreword.run(0, 0), 1500 * WORD_MS, false);
+        BookWords book = new BookWords(java.util.List.of(TEXT));
+        String said = TextChangeTest.text("other", 1500) + TEXT;
+        MapMaker.write(foreword, new File(p.file().getPath() + ".old"), p.noBackup());
+        eq(250, AddedText.map(TextChangeTest.heard(said, 1750), book, p.file()).snapshot().size());
+        eq(0, AddedText.map(TextChangeTest.heard(said, 1500), book, p.file()).snapshot().size());
+        // Words of another book after it are one, and so they are if the text has no earlier map
+        eq(null, AddedText.map(TextChangeTest.heard(TextChangeTest.text("other", 2000), 2000), book, p.file()));
+        eq(null, AddedText.map(TextChangeTest.heard(OTHER, 350), book, new File(p.file().getPath() + ".none")));
     }
 
     private static byte[] bytes(String text) throws IOException {

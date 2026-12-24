@@ -127,7 +127,7 @@ final class TextChangeTest {
 
     static final String TEXT = text("word", 400), OTHER = text("other", 400);
 
-    private static String text(String word, int count) {
+    static String text(String word, int count) {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < count; i++) text.append(word).append((char) ('a' + i / 26 % 26)).append((char) ('a' + i % 26)).append(i / 676).append(' ');
         return text.toString();
