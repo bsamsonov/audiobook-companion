@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4 (2026-12-24)
+
+- Books with audio only: the numbers of chapters in the contents have one form, “12. Avasarala”, however they were written down by the speech model: “Chapter XII.”, “Chapter Thirteen.”, “Chapter 8”. A chapter without a title is “Chapter 7”, a part is “Part 2. The River”.
+- A chapter number heard wrong is corrected by the order of the chapters in the whole book, also when two or more in a row are wrong. Before, only one between two right ones was.
+- What the publisher says before the book (“This is Audible…”) is no longer taken for the title of the first chapter: the title or the first words after it are shown.
+
 ## 0.5.3 (2026-12-24)
 
 - Books with audio only: the title of a chapter said at the end of the file before is shown in the contents, with its number. Before, the line was “File 12” and the first words of the file. In books already recognized the app listens to the ends of such files once more by itself, a few seconds each.
