@@ -672,6 +672,34 @@ final class TextCopyTest {
         p.has(false, false);
     }
 
+    /** An unconfirmed mark: size and date prove nothing, the file is confirmed only after its content has been compared. */
+    private static void unconfirmedCompared() throws IOException {
+        // Another file of the same size under our name, before the copy was ever seen
+        byte[] sameSize = fb2("It was a dark light.");
+        Phone p = cutAt(9);
+        p.folder.documents.put(p.folder.id(NAME), new Data(NAME, sameSize, 1));
+        eq(FOLDER, p.look());
+        p.has(false, false);
+        same(sameSize, p.folder.bytes(NAME));
+
+        // Not read: taken for ours, and still not confirmed, so a temporary file takes the mark away
+        p = cutAt(9);
+        p.folder.noRead = true;
+        eq(OWN, p.look());
+        p.has(true, true);
+        p.folder.put(TEMP, TEXT);
+        p.folder.documents.remove(p.folder.id(NAME));
+        eq(INSIDE, p.look());
+        p.has(true, false);
+
+        // The same content: confirmed with the size and date of the list, and not read again
+        p = cutAt(9);
+        eq(OWN, p.look());
+        eq(List.of("read"), p.folder.calls);
+        eq(OWN, p.look());
+        eq(1, p.folder.calls.size());
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -686,6 +714,7 @@ final class TextCopyTest {
             moved();
             incomplete();
             replacedOrder();
+            unconfirmedCompared();
             anotherText();
             names();
         } finally {

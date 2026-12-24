@@ -85,7 +85,7 @@ final class TextCopy {
                 return new Found(Look.FOLDER, null);
             }
             FolderCopy.Document copy = named(files, known.name);
-            if (copy != null) return compare(seen(known, audio(files)), copy, inside);
+            if (copy != null) return compare(counted(known, audio(files)), copy, inside);
             if (text(files)) return new Found(Look.FOLDER, null);
             // With less audio than there was the folder is not all there, even if the book was opened with no more
             if (!folder.whole(files) || audio(files) < known.audio) return new Found(Look.OWN, null);
@@ -95,10 +95,10 @@ final class TextCopy {
         }
     }
 
-    /** The copy is seen under its name. If that cannot be written down now, it is at the next look. */
-    private Mark seen(Mark known, int audio) {
-        if (known.confirmed && known.audio == audio) return known;
-        Mark value = new Mark(known.name, known.size, known.modified, known.sha, true, audio);
+    /** The copy is in a list with so much audio. If that cannot be written down now, it is at the next look. */
+    private Mark counted(Mark known, int audio) {
+        if (known.audio == audio) return known;
+        Mark value = new Mark(known.name, known.size, known.modified, known.sha, known.confirmed, audio);
         try { keep(value); } catch (IOException ignored) {}
         return value;
     }
@@ -123,7 +123,8 @@ final class TextCopy {
     private Found compare(Mark known, FolderCopy.Document copy, File inside) {
         boolean sameSize = known.size < 0 || copy.size() < 0 || known.size == copy.size();
         boolean sameDate = known.modified <= 0 || copy.modified() <= 0 || known.modified == copy.modified();
-        if (sameSize && sameDate) return new Found(Look.OWN, copy);
+        // Before the copy is confirmed size and date prove nothing: only the content makes the file ours
+        if (known.confirmed && sameSize && sameDate) return new Found(Look.OWN, copy);
         try {
             if (known.sha.equals(sha(copy.id()))) {
                 keep(new Mark(known.name, copy.size(), copy.modified(), known.sha, true, known.audio));
