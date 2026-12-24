@@ -27,6 +27,7 @@ final class HeardBookTest {
         silence();
         contents();
         titleAtFileEnd();
+        intro();
         names();
         fileNumbers();
         ownNames();
@@ -444,6 +445,35 @@ final class HeardBookTest {
         List<Word> moved = new ArrayList<>();
         for (Word w : words) moved.add(new Word(w.before(), w.text(), w.after(), w.start() + ms, w.first() + ms, w.last() + ms));
         return moved;
+    }
+
+    /** What the publisher says before the book is not the title of its first chapter. */
+    private static void intro() {
+        List<Part> second = List.of(part(1, phrase("CHAPTER TWO. THE RIVER. He sat on the cart.", 200, 900, 200, 2000)));
+        String publisher = "This is audible. Recorded books presents a novel. ";
+        long[] apart = {200, 200, 900, 200, 200, 200, 200, 3000, 200, 200, 1500};
+        HeardBook b = withIntro(phrase(publisher + "A BAD KITE. After the rain", apart), second);
+        eq(List.of("1. A Bad Kite", "2. The River"), titles(b));
+        eq(List.of("This is audible. Recorded books presents a novel.", "A Bad Kite.", "After the rain"), texts(b).subList(0, 3));
+        eq(4600L, b.timeOf(b.book.toc.get(0))[1]);   // just before the title
+        // The first words of the book, if it has no title there
+        b = withIntro(phrase(publisher + "In the court the sun was high over the trees", apart), second);
+        eq(List.of("1. In the court the sun was high over\u2026", "2. The River"), titles(b));
+        eq(0L, b.timeOf(b.book.toc.get(0))[1]);
+        eq(List.of("Chapter 1", "2. The River"), titles(withIntro(phrase(publisher + "CHAPTER ONE. It was dark and cold there", 200, 200, 900,
+                200, 200, 200, 200, 3000, 200, 1500), second)));
+        // No silence heard yet
+        eq(List.of("1. Recorded books presents a novel.", "2. The River"), titles(withIntro(phrase(publisher.trim(), 200, 200, 900), second)));
+        eq(List.of("File 1", "2. The River"), titles(withIntro(phrase("This is audible."), second)));
+        // Only the first file has it
+        eq(List.of("1. It was dark.", "2. This is audible"), titles(HeardBook.of("Novel", List.of("01.Novel.mp3", "02.Novel.mp3"), new long[2],
+                List.of(part(0, phrase("It was dark. he")), part(1, phrase("This is audible. He sat on the cart.", 200, 200, 2000))), LABELS)));
+    }
+
+    private static HeardBook withIntro(List<Word> words, List<Part> rest) {
+        List<Part> parts = new ArrayList<>(rest);
+        parts.add(part(0, words));
+        return HeardBook.of("Novel", List.of("01.Novel.mp3", "02.Novel.mp3"), new long[2], parts, LABELS);
     }
 
     private static void names() {

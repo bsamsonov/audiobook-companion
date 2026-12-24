@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntFunction;
@@ -16,9 +17,8 @@ import java.util.regex.Pattern;
 final class HeardContents {
     record Row(String title, int block, int file, long ms) {}
 
-    /** A title heard. */
-    record Entry(String title, int block, int file, long ms, String type, int number,
-                 int numberFrom, int numberTo, boolean carry, boolean early) {
+    /** A title heard. number: -1 if there is none; name: what comes after the number. */
+    record Entry(String title, int block, int file, long ms, String type, int number, String name, boolean carry, boolean early) {
         boolean chapter() { return type.equals("chapter"); }
         /** The file that begins with this entry, or -1. */
         int startsFile() { return carry ? file + 1 : early || type.isEmpty() ? file : -1; }
@@ -27,9 +27,17 @@ final class HeardContents {
                     && (number >= 0 || title.equalsIgnoreCase(other.title));
         }
 
-        String numbered(int value) {
-            return title.substring(0, numberFrom) + value + title.substring(numberTo);
+        /** However the model has written it: "12. Avasarala", "Chapter 7", "Part 2. The River". */
+        String row(int number) {
+            if (number <= 0 || !numbered(type)) return title;
+            String label = chapter() && !name.isEmpty() ? "" + number : type.substring(0, 1).toUpperCase(Locale.ROOT) + type.substring(1) + " " + number;
+            return name.isEmpty() ? label : label + ". " + name;
         }
+    }
+
+    /** A word that a number comes after. */
+    static boolean numbered(String word) {
+        return word.equalsIgnoreCase("chapter") || word.equalsIgnoreCase("part") || word.equalsIgnoreCase("book");
     }
 
     /** starts: the first block of every file; firstWords: how the files begin, null where that is not heard. */
@@ -39,7 +47,7 @@ final class HeardContents {
         for (Entry e : headings) titled[e.file] |= e.early && !e.carry;
         Entry carry = null;
         List<Entry> entries = new ArrayList<>();
-        List<Entry> chapters = new ArrayList<>();
+        List<Entry> chapters = new ArrayList<>();   // and the titles at the ends of files that lack their number
         for (Entry e : headings) {
             if (e.carry && e.type.equals("title") && titled[e.file + 1]) continue;   // the last words of the text
             if (carry != null && e.file == carry.file + 1 && e.early && e.sameHeading(carry)) continue;
@@ -50,23 +58,17 @@ final class HeardContents {
                 have[e.file] = true;
             }
             entries.add(e);
-            if (e.chapter()) chapters.add(e);
+            if (e.chapter() || e.carry && e.type.equals("title")) chapters.add(e);
         }
         String[] cleaned = new String[names.size()];
         for (int f = 0; f < names.size(); f++) cleaned[f] = cleanName(names.get(f));
-        Map<Entry, Integer> corrections = new HashMap<>();
-        for (int i = 1; i + 1 < chapters.size(); i++) {
-            int prev = chapters.get(i - 1).number, next = chapters.get(i + 1).number;
-            Entry e = chapters.get(i);
-            boolean unnumbered = false;   // a chapter whose number was not heard is between them
-            for (int k = entries.indexOf(chapters.get(i - 1)); k < entries.indexOf(chapters.get(i + 1)); k++)
-                unnumbered |= entries.get(k).carry && entries.get(k).type.equals("title");
-            if (!unnumbered && next - (long) prev == 2 && e.number != prev + 1) corrections.put(e, prev + 1);
-        }
+        int[] ordered = inOrder(chapters.stream().mapToInt(Entry::number).toArray());
+        Map<Entry, Integer> corrected = new HashMap<>();
+        for (int i = 0; i < ordered.length; i++) corrected.put(chapters.get(i), ordered[i]);
         int[] numbers = fileNumbers(names);
         for (Entry e : chapters) {
             int f = e.startsFile();
-            if (f >= 0 && numbers[f] >= 0 && numbers[f] != corrections.getOrDefault(e, e.number)) {
+            if (e.chapter() && f >= 0 && numbers[f] >= 0 && numbers[f] != corrected.get(e)) {
                 Arrays.fill(numbers, -1);
                 break;
             }
@@ -96,7 +98,7 @@ final class HeardContents {
                 if (labelled || CHAPTER_NAME.matcher(name).matches()) numbers[f] = -1;   // the number is there already
                 if (first != null) name += ": " + first;
             }
-            entries.add(new Entry(name, starts[f], f, 0, "", -1, 0, 0, false, false));
+            entries.add(new Entry(name, starts[f], f, 0, "", -1, "", false, false));
         }
         // A name with a title of its own is spelled better than what is heard at the start of the file.
         Map<Integer, Entry> starting = new HashMap<>();
@@ -110,7 +112,7 @@ final class HeardContents {
             int f = e.startsFile();
             if (f < 0 || numbers[f] < 0) continue;
             first.putIfAbsent(f, e);
-            boolean shown = starting.get(f) != e || e.chapter() && corrections.getOrDefault(e, e.number) > 0;
+            boolean shown = starting.get(f) != e || e.chapter() && corrected.get(e) > 0;
             if (e.number >= 0 && shown) numbers[f] = -1;
         }
         Map<Entry, Integer> fileNumber = new HashMap<>();
@@ -120,15 +122,54 @@ final class HeardContents {
         entries.sort(Comparator.comparingInt(Entry::block).thenComparingLong(Entry::ms));
         List<Row> rows = new ArrayList<>();
         for (Entry e : entries) {
-            Integer corrected = corrections.get(e);
             String name = named.get(e);
-            int number = corrected == null ? e.number : corrected;
-            String text = name != null ? e.chapter() && number > 0 ? number + ". " + name : name
-                    : corrected == null ? e.title : e.numbered(corrected);
+            int number = corrected.getOrDefault(e, e.number);
+            String text = name == null ? e.row(number) : e.chapter() && number > 0 ? number + ". " + name : name;
             if (fileNumber.containsKey(e)) text = fileNumber.get(e) + ". " + text;
             rows.add(new Row(text, e.block, e.file, e.ms));
         }
         return rows;
+    }
+
+    /**
+     * The numbers of the chapters, with those corrected that were heard wrong: they stand between two others that leave room for
+     * just as many. -1: a chapter without a number, it takes a place too. A chapter one begins the count anew, as in the next part.
+     */
+    static int[] inOrder(int[] heard) {
+        int[] numbers = heard.clone();
+        for (int from = 0, i = 1; i <= heard.length; i++) {
+            boolean anew = i == heard.length || heard[i] == 1
+                    && !(i + 1 < heard.length && heard[i - 1] > 0 && heard[i + 1] - (long) heard[i - 1] == 2);
+            if (!anew) continue;
+            correct(heard, numbers, from, i);
+            from = i;
+        }
+        return numbers;
+    }
+
+    /** Of all the numbers those are right that agree with the most others: the longest row in which each leaves room for the ones between. */
+    private static void correct(int[] heard, int[] numbers, int from, int to) {
+        int[] agree = new int[to], before = new int[to];
+        int last = -1;
+        for (int i = from; i < to; i++) {
+            before[i] = -1;
+            if (heard[i] < 0) continue;
+            for (int k = from; k < i; k++) {
+                long spare = heard[i] - (long) heard[k] - (i - k);   // chapters not heard at all
+                if (heard[k] < 0 || spare < 0) continue;
+                int with = agree[k] + (spare == 0 ? 2 : 1);
+                if (with > agree[i]) {
+                    agree[i] = with;
+                    before[i] = k;
+                }
+            }
+            if (last < 0 || agree[i] > agree[last]) last = i;
+        }
+        for (int i = last; i >= 0 && before[i] >= 0; i = before[i]) {
+            int k = before[i];
+            if (heard[i] - heard[k] != i - k) continue;
+            for (int j = k + 1; j < i; j++) if (heard[j] >= 0) numbers[j] = heard[k] + j - k;
+        }
     }
 
     private static boolean shared(String[] cleaned, int file) {

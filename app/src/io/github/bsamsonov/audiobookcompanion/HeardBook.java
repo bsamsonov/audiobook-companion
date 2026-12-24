@@ -202,14 +202,10 @@ final class HeardBook {
             // "I" and "A" may as well begin the first sentence after the title
             boolean title = word.length() > 1 ? capitals(word) || end > from && Character.isDigit(word.charAt(0))
                     : end + 1 < words.size() && capitals(words.get(end + 1).text()) && pause(words, end + 1) < 700;
-            if (!title || end > from && numbered(word) && number(words, end + 1).value >= 0) break;
+            if (!title || end > from && HeardContents.numbered(word) && number(words, end + 1).value >= 0) break;
             end++;
         }
         return end;
-    }
-
-    private static boolean numbered(String word) {
-        return word.equalsIgnoreCase("chapter") || word.equalsIgnoreCase("part") || word.equalsIgnoreCase("book");
     }
 
     private static boolean named(String word) {
@@ -218,6 +214,21 @@ final class HeardBook {
             default -> false;
         };
     }
+
+    /**
+     * Where the publisher's words before the book end: "This is Audible. Recorded Books presents…", up to the first long silence.
+     * 0: the book begins without them.
+     */
+    private static int introEnd(List<Word> words) {
+        for (int i = 0; i < INTRO.size(); i++)
+            if (i >= words.size() || !words.get(i).text().equalsIgnoreCase(INTRO.get(i))) return 0;
+        for (int i = INTRO.size(); i < words.size() && words.get(i).first() <= INTRO_MS; i++)
+            if (pause(words, i) >= PAUSE[1]) return i;
+        return INTRO.size();
+    }
+
+    private static final List<String> INTRO = List.of("this", "is", "audible");
+    private static final long INTRO_MS = 60_000;
 
     /** A title without a number, at the start of a file. */
     private static Heading title(List<Word> words) {
@@ -231,7 +242,7 @@ final class HeardBook {
     private static boolean capitalTitle(List<Word> words, int end) {
         // The first words of a chapter may be in capitals too, they go on into the sentence
         boolean apart = pause(words, end) >= 500 || sentenceEnd(mark(words, end));
-        if (numbered(words.get(end).text()) && capitals(words.get(end).text()) && number(words, end + 1).value >= 0) return true;
+        if (HeardContents.numbered(words.get(end).text()) && capitals(words.get(end).text()) && number(words, end + 1).value >= 0) return true;
         return end == 1 ? pause(words, end) >= 700 && words.get(0).text().length() >= 4 : end >= 4 || apart;
     }
 
@@ -291,7 +302,7 @@ final class HeardBook {
         int end = i;
         for (; end < words.size(); end++) {
             String word = words.get(end).text();
-            if (end > i && numbered(word) && number(words, end + 1).value >= 0) break;   // the first chapter of a story
+            if (end > i && HeardContents.numbered(word) && number(words, end + 1).value >= 0) break;   // the first chapter of a story
             if (!word.equals(word.toUpperCase(Locale.ROOT)) || !Character.isLetter(word.charAt(0))) return null;
             name |= word.length() >= 4;
         }
@@ -304,7 +315,7 @@ final class HeardBook {
     static boolean nameOnly(List<Word> words) {
         if (words.isEmpty() || words.size() > END_TITLE_WORDS || capitalsEnd(words, 0) == 0) return false;
         String first = words.get(0).text();
-        return !numbered(first) && !named(first) && number(words, 0).value < 0;
+        return !HeardContents.numbered(first) && !named(first) && number(words, 0).value < 0;
     }
 
     /** What was said before these last words of a file is not known: they are the whole of a title, or they are none. */
@@ -318,7 +329,7 @@ final class HeardBook {
         if (i > 0 && !follows && pause(words, i) < 900) return null;
         String word = words.get(i).text();
         String type = word.toLowerCase(Locale.ROOT);
-        boolean numbered = numbered(type);
+        boolean numbered = HeardContents.numbered(type);
         boolean named = named(type);
         boolean bare = !numbered && !named;
         if (bare && (!(i == 0 && atStart || toEnd && words.size() - i <= 5) || word.equalsIgnoreCase("I"))) return null;
@@ -445,6 +456,11 @@ final class HeardBook {
 
         /** With a gap after them the words of a sentence not finished yet are left out: the time of the first of these, or -1. */
         private long text(int file, List<Word> words, boolean atStart, boolean toEnd, boolean hasNextFile, boolean open) {
+            int intro = file == 0 && atStart ? introEnd(words) : 0;
+            if (intro > 0) {
+                block(file, words, 0, intro, false);
+                words = words.subList(intro, words.size());   // the book begins here
+            }
             int start = 0, headed = -1;
             for (int i = 0; i < words.size();) {
                 Heading h = heading(words, i, atStart, toEnd, toEnd && hasNextFile, i == headed);
@@ -455,16 +471,16 @@ final class HeardBook {
                     String title = blocks.get(block).text;
                     if (title.endsWith("\"") && title.indexOf('"') == title.length() - 1) title = title.substring(0, title.length() - 1);
                     if (title.endsWith(".") || title.endsWith("!") && h.type.equals("title")) title = title.substring(0, title.length() - 1);
-                    int numberFrom = 0, numberTo = 0;
+                    String name = "";
                     if (h.numberCount > 0) {
-                        numberFrom = offsets[first + h.numberAt - i];
                         int last = h.numberAt + h.numberCount - 1;
-                        numberTo = offsets[first + last - i] + headingWord(words.get(last).text()).length();
+                        int from = offsets[first + last - i] + headingWord(words.get(last).text()).length();
+                        if (from < title.length()) name = title.substring(from).replaceFirst("^[\\s.,:]+", "");
                     }
                     long ms = silenceBefore(words, i, times[first], first > 0 && files[first - 1] == file ? times[first - 1] : -1);
                     // A short file may have a title and a few words of its own
                     boolean own = atStart && i == 0 && h.end < words.size();
-                    headings.add(new HeardContents.Entry(title, block, file, ms, h.type, h.number, numberFrom, numberTo,
+                    headings.add(new HeardContents.Entry(title, block, file, ms, h.type, h.number, name,
                             hasNextFile && toEnd && words.size() - i <= 6 && !own, words.get(i).first() <= 60_000));
                     start = i = headed = h.end;
                     continue;
