@@ -360,6 +360,18 @@ final class PlayerPlaceTest {
         eq(45_000L, p.skip(p.ms(), 0, -15_000, true).ms());   // after Play has failed: the player is gone
         eq(at(2, 90_000), p.toSave(p.ms()));
         eq(75_000L, p.skip(there, LENGTH, 15_000, false).ms());
+        // The same pressed before the length is known: forward changes nothing, back is from the end of what there is
+        eq(at(2, 90_000), skipped(15_000, there));
+        eq(at(2, 45_000), skipped(-15_000, there));
+        eq(at(2, 30_000), skipped(-60_000, there));
+        eq(at(2, 105_000), skipped(15_000, LENGTH));
+        eq(at(2, 75_000), skipped(-15_000, LENGTH));
+        // After a jump into another file that did not open the place is still beyond the end
+        p = book(2, 90_000);
+        p.start(there);
+        p.seek(1, 1_000, there, false);
+        p.failed();
+        eq(true, p.unreached(PlayerPlace.ON_THE_WAY));
 
         // Only measured differently: the end of the book is reached
         p = book(2, there + 500);
@@ -381,6 +393,16 @@ final class PlayerPlaceTest {
         p.start(there);
         p.open(at(2, 50_000), 3);
         eq(at(2, there), p.toSave(there));
+    }
+
+    /** The place saved after a jump from 90 s of the last file, made before the file has told its length. */
+    private static BookPlaces.Place skipped(long delta, long length) {
+        PlayerPlace p = book(2, 90_000);
+        p.seek(p.skip(90_000, 0, delta, false), 90_000);
+        eq(true, p.resolve(length));
+        long here = p.start(length);
+        p.opened();
+        return p.toSave(here);
     }
 
     /** The card and the screen tell by the counters whether the voice has been moved. */

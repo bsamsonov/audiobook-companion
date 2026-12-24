@@ -14,7 +14,7 @@ final class PlayerPlace {
     static final long ON_THE_WAY = -1;
 
     /** Where the book stood before a jump. */
-    private record Stand(int file, long ms, boolean ended, long saved) {}
+    private record Stand(int file, long ms, boolean ended, long saved, long shortEnd) {}
 
     private int files;
     /** The file in the player (or being prepared) and the place in it that is yet to be reached. */
@@ -127,7 +127,7 @@ final class PlayerPlace {
         jumps++;
         pending = null;
         if (known && (f != file || before != null)) {   // also with a jump into this file still on its way
-            before = new Stand(f, to, false, to);
+            before = new Stand(f, to, false, to, NONE);
         } else if (f != file) {   // the same file still opening: its place is the one asked for now
             markJump(here);
         }
@@ -171,13 +171,25 @@ final class PlayerPlace {
 
     /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */
     private void markJump(long here) {
-        if (before == null) before = new Stand(file, reached(here), ended, saved);
+        if (before == null) before = new Stand(file, reached(here), ended, saved, shortEnd);
     }
 
     /** The length of the file is known. False: the file is short and the rest of the jump is in another one, to be opened now. */
     boolean resolve(long length) {
         if (pending == null) return true;
-        Relative r = pending.settle(length, files);
+        Relative r = pending;
+        if (file == files - 1 && before != null && before.file == file && !r.fromEnd && r.offset > length
+                && length > 0 && before.ms - length >= FolderPlace.SAME_MS) {   // from a place that is not reached, see skip()
+            long delta = r.offset - before.ms;
+            if (delta >= 0) {
+                ms = before.ms;
+                saved = before.saved;
+                pending = null;
+                return true;
+            }
+            r = Relative.of(file, false, length + delta);
+        }
+        r = r.settle(length, files);
         file = r.file;
         ms = r.isDone() ? r.ms() : 0;
         pending = r.isDone() ? null : r;
@@ -214,7 +226,7 @@ final class PlayerPlace {
             ms = before.ms;
             ended = before.ended;
             saved = before.saved;
-            shortEnd = NONE;
+            shortEnd = before.shortEnd;
             before = null;
         }
         pending = null;

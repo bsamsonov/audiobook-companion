@@ -513,7 +513,7 @@ final class ReadAlongPlayer {
                 prepare();
                 return true;
             }
-            place.at(ms());
+            if (settled()) place.at(ms());
             fail(app.getString(R.string.file_not_played, fileName()));
             return true;
         });
