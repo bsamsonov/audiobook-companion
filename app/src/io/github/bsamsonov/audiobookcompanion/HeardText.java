@@ -187,8 +187,9 @@ final class HeardText extends Listened<HeardText.Stretch> {
                 Point gap = live.missing(part.file, ms);
                 if (gap == null || gap.file() != part.file || gap.ms() >= part.to) break;
                 long next = live.nextFrom(part.file, gap.ms()), to = Math.min(next, part.to);
-                find(part.words.stream().filter(word -> word.start >= gap.ms() && word.start < to).toList(),
-                        live, part.file, gap.ms(), to, part.toEnd && next == Long.MAX_VALUE);
+                List<Word> words = new ArrayList<>();
+                for (Word word : part.words) if (word.start >= gap.ms() && word.start < to) words.add(word);
+                find(words, live, part.file, gap.ms(), to, part.toEnd && next == Long.MAX_VALUE);
                 filled = true;
                 ms = to;
             }
