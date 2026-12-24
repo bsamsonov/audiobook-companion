@@ -51,8 +51,8 @@ final class DocumentFolder implements FolderCopy.Folder {
 
     void removed() { own.removed(); }
 
-    /** What tells whether the book is to be read again, for a list of the folder that has come to the screen; null: nothing. */
-    OwnCopy.View listedView(List<FolderCopy.Document> files) { return own.listed(files); }
+    /** What tells whether the book is to be read again, for a list of the folder that has come to the screen; null: nothing. asked: see {@link OwnCopy}. */
+    OwnCopy.View listedView(List<FolderCopy.Document> files, long asked) { return own.listed(files, asked); }
 
     private Uri uri(String id) { return BookDocuments.document(tree, id); }
 

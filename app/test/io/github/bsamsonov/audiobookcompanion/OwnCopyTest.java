@@ -14,7 +14,7 @@ final class OwnCopyTest {
 
     /** As the screen asks: whether the book is to be read again. */
     private static boolean listed(OwnCopy own, BookDocuments.Document opened, List<FolderCopy.Document> files) {
-        OwnCopy.View view = own.listed(opened, files);
+        OwnCopy.View view = own.listed(opened, files, 0);   // asked for before anything here has happened
         return TextChange.changed(view.opened(), view.files(), AUDIO);
     }
 
@@ -34,7 +34,7 @@ final class OwnCopyTest {
         eq(COPY.file(), own.check(AFTER).opened());
         eq(List.of(SOUND, COPY), own.check(List.of(SOUND, COPY, STRANGER)).files());
         // A list from before the copy is no deletion
-        OwnCopy.View view = own.listed(BEFORE);
+        OwnCopy.View view = own.listed(BEFORE, 0);
         eq(false, TextChange.changed(view.opened(), view.files(), AUDIO));
         // The book read again may only tell the file in another way, see TextChange.settled
         BookDocuments.Document dateless = new BookDocuments.Document("c", "book.fb2", null, 0, 100);
@@ -47,7 +47,24 @@ final class OwnCopyTest {
         eq(null, own.check(AFTER).opened());
     }
 
+    /** The copy is deleted before any list has shown it: a list asked for after it was made tells so. */
+    private static void deletedUnseen() {
+        OwnCopy own = new OwnCopy(null);
+        own.copying();
+        long early = System.nanoTime();
+        own.own(COPY);
+        OwnCopy.View view = own.listed(BEFORE, early);
+        eq(false, TextChange.changed(view.opened(), view.files(), AUDIO));
+        view = own.listed(BEFORE, System.nanoTime());
+        eq(true, TextChange.changed(view.opened(), view.files(), AUDIO));
+        // The reader has put another text there instead
+        own.own(COPY);
+        view = own.listed(List.of(SOUND, STRANGER), System.nanoTime());
+        eq(true, TextChange.changed(view.opened(), view.files(), AUDIO));
+    }
+
     public static void main(String[] args) {
+        deletedUnseen();
         // Before the copy the list is as it is
         OwnCopy own = new OwnCopy();
         eq(false, listed(own, null, BEFORE));

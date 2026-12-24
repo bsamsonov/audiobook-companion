@@ -37,7 +37,7 @@ final class TextRemovalTest {
         void start() { TextRemoval.start(this, queue::add, main::add); }
 
         /** A list of the folder that comes to the screen now is not looked at. */
-        boolean held() { return own.listed(FILES) == null; }
+        boolean held() { return own.listed(FILES, System.nanoTime()) == null; }
 
         /** The next task of the queue of the book or of the main thread. */
         void run(Queue<Runnable> from, String... expected) {

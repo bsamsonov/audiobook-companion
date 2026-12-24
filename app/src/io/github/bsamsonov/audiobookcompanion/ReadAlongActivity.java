@@ -148,9 +148,9 @@ public class ReadAlongActivity extends ThemedActivity {
 
         @Override public void forgotten() { Toast.makeText(ReadAlongActivity.this, R.string.place_forgotten, Toast.LENGTH_LONG).show(); }
 
-        @Override public void listed(List<FolderCopy.Document> files) {
+        @Override public void listed(List<FolderCopy.Document> files, long asked) {
             if (loaded == null) return;
-            OwnCopy.View view = loaded.documents.listedView(files);
+            OwnCopy.View view = loaded.documents.listedView(files, asked);
             if (view != null && TextChange.readAgain(loaded.ready, player.wanted(), view.opened(), view.files(), loaded.names)) readAgain();
         }
     };

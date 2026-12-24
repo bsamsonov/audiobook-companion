@@ -32,7 +32,7 @@ final class PlaceKeeper {
         /** The file of the place was deleted: the book is at its beginning. */
         void forgotten();
         /** The files in the folder of the book on the screen, whenever they were read. */
-        void listed(List<FolderCopy.Document> files);
+        void listed(List<FolderCopy.Document> files, long asked);
     }
 
     private record Book(String key, List<String> names, FolderCopy.Folder folder) {}
@@ -108,6 +108,7 @@ final class PlaceKeeper {
         worker.execute(b.key, () -> {
             List<FolderCopy.Document> files;
             FolderPlace.Look look;
+            long asked = System.nanoTime();
             try {
                 Map<String, Long> shared = BookPlaces.shared(prefs, b.key);
                 files = b.folder.list();
@@ -121,12 +122,12 @@ final class PlaceKeeper {
                 if (screen != null && !screen.ready()) {
                     skipped = () -> {
                         found.run();
-                        listed(b, files);
+                        listed(b, files, asked);
                     };
                     return;
                 }
                 found.run();
-                listed(b, files);
+                listed(b, files, asked);
             });
         });
     }
@@ -150,8 +151,8 @@ final class PlaceKeeper {
         }
     }
 
-    private void listed(Book b, List<FolderCopy.Document> files) {
-        if (b == book && b.key.equals(player.key()) && screen != null && screen.ready()) screen.listed(files);
+    private void listed(Book b, List<FolderCopy.Document> files, long asked) {
+        if (b == book && b.key.equals(player.key()) && screen != null && screen.ready()) screen.listed(files, asked);
     }
 
     private FolderPlace.Choice choose(Book b, FolderPlace.Look look) {
@@ -237,8 +238,9 @@ final class PlaceKeeper {
         worker.execute(b.key, () -> {
             try {
                 Map<String, Long> shared = BookPlaces.shared(prefs, b.key);
+                long asked = System.nanoTime();
                 List<FolderCopy.Document> files = b.folder.list();
-                main.post(() -> listed(b, files));
+                main.post(() -> listed(b, files, asked));
                 FolderPlace.Look look = FolderPlace.look(b.folder, files, shared);
                 FolderPlace.Found found = look.found();
                 if (found.foreign()) return;
