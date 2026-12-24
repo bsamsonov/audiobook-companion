@@ -148,8 +148,9 @@ public class ReadAlongActivity extends ThemedActivity {
         @Override public void forgotten() { Toast.makeText(ReadAlongActivity.this, R.string.place_forgotten, Toast.LENGTH_LONG).show(); }
 
         @Override public void listed(List<FolderCopy.Document> files) {
-            if (loaded != null && TextChange.readAgain(loaded.ready, player.wanted(), loaded.documents.text,
-                    loaded.documents.relevant(files), loaded.names)) readAgain();
+            if (loaded == null) return;
+            OwnCopy.View view = loaded.documents.listedView(files);
+            if (TextChange.readAgain(loaded.ready, player.wanted(), view.opened(), view.files(), loaded.names)) readAgain();
         }
     };
     private SpeechModel speech;
@@ -959,12 +960,23 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** After the book is shown: it does not wait for the folder to take the file. */
     private void copyText(Loaded l) {
+        l.documents.copying();
         WORKER.execute(queue(l.access), () -> {
-            FolderCopy.Document copy = AddedText.share(getApplicationContext(), l.key, l.documents);
-            if (copy != null) main.post(() -> {
-                // Our own copy is no new text: the book is not read again
-                if (loaded != null && loaded.key.equals(l.key) && loaded.added && !loaded.outdated) loaded.documents.own(copy);
-            });
+            FolderCopy.Document made = null;
+            try {
+                made = AddedText.share(getApplicationContext(), l.key, l.documents);
+            } finally {
+                FolderCopy.Document copy = made;
+                main.post(() -> {
+                    if (copy == null || l.outdated) {
+                        l.documents.copyEnded();
+                        return;
+                    }
+                    // Our own copy is no new text: the book is not read again, also if it was opened anew meanwhile
+                    l.documents.own(copy);
+                    if (loaded != null && loaded != l && loaded.key.equals(l.key) && loaded.added && !loaded.outdated) loaded.documents.own(copy);
+                });
+            }
         });
     }
 

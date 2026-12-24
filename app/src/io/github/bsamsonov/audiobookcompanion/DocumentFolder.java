@@ -23,8 +23,8 @@ final class DocumentFolder implements FolderCopy.Folder {
     private final List<String> audio;
     /** The text file the book was read from, as it was then; null if there was none. */
     volatile BookDocuments.Document text;
-    /** {@link #text} is our copy of the added text: see {@link #own}. */
-    private volatile boolean own;
+    /** Whether {@link #text} is our copy of the added text, or one is being made. */
+    private final OwnCopy own = new OwnCopy();
 
     /** audio: the names of the audio files of the book. */
     DocumentFolder(ContentResolver cr, Uri tree, List<String> audio, BookDocuments.Document text) {
@@ -36,14 +36,17 @@ final class DocumentFolder implements FolderCopy.Folder {
 
     /** The book is read with the added text, and this is its copy in the folder; null if it is not there. */
     void own(FolderCopy.Document copy) {
-        own = copy != null;
         text = copy == null ? null : copy.file();
+        own.have(copy != null);
     }
 
-    /** The files that tell whether the text of the book is another one now. */
-    List<FolderCopy.Document> relevant(List<FolderCopy.Document> files) {
-        return own ? TextChange.withoutOtherTexts(text, files) : files;
-    }
+    /** A copy of the added text is going to be made; {@link #own} or {@link #copyEnded} follows. */
+    void copying() { own.copying(); }
+
+    void copyEnded() { own.ended(); }
+
+    /** What tells whether the book is to be read again, for a list of the folder that has come to the screen. */
+    OwnCopy.View listedView(List<FolderCopy.Document> files) { return own.listed(text, files); }
 
     private Uri uri(String id) { return BookDocuments.document(tree, id); }
 
@@ -62,10 +65,14 @@ final class DocumentFolder implements FolderCopy.Folder {
     }
 
     @Override public boolean whole(List<FolderCopy.Document> files) {
-        return TextChange.whole(text, relevant(files), audio);
+        OwnCopy.View view = own.check(text, files);
+        return TextChange.whole(view.opened(), view.files(), audio);
     }
 
-    @Override public boolean sameText(List<FolderCopy.Document> files) { return !TextChange.changed(text, relevant(files), audio); }
+    @Override public boolean sameText(List<FolderCopy.Document> files) {
+        OwnCopy.View view = own.check(text, files);
+        return !TextChange.changed(view.opened(), view.files(), audio);
+    }
 
     @Override public boolean allAudio(List<FolderCopy.Document> files) { return TextChange.allAudio(files, audio); }
 
