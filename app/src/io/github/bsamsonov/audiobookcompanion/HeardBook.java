@@ -280,11 +280,12 @@ final class HeardBook {
         return Math.min(before < time - 1 ? time - 1 : time, Math.max(free, words.get(i).first() - 200));
     }
 
-    /** follows: the words come right after another heading. */
-    private static Heading heading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean follows) {
+    /** beforeNext: another file comes after these words, and its title may be among them; follows: they come right after another heading. */
+    private static Heading heading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean beforeNext, boolean follows) {
+        if (i == 0 && !atStart && !(beforeNext && wholeEnd(words))) return null;
         Heading h = numberedHeading(words, i, atStart, toEnd, follows);
         if (h != null) return h;
-        return i == 0 && atStart ? title(words) : toEnd ? endTitle(words, i) : null;
+        return i == 0 && atStart ? title(words) : beforeNext ? endTitle(words, i) : null;
     }
 
     /** Words in capitals alone at the end of a file: a title of the next one, whose number was not heard. */
@@ -305,7 +306,7 @@ final class HeardBook {
 
     /** Whether these last words of a file may be a title that lacks its number. */
     static boolean nameOnly(List<Word> words) {
-        if (words.isEmpty() || words.size() > END_TITLE_WORDS || !capitals(words.get(0).text())) return false;
+        if (words.isEmpty() || words.size() > END_TITLE_WORDS || capitalsEnd(words, 0) == 0) return false;
         String first = words.get(0).text();
         return !numbered(first) && !named(first) && number(words, 0).value < 0;
     }
@@ -318,7 +319,7 @@ final class HeardBook {
     }
 
     private static Heading numberedHeading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean follows) {
-        if (i == 0 ? !atStart && !(toEnd && wholeEnd(words)) : !follows && pause(words, i) < 900) return null;
+        if (i > 0 && !follows && pause(words, i) < 900) return null;
         String word = words.get(i).text();
         String type = word.toLowerCase(Locale.ROOT);
         boolean numbered = numbered(type);
@@ -461,7 +462,7 @@ final class HeardBook {
         private long text(int file, List<Word> words, boolean atStart, boolean toEnd, boolean hasNextFile, boolean open) {
             int start = 0, headed = -1;
             for (int i = 0; i < words.size();) {
-                Heading h = heading(words, i, atStart, toEnd, i == headed);
+                Heading h = heading(words, i, atStart, toEnd, toEnd && hasNextFile, i == headed);
                 if (h != null) {
                     block(file, words, start, i, false);
                     int first = size;

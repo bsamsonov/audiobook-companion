@@ -419,6 +419,12 @@ final class HeardBookTest {
                         part(3, phrase("CHAPTER XLII. BOBBY. He sat on the cart.", 200, 900, 2000))), LABELS)));
         // A story and its first chapter are two titles there too
         eq(List.of("File 1: I may go to bed.", "The Finder", "Chapter I"), ending("THE FINDER CHAPTER I."));
+        // Nothing comes after the last file: these are its last words
+        for (List<Word> last : List.of(phrase("THANK YOU FOR LISTENING."), phrase("XX. BOBBY."),
+                phrase("She was gone. THANK YOU FOR LISTENING.", 200, 200, 3000))) {
+            eq(List.of("a"), titles(HeardBook.of("Novel", List.of("a.mp3"), new long[]{90_000}, List.of(
+                    new Part(0, 86_000, 90_000, true, moved(last, 86_000))), LABELS)));
+        }
         // The same words in the middle of the file are not at its end
         List<Word> words = phrase("CHAPTER X. PRACKS.");
         eq(plain, titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"), new long[]{90_000, 90_000}, List.of(

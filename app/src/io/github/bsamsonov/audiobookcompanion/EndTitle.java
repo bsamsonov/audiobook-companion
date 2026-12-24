@@ -37,6 +37,7 @@ final class EndTitle {
             toEnd = p.toEnd();
         }
         long ms = Math.max(start, before);
+        if (!words.isEmpty() && words.get(0).first() > from) return -1;   // the sound right before the name is known
         return toEnd && from - ms >= NUMBER_MS && HeardBook.nameOnly(words) ? ms : -1;
     }
 }

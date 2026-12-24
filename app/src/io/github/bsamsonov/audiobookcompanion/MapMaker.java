@@ -447,7 +447,7 @@ final class MapMaker {
             if (start != null && start.file() == f && start.ms() < TITLE_MS) return new Task(start, Kind.FILE_START);
             long end = j.sound.duration(f);
             if (end <= 2 * EDGE_MS || j.edges.contains(f * 2 + 1)) continue;
-            long title = EndTitle.again(parts, f, end - EDGE_MS);
+            long title = f + 1 < j.uris.size() ? EndTitle.again(parts, f, end - EDGE_MS) : -1;
             if (title >= 0 || !j.troubles.covers(j.sound, f, end - 1000, p.moves)) {
                 long from = title >= 0 ? title : j.sound.heardTo(f, end - EDGE_MS);
                 Listened.Point round = j.troubles.past(j.sound, new Listened.Point(f, from), p.moves);

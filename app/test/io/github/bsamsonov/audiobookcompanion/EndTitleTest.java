@@ -15,6 +15,7 @@ final class EndTitleTest {
         onceIsEnough();
         nothingTwice();
         afterKnownSound();
+        nothingBefore();
         System.out.println("EndTitleTest: OK");
     }
 
@@ -40,7 +41,7 @@ final class EndTitleTest {
     }
 
     private static void whichEnds() {
-        for (String text : List.of("HOLDEN.", "OF A SARALA.", "HOLDEN Gr.")) eq(START, again(text));
+        for (String text : List.of("HOLDEN.", "OF A SARALA.", "HOLDEN Gr.", "A DRAGON.")) eq(START, again(text));
         // The number is there, or it is no title
         for (String text : List.of("XX. BOBBY.", "THIRTY FOUR. HOLDEN.", "CHAPTER X. PRACKS.", "EPILOGUE. HOLDEN.", "Holden smiled at him.", "Well.", "I", "",
                 "THE WHITE CITY AT THE CENTER OF THE WORLD.")) eq(-1L, again(text));
@@ -115,5 +116,13 @@ final class EndTitleTest {
         add(book, 0, 70_000, START, false, "Some words of the text.");
         add(book, 0, 87_000, END, true, "HOLDEN.");
         eq("CHAPTER XI HOLDEN", joined(book, new String[]{" CHAPTER", " XI."}, new float[]{0.2f, 0.5f}));
+    }
+
+    /** One word, maybe cut in two, and a silence up to the name: there is no number, and the next opening does not look for it again. */
+    private static void nothingBefore() {
+        HeardText book = book();
+        add(book, 0, 87_000, END, true, "HOLDEN.");
+        eq("HOLDEN", joined(book, new String[]{" gone."}, new float[]{0}));
+        eq(-1L, EndTitle.again(book.snapshot(), 0, START));
     }
 }
