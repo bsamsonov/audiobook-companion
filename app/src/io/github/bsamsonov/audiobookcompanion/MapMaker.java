@@ -598,16 +598,17 @@ final class MapMaker {
             return;
         }
         long[] base = {-1};
+        Mp3Part part = null;
         MediaExtractor extractor = new MediaExtractor();
         try {
             if (ix != null) {   // the same way as the player, or the times would differ
                 try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(j.uris.get(file), "r")) {
                     if (afd == null) throw new IOException("no file descriptor");
-                    int frame = SoundReader.startFrame(afd, ix, Math.min(start, ix.durationMs()));
-                    base[0] = ix.timeMs(frame);
+                    part = SoundReader.part(afd, ix, Math.min(start, ix.durationMs()));
+                    base[0] = part.ms();
                     // No frame to open from at the place itself, only after it
                     if (skipped) start = Math.max(start, base[0]);
-                    extractor.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + ix.offset(frame), ix.audioEnd() - ix.offset(frame));
+                    extractor.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
                 }
             } else {
                 extractor.setDataSource(app, j.uris.get(file), null);
@@ -618,7 +619,10 @@ final class MapMaker {
         }
         HeardRun found = new HeardRun(j.sound, file, from.ms(), start, task.by);
         // The words of the run end where the next stretch begins: past it nothing would be found, and all marked as listened to
-        long stop = Math.min(j.sound.nextFrom(file, from.ms()), j.troubles.nextSkip(file, from.ms(), moves));
+        // The same where the sound goes on after garbage: it is opened anew there
+        boolean goesOn = part != null && part.next() >= 0;
+        long stop = Math.min(goesOn ? part.next() : Long.MAX_VALUE,
+                Math.min(j.sound.nextFrom(file, from.ms()), j.troubles.nextSkip(file, from.ms(), moves)));
         long[] taken = {0};
         boolean[] reached = {false};
         AudioPieces[] pieces = {null};
@@ -697,6 +701,10 @@ final class MapMaker {
                     }
                 }
             }
+            if (failure == null && !done && !reached[0] && part != null) {
+                long at = base[0] + (rate[0] == 0 ? 0 : taken[0] * 1000 / rate[0]);
+                if (part.early(at, stop)) failure = new IOException("The sound ends at " + at + " ms of " + part.end());
+            }
             if (failure != null) {
                 if (!done && count > 0) {
                     found.broken(to);
@@ -705,13 +713,14 @@ final class MapMaker {
                 }
                 throw failure;
             }
+            boolean joined = reached[0] || goesOn;
             if (!done && skipped && count == 0) {   // the file ends before it, or the sound known already begins
-                j.troubles.nothingRead(file, from.ms(), reached[0] ? stop : -1, moves);
+                j.troubles.nothingRead(file, from.ms(), joined ? stop : -1, moves);
                 changed();
                 return;
             }
             if (!done && task.kind == Kind.VOICE) found.settle(Math.max(to, Math.max(start, task.by)));
-            if (!done && reached[0]) {
+            if (!done && joined) {
                 found.joined(stop);
                 j.unsaved = true;
                 changed();

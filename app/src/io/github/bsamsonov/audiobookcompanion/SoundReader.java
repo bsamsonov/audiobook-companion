@@ -57,12 +57,13 @@ final class SoundReader implements AutoCloseable {
         this.codec = codec;
     }
 
-    /** The frame to open the file from for the time, for the player as well: see {@link Mp3Index#startFrame(long, java.util.function.IntPredicate)}. */
-    static int startFrame(AssetFileDescriptor file, Mp3Index ix, long ms) {
-        return ix.startFrame(ms, frame -> {
+    /** What to open of the file for the time, for the player as well: see {@link Mp3Index#startFrame(long, java.util.function.IntPredicate)}. */
+    static Mp3Part part(AssetFileDescriptor file, Mp3Index ix, long ms) {
+        return Mp3Part.of(ix, ix.startFrame(ms, frame -> {
+            Mp3Part part = Mp3Part.of(ix, frame);
             MediaExtractor x = new MediaExtractor();
             try {
-                x.setDataSource(file.getFileDescriptor(), file.getStartOffset() + ix.offset(frame), ix.audioEnd() - ix.offset(frame));
+                x.setDataSource(file.getFileDescriptor(), file.getStartOffset() + part.offset(), part.length());
                 for (int i = 0; i < x.getTrackCount(); i++) {
                     if (MediaFormat.MIMETYPE_AUDIO_MPEG.equals(x.getTrackFormat(i).getString(MediaFormat.KEY_MIME))) return true;
                 }
@@ -72,7 +73,7 @@ final class SoundReader implements AutoCloseable {
                 x.release();
             }
             return false;
-        });
+        }));
     }
 
     /** Where the sound starts in the file, known after the first read; -1 before it. */

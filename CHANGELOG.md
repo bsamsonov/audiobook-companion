@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Sound passed over because it could not be read no longer counts as listened to: the app tries it again after you choose another place or open the book again.
+- An MP3 with something else than sound in the middle (a cover left by joining files, a hole from a broken download) is played and recognized to its end. Before, the voice went from that place to the next file, and the rest counted as listened to.
 
 ## 0.5.0 (2026-12-24)
 

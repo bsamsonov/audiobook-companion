@@ -73,6 +73,8 @@ final class ReadAlongPlayer {
     private Mp3Index indexed;
     /** The time of the byte the player's data source starts at (0 for a file played as it is). */
     private long baseMs;
+    /** The time of the file at which the player is to be opened again when its data source ends (see {@link Mp3Part}); -1: the file ends with it. */
+    private long nextPart = -1;
     /** Changes with every opening and release, so that the answer of an index being built for an older one is dropped. */
     private int openGen;
     /** The file whose index is being built or read for the opening in progress; its answer opens the file at the place of that moment. */
@@ -334,6 +336,7 @@ final class ReadAlongPlayer {
         openGen++;
         indexingUri = null;
         baseMs = 0;
+        nextPart = -1;
         if (mp != null) {
             try {
                 mp.release();
@@ -461,7 +464,11 @@ final class ReadAlongPlayer {
         player.setOnSeekCompleteListener(p -> { if (mp == p) seeking = false; });
         player.setOnCompletionListener(p -> {
             if (mp != p) return;
-            if (place.finished(duration())) {
+            if (nextPart >= 0) {   // only garbage in the file: the voice goes on after it
+                Log.d(TAG, "the sound goes on at " + nextPart + " ms");
+                place.at(nextPart);
+                prepare();
+            } else if (place.finished(duration())) {
                 prepare();
             } else {
                 wantPlay = false;
@@ -491,11 +498,11 @@ final class ReadAlongPlayer {
                 place.at(Math.min(place.ms(), ix.durationMs()));
                 try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uris.get(file()), "r")) {
                     if (afd == null) throw new IOException("no file descriptor");
-                    int frame = SoundReader.startFrame(afd, ix, place.ms());
-                    baseMs = ix.timeMs(frame);
-                    Log.d(TAG, "open at " + place.ms() + " ms: frame " + frame + " starts at " + baseMs + " ms");
-                    long at = ix.offset(frame);
-                    player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + at, ix.audioEnd() - at);
+                    Mp3Part part = SoundReader.part(afd, ix, place.ms());
+                    baseMs = part.ms();
+                    nextPart = part.next();
+                    Log.d(TAG, "open at " + place.ms() + " ms: a frame starts at " + baseMs + " ms");
+                    player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
                 }
             } else {
                 player.setDataSource(app, uris.get(file()));

@@ -64,20 +64,61 @@ final class Mp3Index {
     /** Frames the player is always given: a single one (the file opened at its very end) is not recognised as MP3. */
     static final int MIN_FRAMES = 8;
 
-    /** The frame the player is given the file from for the time: {@link #frameAt}, but with at least {@link #MIN_FRAMES} behind it. */
-    int startFrame(long ms) { return Math.min(frameAt(ms), Math.max(0, offsets.length - MIN_FRAMES)); }
+    /** Garbage longer than this ends a run of frames. The platform gives up after 128 KB; what is shorter it gets over by itself. */
+    private static final int RUN_GAP = 64 << 10;
+
+    /** The first frame of the run (frames with no long garbage between them) this frame is in. */
+    private int runStart(int frame) {
+        while (frame > 0 && offset(frame) - offset(frame - 1) <= RUN_GAP) frame--;
+        return frame;
+    }
+
+    /** The first frame after the run this frame is in; {@link #frames} for the last run. */
+    int runEnd(int frame) {
+        if (frame >= offsets.length) return offsets.length;
+        for (frame++; frame < offsets.length && offset(frame) - offset(frame - 1) <= RUN_GAP;) frame++;
+        return frame;
+    }
+
+    /** The start of the next run long enough to be opened; {@link #frames} if there is none. */
+    int nextRun(int frame) {
+        int start = runEnd(frame);
+        while (start < offsets.length && runEnd(start) - start < MIN_FRAMES) start = runEnd(start);
+        return start;
+    }
+
+    /**
+     * The frame the player is given the file from for the time: {@link #frameAt}, but with at least {@link #MIN_FRAMES} behind it
+     * in its run. For a time in a run shorter than that it is the start of the next one, or the end of the one before if none follows.
+     */
+    int startFrame(long ms) {
+        int frame = frameAt(ms);
+        int start = runStart(frame), end = runEnd(frame);
+        if (end - start < MIN_FRAMES) {
+            int next = nextRun(frame);
+            if (next < offsets.length) return next;
+            while (start > 0 && end - start < MIN_FRAMES) {
+                end = start;
+                start = runStart(end - 1);
+            }
+            if (end - start < MIN_FRAMES) return Math.min(frame, Math.max(0, offsets.length - MIN_FRAMES));   // no run is long enough
+        }
+        return Math.min(frame, end - MIN_FRAMES);
+    }
 
     private static final int NEAR_FRAMES = 8;
 
     /**
      * As above, but a frame from which the platform knows the data for MP3. It guesses the format by the bytes, and now and then
      * takes the middle of a file for something else (on Samsung for MIDI, about one frame in some thousands). The frames before
-     * are tried first, so that no sound is lost, then the ones after.
+     * are tried first, so that no sound is lost, then the ones after; all in the same run.
      */
     int startFrame(long ms, IntPredicate opens) {
         int frame = startFrame(ms);
-        for (int f = frame; f >= 0 && f > frame - NEAR_FRAMES; f--) if (opens.test(f)) return f;
-        for (int f = frame + 1; f < frame + NEAR_FRAMES && f <= offsets.length - MIN_FRAMES; f++) if (opens.test(f)) return f;
+        if (offsets.length == 0) return frame;
+        int start = runStart(frame), end = runEnd(frame);
+        for (int f = frame; f >= start && f > frame - NEAR_FRAMES; f--) if (opens.test(f)) return f;
+        for (int f = frame + 1; f < frame + NEAR_FRAMES && f <= end - MIN_FRAMES; f++) if (opens.test(f)) return f;
         return frame;
     }
 
