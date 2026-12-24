@@ -223,7 +223,7 @@ final class HeardBook {
         for (int i = 0; i < INTRO.size(); i++)
             if (i >= words.size() || !words.get(i).text().equalsIgnoreCase(INTRO.get(i))) return 0;
         for (int i = INTRO.size(); i < words.size() && words.get(i).first() <= INTRO_MS; i++)
-            if (pause(words, i) >= PAUSE[1] || numberedHeading(words, i, false, false, false) != null) return i;
+            if (pause(words, i) >= PAUSE[1] || numberedHeading(words, i, false, false, false, false) != null) return i;
         return INTRO.size();
     }
 
@@ -290,7 +290,7 @@ final class HeardBook {
     /** beforeNext: another file comes after these words, and its title may be among them; follows: they come right after another heading. */
     private static Heading heading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean beforeNext, boolean follows) {
         if (i == 0 && !atStart && !(beforeNext && wholeEnd(words))) return null;
-        Heading h = numberedHeading(words, i, atStart, toEnd, follows);
+        Heading h = numberedHeading(words, i, atStart, toEnd, beforeNext, follows);
         if (h != null) return h;
         return i == 0 && atStart ? title(words) : beforeNext ? endTitle(words, i) : null;
     }
@@ -325,14 +325,14 @@ final class HeardBook {
         return n.value < 0 || n.count < words.size() && capitalsEnd(words, n.count) == words.size();
     }
 
-    private static Heading numberedHeading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean follows) {
+    private static Heading numberedHeading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean beforeNext, boolean follows) {
         if (i > 0 && !follows && pause(words, i) < 900) return null;
         String word = words.get(i).text();
         String type = word.toLowerCase(Locale.ROOT);
         boolean numbered = HeardContents.numbered(type);
         boolean named = named(type);
         boolean bare = !numbered && !named;
-        if (bare && (!(i == 0 && atStart || toEnd && words.size() - i <= 5) || word.equalsIgnoreCase("I"))) return null;
+        if (bare && (!(i == 0 && atStart || beforeNext && words.size() - i <= 5) || word.equalsIgnoreCase("I"))) return null;
         int numberAt = bare ? i : i + 1;
         Number n = named ? new Number(-1, 0) : number(words, numberAt);
         if (!named && n.value < 0) return null;

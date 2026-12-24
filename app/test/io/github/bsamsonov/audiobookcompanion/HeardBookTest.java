@@ -426,6 +426,7 @@ final class HeardBookTest {
             eq(List.of("a"), titles(HeardBook.of("Novel", List.of("a.mp3"), new long[]{90_000}, List.of(
                     new Part(0, 86_000, 90_000, true, moved(last, 86_000))), LABELS)));
         }
+        eq(List.of("a"), titles(single(phrase("I may go to bed. She was gone. XX. BOBBY.", 200, 200, 200, 200, 200, 200, 200, 1000))));
         // The same words in the middle of the file are not at its end
         List<Word> words = phrase("CHAPTER X. PRACKS.");
         eq(plain, titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"), new long[]{90_000, 90_000}, List.of(
