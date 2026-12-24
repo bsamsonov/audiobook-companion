@@ -8,9 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The copy in the folder of the book of the text the reader has added: it goes with the folder to another phone. The text inside
@@ -151,7 +149,6 @@ final class TextCopy {
             for (var d : files) if (TEMP.equals(d.name())) folder.delete(d.id());
             String sha = sha(inside);
             String tmp = folder.create(TEMP, MIME);
-            Set<String> before = new HashSet<>();
             boolean renaming = false;
             try {
                 var made = byId(folder.list(), tmp);
@@ -161,7 +158,6 @@ final class TextCopy {
                 // The reader may have put a text there while ours was written
                 files = folder.list();
                 if (!free(files)) return null;
-                for (var d : files) before.add(d.id());
                 // Before the rename: after an interruption right behind it our own file would pass for the reader's
                 keep(new Mark(name, inside.length(), 0, sha, false));
                 renaming = true;
@@ -172,7 +168,7 @@ final class TextCopy {
             try {
                 renamed = folder.rename(tmp, name);
             } catch (IOException | RuntimeException e) {
-                undo(name, sha, before);
+                undo(tmp, name, sha);
                 throw e;
             }
             // Without an answer from here on the mark stays: the next opening finds out
@@ -187,22 +183,20 @@ final class TextCopy {
         }
     }
 
-    /** After a rename that failed. before: the files that were there, the temporary one too. */
-    private void undo(String name, String sha, Set<String> before) {
+    /**
+     * After a rename that failed. Only the temporary file is deleted, by its ID: what else the rename may have left is not known,
+     * and a file with the bytes of the text may be the reader's.
+     */
+    private void undo(String tmp, String name, String sha) {
         try {
             List<FolderCopy.Document> files = folder.list();
-            var left = named(files, TEMP);
-            if (left != null) {
-                mark.delete();
-                deleteQuietly(left.id());
-                return;
+            var left = byId(files, tmp);
+            if (left == null || !TEMP.equals(left.name())) {
+                var copy = named(files, name);
+                if (copy != null && sha.equals(sha(copy.id()))) return;   // renamed after all
             }
-            var copy = named(files, name);
-            if (copy != null && sha.equals(sha(copy.id()))) return;   // renamed after all
             mark.delete();
-            for (var d : files) {
-                if (!before.contains(d.id()) && !name.equals(d.name()) && book(d) && sha.equals(sha(d.id()))) deleteQuietly(d.id());
-            }
+            if (left != null && TEMP.equals(left.name())) deleteQuietly(tmp);
         } catch (IOException | RuntimeException ignored) {}   // not known what has happened: the mark stays
     }
 

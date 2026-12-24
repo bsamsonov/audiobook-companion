@@ -570,6 +570,22 @@ final class TextCopyTest {
         eq(DELETED, p.look());
     }
 
+    /** After a rename that failed nothing is deleted by guess, also not a file with the very bytes of the text. */
+    private static void noGuess() throws IOException {
+        Phone p = new Phone().add();
+        Phone phone = p;
+        p.folder.badRename = true;
+        p.folder.after = true;
+        p.folder.failure = 8;   // the rename: done under another name, the answer is lost
+        p.folder.meanwhileAt = 8;
+        p.folder.meanwhile = () -> phone.folder.put("mine.fb2", TEXT);
+        try { p.copy.copy(); throw new AssertionError("copied"); } catch (IOException expected) {}
+        eq(false, p.folder.calls.contains("delete"));
+        same(TEXT, p.folder.bytes("mine.fb2"));
+        same(TEXT, p.folder.bytes(RENAMED));
+        p.has(true, false);
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -580,6 +596,7 @@ final class TextCopyTest {
             reader();
             readOnly();
             unconfirmed();
+            noGuess();
             anotherText();
             names();
         } finally {
