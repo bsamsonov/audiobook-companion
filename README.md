@@ -110,7 +110,7 @@ A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it li
 - Internet access is used for dictionary downloads from GitHub and speech model downloads from Hugging Face when requested.
 - When you tap a word or select a phrase the dictionary lacks, the app sends this text and the translation language to
   [MyMemory](https://mymemory.translated.net), a free translation service. The sentence around it and the book are not sent, and a tapped
-  name inside a sentence is not asked. A selected phrase is sent as it is. You can turn this off in Settings, **Words not in the dictionary**.
+  name inside a sentence is not asked. A selected phrase is sent as it is. MyMemory keeps the texts it gets. You can turn this off in Settings, **Words not in the dictionary**.
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
 - AnkiDroid database access is requested when saving or transferring cards. Saved words are stored in the app's `words.tsv` and
