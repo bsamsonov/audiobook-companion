@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-24)
 
 - A book added with **Add the book** is copied into the folder of the audiobook, under the name of its file, so the folder taken to another phone has the text, the map and the place. A new file appears in your folder. The app writes it only if the folder has no book file, and never writes over or deletes a file of yours. **Remove the added book** deletes the copy too; deleting the copy from the folder removes the added book from the app. Books added before get their copy when you open them.
 - `readalong.place.tsv` holds one place, written by the phone that listened last. A book opened on another phone goes on from it without a question; before, the app could ask where to continue. If a phone starts playing before the file of the other one has arrived, its place replaces that one. Files and settings of earlier versions are read.
