@@ -27,6 +27,8 @@ final class FolderCopy {
         boolean writable() throws IOException;
         /** Whether a file missing in this list is a deleted one: all the audio of the book is there, and the text it was read with. */
         default boolean whole(List<Document> files) { return true; }
+        /** Whether the text in this list is the one the book was read with. */
+        default boolean sameText(List<Document> files) { return true; }
     }
 
     /** mime: null, modified: 0 and size: -1 if not known. */
@@ -46,12 +48,17 @@ final class FolderCopy {
     private final File mark, legacyMark, internalTemp, swap;
     /** The head of the map the reader has deleted, while no other text has come. Beside the mark, which goes on to the next copy. */
     private final File deleted;
+    /** The head of the map that "saved" in the mark is about; empty: of another text. None if an earlier version has set the mark. */
+    private final File savedHead;
     /** The value of the mark after {@link #leaveOtherText}: the map in .old is looked at although there is no other one. */
     private static final String LEFT = "left";
     private final String name, temp;
+    /** The first line of the map of this text, or of the words heard without a text (ofText is false). */
+    private final String head;
+    private final boolean ofText;
     private final Supplier<Listened<?>> empty;
-    /** returned: the map restored is an earlier one; otherCopy: the copy in the folder was of another text then. */
-    private boolean returned, otherCopy;
+    /** The map restored is an earlier one. */
+    private boolean returned;
 
     FolderCopy(Folder folder, File file, File noBackup, Supplier<Listened<?>> empty) {
         this.folder = folder;
@@ -62,7 +69,11 @@ final class FolderCopy {
         internalTemp = privateFile(noBackup, file, ".tmp");
         swap = privateFile(noBackup, file, ".swap");
         deleted = privateFile(noBackup, file, ".deleted");
-        String base = empty.get() instanceof HeardText ? "readalong.heard" : "readalong.map";
+        savedHead = privateFile(noBackup, file, ".saved");
+        Listened<?> nothing = empty.get();
+        head = nothing.head();
+        ofText = nothing instanceof LiveMap;
+        String base = ofText ? "readalong.map" : "readalong.heard";
         name = base + ".tsv";
         temp = base + ".tmp.tsv";
     }
@@ -84,6 +95,7 @@ final class FolderCopy {
         privateFile(noBackup, file, ".mark").delete();
         new File(file.getPath() + ".mark").delete();
         privateFile(noBackup, file, ".deleted").delete();
+        privateFile(noBackup, file, ".saved").delete();
     }
 
     /** The text added to the book is taken away: its map goes too, if {@link #leaveOtherText} has not put it by already. */
@@ -214,7 +226,19 @@ final class FolderCopy {
         }
     }
 
-    private boolean saved() { return "saved".equals(markValue()); }
+    /** Whether the map of this text was in the folder: if it is not there now, the reader has deleted it. */
+    private boolean saved() {
+        return "saved".equals(markValue()) && (!savedHead.isFile() || value(savedHead).equals(head));
+    }
+
+    /** of: the head of the map in the folder; empty if it is of another text. */
+    private void markSaved(String of) throws IOException {
+        if (!savedHead.isFile() || !value(savedHead).equals(of)) {
+            if (!markValue().isEmpty()) mark("fresh");   // the mark there is about another map
+            writeFile(savedHead, new File(savedHead.getPath() + ".tmp"), of.getBytes(StandardCharsets.UTF_8));
+        }
+        mark("saved");
+    }
 
     private String markValue() { return value(mark.exists() ? mark : legacyMark); }
 
@@ -271,19 +295,19 @@ final class FolderCopy {
             if (best.kind == Kind.VALID) writeFile(file, internalTemp, best.bytes);
         } else if (best.kind == Kind.ABSENT && LEFT.equals(markValue())) {
             // Its text has come back
-            if (local(old).kind == Kind.VALID && old.renameTo(file)) {
-                returned = true;
-                best = local(file);
-            }
+            if (local(old).kind == Kind.VALID && old.renameTo(file)) best = local(file);
         } else if (best.kind == Kind.FOREIGN || best.kind == Kind.OTHER_TEXT) {
             // A file was missing for a while: the map of the whole book is the earlier one
             if (local(old).kind == Kind.VALID) {
                 swap.getParentFile().mkdirs();
+                if (best.kind == Kind.OTHER_TEXT) mark(LEFT);   // the mark was about that map, not about the one that comes back
                 swap(file, swap);
                 returned = true;
                 best = local(file);
             }
         }
+        // Also if the app was closed after that, before the words heard meanwhile were added
+        if (best.kind == Kind.VALID && LEFT.equals(markValue())) returned = true;
         return best;
     }
 
@@ -299,7 +323,6 @@ final class FolderCopy {
                 main = main(documents);
             } catch (IOException e) { read(sound, internal); return; }
             Copy copy = main.copy;
-            otherCopy = copy.kind == Kind.OTHER_TEXT;
             if (copy.kind == Kind.ABSENT && (internal.kind == Kind.FOREIGN || internal.kind == Kind.OTHER_TEXT) && saved()) {
                 // Some audio of the internal copy is missing: its files may be on their way, and it waits for them.
                 // Or another phone has noticed the new text first: leaveOtherText does the rest
@@ -316,10 +339,14 @@ final class FolderCopy {
                     writeFile(file, internalTemp, copy.bytes);
                 } else read(sound, internal);
                 // If neither exact name could be kept, the internal copy must remain available.
-                mark(main.id == null ? "fresh" : "saved");
+                if (main.id == null) mark("fresh");
+                else markSaved(head);
             } else {
                 read(sound, internal);
-                if (otherCopy && !LEFT.equals(markValue())) mark(main.id == null ? "fresh" : "saved");
+                if (copy.kind == Kind.OTHER_TEXT && !LEFT.equals(markValue())) {
+                    if (main.id == null) mark("fresh");
+                    else markSaved("");
+                }
             }
         }
     }
@@ -331,7 +358,7 @@ final class FolderCopy {
     boolean takesHeard(Listened<?> map) {
         if (map.covered() > 0) return returned;
         synchronized (lock(file)) {
-            try { return !Arrays.equals(Files.readAllBytes(deleted.toPath()), map.head().getBytes(StandardCharsets.UTF_8)); }
+            try { return !Arrays.equals(Files.readAllBytes(deleted.toPath()), head.getBytes(StandardCharsets.UTF_8)); }
             catch (IOException e) { return true; }
         }
     }
@@ -344,10 +371,7 @@ final class FolderCopy {
      */
     void leaveOtherText() throws IOException {
         synchronized (lock(file)) {
-            if (local(file).kind != Kind.OTHER_TEXT) {
-                if (otherCopy && saved()) mark("fresh");
-                return;
-            }
+            if (local(file).kind != Kind.OTHER_TEXT) return;
             byte[] map = Files.readAllBytes(file.toPath());
             String document = null;
             try {
@@ -401,7 +425,7 @@ final class FolderCopy {
         if (!file.delete() && file.isFile()) writeFile(file, internalTemp, new byte[0]);
         try {
             // Before the mark: after an interruption the deletion is noticed once more
-            if (empty.get() instanceof LiveMap map) writeFile(deleted, new File(deleted.getPath() + ".tmp"), map.head().getBytes(StandardCharsets.UTF_8));
+            if (ofText) writeFile(deleted, new File(deleted.getPath() + ".tmp"), head.getBytes(StandardCharsets.UTF_8));
             mark("fresh");
         }
         catch (IOException e) {
@@ -424,9 +448,12 @@ final class FolderCopy {
             if (main.copy.kind == Kind.ABSENT && saved()) return folder.whole(documents) ? Result.GONE : Result.NOTHING;
             if (main.blocked && main.id == null) mark("fresh");   // no exact name is left: not a deletion
             if (main.copy.kind == Kind.FOREIGN || main.copy.kind == Kind.UNREADABLE) return Result.NOTHING;
+            // The folder has another text now, and its map may be there or on its way: this one is of the text that is still on the screen
+            if (ofText && !folder.sameText(documents)) return Result.NOTHING;
             Copy internal = local(file);
             if (main.copy.kind == Kind.VALID && main.copy.amount >= internal.amount) {
-                mark(main.id == null ? "fresh" : "saved");
+                if (main.id == null) mark("fresh");
+                else markSaved(head);
                 return Result.NOTHING;
             }
             if (main.blocked || internal.kind != Kind.VALID || internal.amount == 0 || !folder.writable() || discarded.getAsBoolean()) return Result.NOTHING;
@@ -443,7 +470,7 @@ final class FolderCopy {
                 if (!java.util.Objects.equals(current, main.id)) {
                     return current == null && saved() && folder.whole(listed) ? Result.GONE : Result.NOTHING;
                 }
-                if (discarded.getAsBoolean()) return Result.NOTHING;
+                if (discarded.getAsBoolean() || ofText && !folder.sameText(listed)) return Result.NOTHING;
                 replacing = true;
                 if (main.id != null) folder.delete(main.id);
                 renamed = folder.rename(tmp, name);
@@ -455,7 +482,7 @@ final class FolderCopy {
                     renamed = null;
                     throw new IOException("Unexpected copy name");
                 }
-                mark("saved");
+                markSaved(head);
                 return Result.SAVED;
             } catch (IOException e) {
                 // Delete can throw after removing the old document. Only clean up if it is still there,

@@ -47,6 +47,8 @@ final class DocumentFolder implements FolderCopy.Folder {
         return TextChange.whole(text, files, audio);
     }
 
+    @Override public boolean sameText(List<FolderCopy.Document> files) { return !TextChange.changed(text, files, audio); }
+
     @Override public byte[] read(String id) throws IOException {
         try (InputStream in = cr.openInputStream(uri(id))) {
             if (in == null) throw new IOException("Cannot read the document");

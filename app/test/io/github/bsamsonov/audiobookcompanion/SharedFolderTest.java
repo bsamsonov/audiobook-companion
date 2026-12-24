@@ -19,7 +19,7 @@ final class SharedFolderTest {
     private static int sequence;
 
     /** The folder as one phone sees it, with the text it has read the book from. */
-    private static final class View implements FolderCopy.Folder {
+    private static class View implements FolderCopy.Folder {
         final Map<String, byte[]> files;
         final DocumentFolder known;
 
@@ -30,6 +30,7 @@ final class SharedFolderTest {
         }
 
         @Override public boolean whole(List<FolderCopy.Document> listed) { return known.whole(listed); }
+        @Override public boolean sameText(List<FolderCopy.Document> listed) { return known.sameText(listed); }
         @Override public List<FolderCopy.Document> list() {
             return files.entrySet().stream().map(f -> new FolderCopy.Document(f.getKey(), f.getKey(), null, 0, f.getValue().length)).toList();
         }
@@ -58,6 +59,11 @@ final class SharedFolderTest {
             if (text != null) copy.restore(map);
             copy.leaveOtherText();
             return map.covered();
+        }
+        /** The same, but the app is closed right after the map is read. */
+        void openInterrupted() throws IOException {
+            text = new String(files.get(BOOK), StandardCharsets.UTF_8);
+            new FolderCopy(new View(files), file, new File(dir, "no-backup"), () -> OtherTextTest.map(text, 0)).restore(OtherTextTest.map(text, 0));
         }
         void hear(long to) throws IOException { MapMaker.write(OtherTextTest.map(text, to), file, new File(dir, "no-backup")); }
         /** The book is still open with the text it was read from. */
@@ -88,6 +94,9 @@ final class SharedFolderTest {
             openedLater();
             notItsOwn();
             waiting();
+            backAgain();
+            lateWriter();
+            interrupted();
         } finally {
             try (var paths = Files.walk(root.toPath())) {
                 for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
@@ -167,5 +176,74 @@ final class SharedFolderTest {
         text(a.files, FIRST);
         a.files.remove(MAP);
         eq(100L, a.open());
+    }
+
+    /** The first text is back, and the other phone has taken the map of the second one out of the folder: the first map is not deleted. */
+    private static void backAgain() throws Exception {
+        for (boolean oldMark : new boolean[]{false, true}) {
+            Phone a = two(folder(FIRST))[0], c = new Phone(a.files);
+            text(a.files, SECOND);
+            eq(0L, a.open());
+            a.hear(50);
+            eq(FolderCopy.Result.SAVED, a.save());
+            eq(50L, c.open());
+            text(a.files, FIRST);
+            eq(0L, c.open());
+            eq(false, a.files.containsKey(MAP));
+            // Of an earlier version of the app: it did not write down which map was saved
+            if (oldMark) Files.delete(FolderCopy.privateFile(new File(a.dir, "no-backup"), a.file, ".saved").toPath());
+            for (int i = 0; i < 2; i++) eq(100L, a.open());
+            eq(FolderCopy.Result.SAVED, a.save());
+            a.files.remove(MAP);
+            eq(0L, a.open());
+        }
+    }
+
+    /** This phone still shows the earlier text: it does not put its map in the place of the new one, nor into a folder without any. */
+    private static void lateWriter() throws Exception {
+        Phone[] phones = two(folder(FIRST));
+        Phone a = phones[0], b = phones[1];
+        text(a.files, THIRD);
+        a.open();
+        a.hear(40);
+        eq(FolderCopy.Result.SAVED, a.save());
+        b.hear(200);
+        eq(FolderCopy.Result.NOTHING, b.save());
+        eq(true, Arrays.equals(OtherTextTest.bytes(THIRD, 40), a.files.get(MAP)));
+        eq(40L, a.open());
+
+        Phone fresh = new Phone(folder(FIRST));
+        fresh.open();
+        fresh.hear(100);
+        text(fresh.files, THIRD);
+        eq(FolderCopy.Result.NOTHING, fresh.save());
+        eq(OtherTextTest.NAMES.size() + 1, fresh.files.size());
+        text(fresh.files, FIRST);
+        eq(FolderCopy.Result.SAVED, fresh.save());
+
+        // The text is replaced while the copy is being written
+        Phone during = new Phone(folder(FIRST));
+        during.open();
+        during.hear(100);
+        during.copy = new FolderCopy(new View(during.files) {
+            @Override public void write(String id, byte[] bytes) {
+                super.write(id, bytes);
+                text(files, THIRD);
+            }
+        }, during.file, new File(during.dir, "no-backup"), () -> OtherTextTest.map(FIRST, 0));
+        eq(FolderCopy.Result.NOTHING, during.save());
+        eq(OtherTextTest.NAMES.size() + 1, during.files.size());
+    }
+
+    /** The app is closed before the copy of another text is seen for what it is: when it goes, the map of this text stays. */
+    private static void interrupted() throws Exception {
+        Phone a = two(folder(FIRST))[0], c = new Phone(a.files);
+        text(a.files, SECOND);
+        c.open();
+        c.hear(50);
+        c.openInterrupted();
+        a.open();
+        eq(false, a.files.containsKey(MAP));
+        eq(50L, c.open());
     }
 }

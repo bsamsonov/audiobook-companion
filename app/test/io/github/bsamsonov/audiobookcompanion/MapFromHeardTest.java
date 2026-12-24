@@ -44,6 +44,7 @@ final class MapFromHeardTest {
             deleted();
             deletedWhileOpen();
             cameBack();
+            cameBackInterrupted();
             removed();
             addedAgain();
         } finally {
@@ -103,6 +104,22 @@ final class MapFromHeardTest {
             p.check(end, TEXT, heard);
             p.check(0, "", 0);
             p.check(end, TEXT, heard);
+        }
+    }
+
+    /** The app is closed after the map is back and before the words are added to it: they are added the next time. */
+    private static void cameBackInterrupted() throws Exception {
+        for (boolean another : new boolean[]{false, true}) {   // the book had no text meanwhile, or another one with a map of its own
+            Phone p = phone();
+            listened(p, 100);
+            p.save(TEXT);
+            p.check(0, "", 0);
+            if (another) {
+                p.check(350, MIXED, 350);
+                p.save(MIXED);
+            }
+            p.copy(TEXT).restore(TextChangeTest.map(TEXT));
+            both(p.open(TEXT, 160), 250);
         }
     }
 
