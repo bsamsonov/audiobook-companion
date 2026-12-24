@@ -112,6 +112,8 @@ The tests cover explicit base forms and sample dictionary rows for forms such as
   The language is the one the book file declares. If it declares none, words with Latin letters are looked up.
 - Coverage depends on the bundled entries and the forms the rules can generate. A fallback may return
   a related sense with a different part of speech, and the card leaves sense selection to the reader.
+- A word or a selected phrase which is not found is looked up in the online service MyMemory, if the reader has not turned that off;
+  without an answer a word is split into parts it is made of. [MyMemorySource](https://github.com/bsamsonov/listen-read-kit/blob/main/docs/api/ui.md#mymemorysource)
 - Phrase lookup depends on stored expressions. The translation buttons open Google Translate with the word, phrase or sentence. The ChatGPT button opens ChatGPT with the selected text and its sentence.
   Both use the external app or browser and require a tap. [WordCard.java](https://github.com/bsamsonov/listen-read-kit/blob/main/ui/src/io/github/bsamsonov/listenreadkit/ui/WordCard.java)
 

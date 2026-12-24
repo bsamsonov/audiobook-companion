@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (2026-12-24)
+
+- A word that the dictionary lacks is looked up online in the free service MyMemory: up to five variants, the first one is chosen. The card says that it is a machine translation and may be wrong. Only the word is sent, without its sentence; a name inside a sentence is not. It is on, and can be turned off in Settings, **Words not in the dictionary**.
+- A selected phrase that the dictionary lacks is translated in the same way, and can be saved with its translation.
+- Without a network or an answer the card shows the parts of the word: `shirt` and `-less` for `shirtless`. A meaning of a part can be saved.
+- The dictionary finds more words written another way: `lookin'` as `look`, `aluminum` as `aluminium`.
+
 ## 0.5.6 (2026-12-24)
 
 - Books with audio only: letters like é, ô and ç, the sign ° and some dashes are shown as they are. Before, the text had codes in their place, “caf<0xC3><0xA9>”. Books already recognized are corrected when they are opened.
