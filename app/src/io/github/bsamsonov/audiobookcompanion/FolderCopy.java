@@ -25,7 +25,7 @@ final class FolderCopy {
         String rename(String id, String name) throws IOException;
         void delete(String id) throws IOException;
         boolean writable() throws IOException;
-        /** Whether all the audio of the book is in this list. If not, a file missing in it is not a deleted one. */
+        /** Whether a file missing in this list is a deleted one: all the audio of the book is there, and the text it was read with. */
         default boolean whole(List<Document> files) { return true; }
     }
 

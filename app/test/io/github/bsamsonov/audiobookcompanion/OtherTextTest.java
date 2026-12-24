@@ -12,7 +12,7 @@ import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 /** The map of the text a book had before: it goes out of use and out of the folder, and is there again when that text is (DATA-06). */
 final class OtherTextTest {
-    private static final List<String> NAMES = List.of("a.mp3", "b.mp3");
+    static final List<String> NAMES = List.of("a.mp3", "b.mp3");
     private static final long[] SIZES = {10, 20};
     private static final String MAP = "readalong.map.tsv", FIRST = "one two three", SECOND = "four five six";
     private static File root;
@@ -59,13 +59,13 @@ final class OtherTextTest {
 
     private static Phone phone(Memory folder) { return new Phone(folder, new File(root, "phone" + sequence++)); }
 
-    private static LiveMap map(String text, long to) {
+    static LiveMap map(String text, long to) {
         LiveMap map = new LiveMap(new BookWords(text == null ? List.of() : List.of(text)), "Book", NAMES, SIZES);
         if (to > 0) map.update(map.begin(0, 0), map.run(0, 0), to, false);
         return map;
     }
 
-    private static byte[] bytes(String text, long to) throws IOException {
+    static byte[] bytes(String text, long to) throws IOException {
         var out = new java.io.ByteArrayOutputStream();
         map(text, to).write(out);
         return out.toByteArray();

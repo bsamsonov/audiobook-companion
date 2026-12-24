@@ -99,8 +99,6 @@ public class ReadAlongActivity extends ThemedActivity {
         boolean added;
         /** How the text file of the folder was read; null if there is none, or the reader's own text took its place. */
         FolderText.State folderText;
-        /** That file as it was then; null if there is none. */
-        BookDocuments.Document textFile;
         /** A text was added: this one is to be read again, also if another book was being opened then. */
         boolean outdated;
         /** Where live or heard is kept. */
@@ -152,7 +150,7 @@ public class ReadAlongActivity extends ThemedActivity {
             // The order of the audio may change with the text, and that would stop the voice: not while it plays
             boolean stops = player.wanted() && loaded.ready != null && loaded.ready.ownOrder();
             if (loaded.ready != null && loaded.ready.gone(names, loaded.names, player.wanted())
-                    || !stops && TextChange.changed(loaded.textFile, files, loaded.names)) readAgain();
+                    || !stops && TextChange.changed(loaded.documents.text, files, loaded.names)) readAgain();
         }
     };
     private SpeechModel speech;
@@ -844,7 +842,6 @@ public class ReadAlongActivity extends ThemedActivity {
         l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, byName);
 
         BookPlaces.retryText(getApplicationContext(), prefs, l.key);
-        l.textFile = folder.text();
         File added = folder.text() == null ? AddedText.of(this, l.key) : null;
         if (added != null) {
             try (InputStream in = new FileInputStream(added)) {
@@ -921,7 +918,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.names = folder.names();
         l.sizes = folder.sizes();
         l.audio = folder.uris(tree);
-        l.documents = new DocumentFolder(cr, tree, l.names);
+        l.documents = new DocumentFolder(cr, tree, l.names, folder.text());
         try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         if (l.book != null && l.map == null && SpeechModel.supported(this)) {
@@ -1001,7 +998,9 @@ public class ReadAlongActivity extends ThemedActivity {
         restoringPosition = true;
         attach(null);
         if (l.key.equals(player.key())) dropSearch();
-        if (loaded != null && loaded != l && loaded.key.equals(l.key)) l.textFile = TextChange.settled(loaded.textFile, l.textFile);
+        if (loaded != null && loaded != l && loaded.key.equals(l.key)) {
+            l.documents.text = TextChange.settled(loaded.documents.text, l.documents.text);
+        }
         loaded = l;
         awaited = null;
         next = null;

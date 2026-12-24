@@ -32,6 +32,16 @@ final class TextChange {
         return !there;
     }
 
+    /**
+     * Whether a file missing in this list of the folder is one the reader has deleted. Not if some audio is missing too, nor if the
+     * text is another one now: another phone with this folder has read the book again and taken the map of the earlier text away.
+     */
+    static boolean whole(BookDocuments.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
+        Set<String> names = new HashSet<>();
+        for (var d : listed) names.add(d.name());
+        return names.containsAll(audio) && !changed(opened, listed, audio);
+    }
+
     /** What the provider does not tell, a size below 0 or a date of 0, is not a difference. */
     private static boolean same(BookDocuments.Document a, BookDocuments.Document b) {
         return a.name().equals(b.name()) && (a.size() < 0 || b.size() < 0 || a.size() == b.size())
