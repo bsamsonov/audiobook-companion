@@ -40,6 +40,8 @@ final class TextCopyTest {
         int serial, failure, meanwhileAt;
         long clock = 1000;
         /** dead: after the failed call nothing is answered, as if the app were gone. */
+        /** The folder is still being filled: a file of the audio is not there, and the book is opened without it. */
+        boolean filling;
         boolean after, dead, gone, readOnly, silent, badRename, badWrite, noDelete, partial, noRead;
         Runnable meanwhile = () -> {}, check = () -> {};
 
@@ -76,7 +78,7 @@ final class TextCopyTest {
         List<FolderCopy.Document> files() {
             List<FolderCopy.Document> result = new ArrayList<>();
             for (int i = 0; i < AUDIO.size(); i++) {
-                if (!partial || i > 0) result.add(new FolderCopy.Document(AUDIO.get(i), AUDIO.get(i), "audio/mpeg", 1, 10));
+                if (!partial && !filling || i > 0) result.add(new FolderCopy.Document(AUDIO.get(i), AUDIO.get(i), "audio/mpeg", 1, 10));
             }
             documents.forEach((id, d) -> result.add(new FolderCopy.Document(id, d.name, null, d.modified, d.bytes.length)));
             return result;
@@ -129,7 +131,7 @@ final class TextCopyTest {
             after();
             return !readOnly;
         }
-        @Override public boolean whole(List<FolderCopy.Document> files) { return TextChange.whole(opened, files, AUDIO); }
+        @Override public boolean whole(List<FolderCopy.Document> files) { return TextChange.whole(opened, files, filling ? AUDIO.subList(1, 2) : AUDIO); }
         @Override public boolean allAudio(List<FolderCopy.Document> files) { return TextChange.allAudio(files, AUDIO); }
     }
 
@@ -628,6 +630,33 @@ final class TextCopyTest {
         p.has(false, false);
     }
 
+    /** The book is opened with the audio that is there, so the list passes for a whole one; the mark knows how much there was. */
+    private static void incomplete() throws IOException {
+        Phone p = new Phone().shared();
+        p.folder.documents.clear();
+        p.folder.filling = true;
+        var found = p.copy.look(p.folder.files());
+        eq(OWN, found.look());
+        eq(null, found.copy());
+        p.has(true, true);
+        p.folder.filling = false;
+        eq(DELETED, p.look());
+
+        // The number is that of the list where the copy was seen last
+        p = new Phone().shared();
+        p.folder.filling = true;
+        eq(OWN, p.look());
+        p.folder.documents.clear();
+        eq(DELETED, p.look());
+
+        // The reader asks: nothing is held back
+        p = new Phone().shared();
+        p.folder.filling = true;
+        eq(true, p.copy.remove());
+        eq(null, p.folder.bytes(NAME));
+        p.has(false, false);
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -640,6 +669,7 @@ final class TextCopyTest {
             unconfirmed();
             noGuess();
             moved();
+            incomplete();
             anotherText();
             names();
         } finally {
