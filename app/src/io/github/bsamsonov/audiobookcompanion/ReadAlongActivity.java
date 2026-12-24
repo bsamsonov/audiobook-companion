@@ -1564,7 +1564,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 .setPositiveButton(R.string.yes, (d, w) -> {
                     if (loaded != l) return;
                     stopFinding(true);
-                    maker.discard(l.liveFile);   // or it would write the map once more
+                    maker.close();   // what is heard but not written yet is written by leaveOtherText, and nothing after that
                     l.outdated = true;
                     WORKER.execute(queue(l.access), () -> {
                         BookPlaces.textChosen(prefs, l.key);

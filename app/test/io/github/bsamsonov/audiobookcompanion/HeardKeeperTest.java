@@ -161,6 +161,8 @@ final class HeardKeeperTest {
                 folderNotRead();
                 noFolder();
             }
+            text = true;
+            textTakenAway();
             System.out.println("HeardKeeperTest: OK");
         } finally {
             try (var paths = Files.walk(root.toPath())) {
@@ -606,6 +608,29 @@ final class HeardKeeperTest {
         eq(0, w.tasks.size());
         eq(-1L, a.saved());
         eq(-1L, a.copied());
+    }
+
+    /** The reader takes the added text away: the words heard in the last minute are in the map that is put by. */
+    private static void textTakenAway() throws IOException {
+        for (boolean first : new boolean[]{false, true}) {   // the writing of the closed book comes first, or finds nothing to do
+            World w = new World();
+            Book a = opened(w);
+            w.keeper.working(a);
+            a.hear(5_000);
+            w.keeper.publish(a);
+            w.run();
+            a.hear(9_000);
+            w.open(null);
+            if (first) w.run();
+            FolderCopy none = new FolderCopy(a.memory, a.file, a.noBackup, () -> new LiveMap(new BookWords(List.of()), "Book", NAMES, SIZES));
+            w.forFolder = true;
+            w.keeper.leave(none);
+            w.forFolder = false;
+            w.run();
+            eq(9_000L, covered(Files.readAllBytes(new File(a.file.getPath() + ".old").toPath())));
+            eq(-1L, a.saved());
+            eq(-1L, a.copied());
+        }
     }
 
     private enum State { OPEN, LISTENED_TO, WAITING }
