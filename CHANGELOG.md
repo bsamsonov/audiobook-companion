@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-24)
+
+- Fewer right translations of MyMemory are hidden: scientific and invented words made of known parts (“protomolecule”, “spectrographic”) and words that several of its entries translate alike are shown now.
+- When MyMemory has only a single entry that nothing confirms, the card shows it apart, “nobody has checked it”. It is not chosen: the word is saved without it unless you tap it.
+
 ## 0.6.0 (2026-12-24)
 
 - A word that the dictionary lacks is looked up online in the free service MyMemory: up to five variants, the first one is chosen. The card says that it is a machine translation and may be wrong. Only the word is sent, without its sentence; a name inside a sentence is not. It is on, and can be turned off in Settings, **Words not in the dictionary**.
