@@ -87,7 +87,7 @@ final class EndTitleTest {
                 @Override public String file(int number) { return "File " + number; }
                 @Override public String gap(long ms) { return "[gap]"; }
             });
-            if (gap.length == 2) eq("Chapter XI. Holden", b.book.toc.get(1).title);
+            if (gap.length == 2) eq("11. Holden", b.book.toc.get(1).title);
         }
     }
 

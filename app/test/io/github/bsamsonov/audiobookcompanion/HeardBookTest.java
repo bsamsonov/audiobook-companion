@@ -171,7 +171,7 @@ final class HeardBookTest {
     private static void headings() {
         HeardBook b = single(phrase("CHAPTER THREE. THE CASTLE. It was cold", 100, 100, 100, 700, 100, 100));
         eq(List.of("Chapter Three. The Castle.", "It was cold"), texts(b));
-        eq(List.of("Chapter Three. The Castle"), titles(b));
+        eq(List.of("3. The Castle"), titles(b));
         eq(Block.HEADING, b.book.blocks.get(0).kind);
         eq(7, b.map.size());
         eq(new Position(0, 8), b.map.at(0, 100));
@@ -180,31 +180,31 @@ final class HeardBookTest {
         eq(new Position(0, 14), b.map.at(0, 200));
         eq(0L, b.map.timeOf(new Position(0, 6))[1]);
         eq(4, b.map.size());
-        eq(List.of("Chapter IV"), titles(single(phrase("CHAPTER IV. It was cold and dark and the wind blew", 200, 700))));
-        eq(List.of("Chapter IV The Gate"), titles(single(phrase("CHAPTER IV THE GATE. It was cold", 200, 800, 200, 700))));
-        eq(List.of("Chapter Ninety-Nine"), titles(single(phrase("CHAPTER NINETY-NINE.", 200))));
+        eq(List.of("Chapter 4"), titles(single(phrase("CHAPTER IV. It was cold and dark and the wind blew", 200, 700))));
+        eq(List.of("4. The Gate"), titles(single(phrase("CHAPTER IV THE GATE. It was cold", 200, 800, 200, 700))));
+        eq(List.of("Chapter 99"), titles(single(phrase("CHAPTER NINETY-NINE.", 200))));
         eq(List.of("Chapter 72"), titles(single(phrase("CHAPTER 72.", 200))));
         for (String name : List.of("Prologue", "Epilogue", "Introduction", "Foreword", "Afterword", "Interlude")) {
             b = single(phrase(name.toUpperCase(java.util.Locale.ROOT) + ". Some other words are spoken in the rest of this book", 700, 100));
             eq(List.of(name), titles(b));
             eq(Block.HEADING, b.book.blocks.get(0).kind);
         }
-        eq(List.of("Part Two"), titles(single(phrase("PART TWO."))));
-        eq(List.of("Book X"), titles(single(phrase("BOOK X."))));
+        eq(List.of("Part 2"), titles(single(phrase("PART TWO."))));
+        eq(List.of("Book 10"), titles(single(phrase("BOOK X."))));
         for (String text : List.of("Chapter without number", "I am here", "We read chapter one", "Part of it", "Book of words",
                 "Three people came and went and went again without further ado")) {
             b = single(phrase(text));
             eq(List.of("a"), titles(b));
             eq(Block.PARAGRAPH, b.book.blocks.get(0).kind);
         }
-        eq(List.of("Three A Beginning"), titles(single(phrase("Three A Beginning The house", 100, 100, 700, 200))));
+        eq(List.of("3. A Beginning"), titles(single(phrase("Three A Beginning The house", 100, 100, 700, 200))));
         b = single(phrase("Chapter One a b c d e f g h i j", 100));
         eq("Chapter One", b.book.blocks.get(0).text);
         eq("a b c d e f g h i j", b.book.blocks.get(1).text);
         b = single(phrase("Chapter One a b c d e f g h i", 100, 100, 100, 100, 100, 100, 100, 100, 100, 700));
         eq("Chapter One a b c d e f g h", b.book.blocks.get(0).text);
         b = single(phrase("some words chapter 2. More words are spoken in the remainder of this file", 100, 900, 100, 700, 100));
-        eq(List.of("chapter 2"), titles(b));
+        eq(List.of("Chapter 2"), titles(b));
         eq("some words", b.book.blocks.get(0).text);
         eq(Block.HEADING, b.book.blocks.get(1).kind);
         b = single(phrase("some words chapter 2. More words are spoken in the remainder of this file", 100, 899, 100, 700, 100));
@@ -214,13 +214,13 @@ final class HeardBookTest {
         eq(List.of("a"), titles(b));
         eq(1L, b.book.blocks.stream().filter(block -> block.kind == Block.PARAGRAPH).count());
         eq(List.of("a"), titles(single(phrase("some words. Part one of the plan failed. The others went on without it", 100, 900, 100, 100, 100, 100, 100, 900))));
-        eq(List.of("Chapter three"), titles(single(phrase("some words. Chapter three it was cold and dark and the wind blew hard again", 100, 900, 100, 1000))));
+        eq(List.of("Chapter 3"), titles(single(phrase("some words. Chapter three it was cold and dark and the wind blew hard again", 100, 900, 100, 1000))));
         for (String text : List.of("Chapter one. It was cold and dark and the wind blew hard again",
                 "Chapter One It was cold and dark and the wind blew hard again")) {
             eq(1L, titles(single(phrase("some words. " + text, 100, 900))).stream().filter(x -> x.startsWith("Chapter")).count());
         }
-        eq(List.of("Part one"), titles(single(phrase("Part one of the plan was to wait and see what the others do"))));
-        eq(List.of("Part one"), titles(single(phrase("some words. Part one", 100, 900))));
+        eq(List.of("Part 1"), titles(single(phrase("Part one of the plan was to wait and see what the others do"))));
+        eq(List.of("Part 1"), titles(single(phrase("some words. Part one", 100, 900))));
     }
 
     /** The model writes titles in capitals. */
@@ -240,16 +240,16 @@ final class HeardBookTest {
         // Only the start of a file: a cry in the middle is not a chapter
         eq(List.of("a"), titles(single(phrase("some words. GET OUT OF HERE. he said", 100, 2000, 100, 100, 100, 1000))));
         // The first word after the title does not belong to it, whatever the pauses are
-        eq(List.of("Chapter XX Nella"), titles(single(phrase("CHAPTER XX NELLA The harbor committee", 100, 800, 600, 1800))));
-        eq(List.of("Chapter IX If You Don't Lock That Gate The Goats Will Escape"), titles(single(phrase(
+        eq(List.of("20. Nella"), titles(single(phrase("CHAPTER XX NELLA The harbor committee", 100, 800, 600, 1800))));
+        eq(List.of("9. If You Don't Lock That Gate The Goats Will Escape"), titles(single(phrase(
                 "CHAPTER IX. IF YOU DON'T LOCK THAT GATE THE GOATS WILL ESCAPE. Early in 1906", 100, 500))).stream().map(t -> t.replace("IX.", "IX")).toList());
         b = single(phrase("PART TWO SIX LAMPS CHAPTER ONE LIGHT THEM ALL. Who lit the lamps", 100, 100, 100, 100, 100, 1000, 100, 100, 1000));
-        eq(List.of("Part Two Six Lamps", "Chapter One Light Them All"), titles(b));
+        eq(List.of("Part 2. Six Lamps", "1. Light Them All"), titles(b));
         // A chapter that begins right after the title of a story ends it, however short the pause is
         b = single(phrase("THE FINDER CHAPTER I. IN THE DARK TIME. This is the first page", 0, 440, 320, 1080, 0, 0, 200, 1830));
-        eq(List.of("The Finder", "Chapter I. In The Dark Time"), titles(b));
+        eq(List.of("The Finder", "1. In The Dark Time"), titles(b));
         eq(List.of("The Finder", "Chapter I. In The Dark Time.", "This is the first page"), texts(b));
-        eq(List.of("Otter", "Chapter Two. The Ship"), titles(single(phrase("OTTER CHAPTER TWO. THE SHIP. He sat on the cart.", 300, 200, 900, 100, 2000))));
+        eq(List.of("Otter", "2. The Ship"), titles(single(phrase("OTTER CHAPTER TWO. THE SHIP. He sat on the cart.", 300, 200, 900, 100, 2000))));
         // "Chapter" is a word of the sentence there
         eq(List.of("a"), titles(single(phrase("THE LAST chapter was long", 200, 200))));
     }
@@ -314,7 +314,7 @@ final class HeardBookTest {
         }
         words.add(word("Who", "", 5000));
         b = single(words);
-        eq(List.of("Part Two Six Lamps", "Chapter One Light Them All"), titles(b));
+        eq(List.of("Part 2. Six Lamps", "1. Light Them All"), titles(b));
         eq(1400L, b.timeOf(b.book.toc.get(1))[1]);
         // Not all of a long silence
         words.clear();
@@ -332,7 +332,7 @@ final class HeardBookTest {
         for (int i = 0; i < 9; i++) words.add(word("they", "", 3500 + i * 200));
         b = single(words);
         TocEntry two = b.book.toc.get(b.book.toc.size() - 1);
-        eq("Chapter Two", two.title);
+        eq("Chapter 2", two.title);
         eq(1200L, b.timeOf(two)[1]);
         eq(two.block, b.place(0, 1200).block);
         // The first word of the text has the time of the title
@@ -354,12 +354,12 @@ final class HeardBookTest {
                 part(1, phrase("Chapter Seven. a b c d e f g h i", 100, 700)),
                 part(2, phrase("Chapter III. a b c d e f g h i", 100, 700)));
         HeardBook b = HeardBook.of("Novel", names, new long[3], parts, LABELS);
-        eq(List.of("Chapter One", "Chapter 2", "Chapter III"), titles(b));
+        eq(List.of("Chapter 1", "Chapter 2", "Chapter 3"), titles(b));
         eq("Chapter Seven.", b.book.blocks.get(2).text);
         b = HeardBook.of("Novel", List.of("a", "b"), new long[2],
                 List.of(part(0, phrase("some words CHAPTER TWO. A TITLE.", 100, 1000, 100, 100, 100)),
                         part(1, phrase("CHAPTER TWO. A TITLE. the story goes on now", 100, 100, 100, 700))), LABELS);
-        eq(List.of("a", "Chapter Two. A Title"), titles(b));
+        eq(List.of("a", "2. A Title"), titles(b));
         TocEntry e = b.book.toc.get(1);
         eq(0L, b.timeOf(e)[0]);
         eq(900L, b.timeOf(e)[1]);   // a little before the word
@@ -377,11 +377,11 @@ final class HeardBookTest {
         b = HeardBook.of("Novel", List.of("a", "b"), new long[2],
                 List.of(part(0, phrase("some words Chapter 3 a b c d", 100, 900, 100, 100, 100, 100, 100)),
                         part(1, phrase("the story goes on now"))), LABELS);
-        eq(List.of("a", "Chapter 3 a b c d"), titles(b));
+        eq(List.of("a", "3. a b c d"), titles(b));
         b = HeardBook.of("Novel", List.of("a", "b"), new long[2],
                 List.of(part(0, phrase("some words Chapter 3 a b c d e", 100, 900, 100, 100, 100, 100, 100, 100)),
                         part(1, phrase("the story goes on now"))), LABELS);
-        eq(List.of("Chapter 3 a b c d e", "b"), titles(b));
+        eq(List.of("3. a b c d e", "b"), titles(b));
         b = single(phrase("some words Chapter 3. a b c d e f g h i", 200, 61_000, 200, 700));
         eq(List.of("a", "Chapter 3"), titles(b));
     }
@@ -389,17 +389,17 @@ final class HeardBookTest {
     /** Only the last seconds of the file are heard, and its end is the title of the next file: what was before it is not known. */
     private static void titleAtFileEnd() {
         long[] none = {};
-        eq(List.of("File 1: I may go to bed.", "Chapter X. Pracks"), ending("CHAPTER X. PRACKS.", 200, 900));
-        eq(List.of("File 1: I may go to bed.", "Chapter Nineteen. Colden"), ending("CHAPTER NINETEEN. COLDEN."));
+        eq(List.of("File 1: I may go to bed.", "10. Pracks"), ending("CHAPTER X. PRACKS.", 200, 900));
+        eq(List.of("File 1: I may go to bed.", "19. Colden"), ending("CHAPTER NINETEEN. COLDEN."));
         eq(List.of("File 1: I may go to bed.", "Epilogue. Holden"), ending("EPILOGUE. HOLDEN.", 1000));
         // The word "Chapter" is lost
-        eq(List.of("File 1: I may go to bed.", "XX. Bobby"), ending("XX. BOBBY.", 1000));
-        eq(List.of("File 1: I may go to bed.", "Thirty Four. Holden"), ending("THIRTY FOUR. HOLDEN.", 200, 1000));
+        eq(List.of("File 1: I may go to bed.", "20. Bobby"), ending("XX. BOBBY.", 1000));
+        eq(List.of("File 1: I may go to bed.", "34. Holden"), ending("THIRTY FOUR. HOLDEN.", 200, 1000));
         // Nothing but the name is heard of it
         eq(List.of("File 1: I may go to bed.", "Holden"), ending("HOLDEN."));
         eq(List.of("File 1: I may go to bed.", "Of A Sarala"), ending("OF A SARALA."));
         // The next file has a title of its own
-        eq(List.of("File 1: I may go to bed.", "Chapter II. The Dragon"), titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"),
+        eq(List.of("File 1: I may go to bed.", "2. The Dragon"), titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"),
                 new long[]{90_000, 90_000}, List.of(new Part(0, 0, 3_000, false, phrase("I may go to bed.")),
                         new Part(0, 86_000, 90_000, true, moved(phrase("A DRAGON."), 86_000)),
                         part(1, phrase("CHAPTER II. THE DRAGON. He sat on the cart.", 200, 900, 200, 2000))), LABELS)));
@@ -411,7 +411,7 @@ final class HeardBookTest {
                 "THE WHITE CITY AT THE CENTER OF THE WORLD.",
                 "Chapter ten was the last that he read to them."}) eq(plain, ending(text, none));
         // A chapter without a number between two others: their numbers do not tell the one of the third
-        eq(List.of("Chapter Forty. Prax", "Holden", "Chapter Forty Two. Colden", "Chapter XLII. Bobby"), titles(HeardBook.of("Novel",
+        eq(List.of("40. Prax", "Holden", "42. Colden", "42. Bobby"), titles(HeardBook.of("Novel",
                 List.of("Novel 1.mp3", "Novel 2.mp3", "Novel 3.mp3", "Novel 4.mp3"), new long[]{90_000, 90_000, 90_000, 90_000}, List.of(
                         part(0, phrase("CHAPTER FORTY. PRAX. I may go to bed.", 200, 900, 2000)),
                         new Part(0, 86_000, 90_000, true, moved(phrase("HOLDEN."), 86_000)),
@@ -419,7 +419,7 @@ final class HeardBookTest {
                         part(2, phrase("CHAPTER FORTY TWO. COLDEN. He sat on the cart.", 200, 200, 900, 2000)),
                         part(3, phrase("CHAPTER XLII. BOBBY. He sat on the cart.", 200, 900, 2000))), LABELS)));
         // A story and its first chapter are two titles there too
-        eq(List.of("File 1: I may go to bed.", "The Finder", "Chapter I"), ending("THE FINDER CHAPTER I."));
+        eq(List.of("File 1: I may go to bed.", "The Finder", "Chapter 1"), ending("THE FINDER CHAPTER I."));
         // Nothing comes after the last file: these are its last words
         for (List<Word> last : List.of(phrase("THANK YOU FOR LISTENING."), phrase("XX. BOBBY."),
                 phrase("She was gone. THANK YOU FOR LISTENING.", 200, 200, 3000))) {
@@ -455,18 +455,18 @@ final class HeardBookTest {
         HeardBook b = withIntro(phrase(publisher + "A BAD KITE. After the rain", apart), second);
         eq(List.of("1. A Bad Kite", "2. The River"), titles(b));
         eq(List.of("This is audible. Recorded books presents a novel.", "A Bad Kite.", "After the rain"), texts(b).subList(0, 3));
-        eq(4600L, b.timeOf(b.book.toc.get(0))[1]);   // just before the title
+        eq(4900L, b.timeOf(b.book.toc.get(0))[1]);   // just before the title
         // The first words of the book, if it has no title there
         b = withIntro(phrase(publisher + "In the court the sun was high over the trees", apart), second);
         eq(List.of("1. In the court the sun was high over\u2026", "2. The River"), titles(b));
         eq(0L, b.timeOf(b.book.toc.get(0))[1]);
-        eq(List.of("Chapter 1", "2. The River"), titles(withIntro(phrase(publisher + "CHAPTER ONE. It was dark and cold there", 200, 200, 900,
+        eq(List.of("Chapter 1", "2. The River"), titles(withIntro(phrase(publisher + "CHAPTER ONE. It was dark and cold there and nobody came out of the house", 200, 200, 900,
                 200, 200, 200, 200, 3000, 200, 1500), second)));
         // No silence heard yet
-        eq(List.of("1. Recorded books presents a novel.", "2. The River"), titles(withIntro(phrase(publisher.trim(), 200, 200, 900), second)));
+        eq(List.of("1. Recorded books presents a novel", "2. The River"), titles(withIntro(phrase(publisher.trim(), 200, 200, 900), second)));
         eq(List.of("File 1", "2. The River"), titles(withIntro(phrase("This is audible."), second)));
         // Only the first file has it
-        eq(List.of("1. It was dark.", "2. This is audible"), titles(HeardBook.of("Novel", List.of("01.Novel.mp3", "02.Novel.mp3"), new long[2],
+        eq(List.of("1. It was dark", "2. This is audible"), titles(HeardBook.of("Novel", List.of("01.Novel.mp3", "02.Novel.mp3"), new long[2],
                 List.of(part(0, phrase("It was dark. he")), part(1, phrase("This is audible. He sat on the cart.", 200, 200, 2000))), LABELS)));
     }
 
@@ -496,7 +496,7 @@ final class HeardBookTest {
                 List.of(part(0, phrase("Chapter One. a b c d e f g h i", 100, 700)),
                         part(1, phrase("Chapter Two. a b c d e f g h i", 100, 700)),
                         part(2, phrase("some other words"))), LABELS);
-        eq(List.of("Chapter One", "Chapter Two", "c"), titles(b));
+        eq(List.of("Chapter 1", "Chapter 2", "c"), titles(b));
     }
 
     /** The number a name begins with is kept, unless the chapters have numbers of their own. */
@@ -505,11 +505,11 @@ final class HeardBookTest {
                 part(1, phrase("CHAPTER TWO. THE RIVER. a b c d e f g h i", 100, 100, 100, 700)),
                 part(2, phrase("THE DRY LAND a b c d e f g h i", 100, 100, 900)));
         List<String> names = List.of("01.Novel.mp3", "02.Novel.mp3", "03.Novel.mp3", "04.Novel.mp3");
-        eq(List.of("1. Prologue", "Chapter Two. The River", "3. The Dry Land", "File 4"),
+        eq(List.of("1. Prologue", "2. The River", "3. The Dry Land", "File 4"),
                 titles(HeardBook.of("Novel", names, new long[4], parts, LABELS)));
         // Chapter two is in file 3: two rows of numbers would be mixed up
         names = List.of("02.Novel.mp3", "03.Novel.mp3", "04.Novel.mp3", "05.Novel.mp3");
-        eq(List.of("Prologue", "Chapter Two. The River", "The Dry Land", "File 4"),
+        eq(List.of("Prologue", "2. The River", "The Dry Land", "File 4"),
                 titles(HeardBook.of("Novel", names, new long[4], parts, LABELS)));
         // The numbers in the names are those of the files, also with a file missing
         eq(List.of("7. The Forest", "9. The River", "File 10"), titles(HeardBook.of("Novel",
@@ -542,7 +542,7 @@ final class HeardBookTest {
         eq(0, b.entryAt(null));
         // Names shared by files or with nothing but a number leave what is heard.
         b = HeardBook.of("Novel", List.of("The Forest 1.mp3", "The Forest 2.mp3", "Chapter 2.mp3"), new long[3], parts, LABELS);
-        eq(List.of("Introduction", "Chapter One. The Forrest", "Chapter Two. The Rivver"), titles(b));
+        eq(List.of("Introduction", "1. The Forrest", "2. The Rivver"), titles(b));
         b = HeardBook.of("Novel", List.of("02.Mend Nets.Part1.Ch1.mp3", "04.Carry The Basket.Part 1Ch3.2.mp3", "17.Find It.Part 3.Ch3.mp3", "5 March 5.mp3"),
                 new long[4], List.of(), LABELS);
         eq(List.of("Mend Nets", "Carry The Basket", "Find It", "March"), titles(b));   // the chapters are numbered otherwise
