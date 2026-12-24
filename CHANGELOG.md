@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.3 (not released)
+## 0.5.3 (2026-12-24)
 
 - Books with audio only: the title of a chapter said at the end of the file before is shown in the contents, with its number. Before, the line was “File 12” and the first words of the file. In books already recognized the app listens to the ends of such files once more by itself, a few seconds each.
 - A title followed at once by the first chapter, as in a book of stories, makes two lines of the contents: “The Finder” and “Chapter I. In The Dark Time”. Before, it was “File 2: The Finder Chapter I.”
