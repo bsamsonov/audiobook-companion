@@ -95,8 +95,10 @@ public class ReadAlongActivity extends ThemedActivity {
         /** The words heard, when there is no text; book, sentences and map are made of them and replaced as they grow. */
         HeardText heard;
         HeardBook heardBook;
-        /** The text is not in the folder, the reader has added it. */
+        /** The reader has added the text; it is read from inside the app. */
         boolean added;
+        /** The added text is to be copied to the folder, see {@link TextCopy}. */
+        boolean toCopy;
         /** How the text file of the folder was read; null if there is none, or the reader's own text took its place. */
         FolderText.State folderText;
         /** A text was added: this one is to be read again, also if another book was being opened then. */
@@ -146,7 +148,8 @@ public class ReadAlongActivity extends ThemedActivity {
         @Override public void forgotten() { Toast.makeText(ReadAlongActivity.this, R.string.place_forgotten, Toast.LENGTH_LONG).show(); }
 
         @Override public void listed(List<FolderCopy.Document> files) {
-            if (loaded != null && TextChange.readAgain(loaded.ready, player.wanted(), loaded.documents.text, files, loaded.names)) readAgain();
+            if (loaded != null && TextChange.readAgain(loaded.ready, player.wanted(), loaded.documents.text,
+                    loaded.documents.relevant(files), loaded.names)) readAgain();
         }
     };
     private SpeechModel speech;
@@ -812,6 +815,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 BookPlaces.opened(prefs, PREF_TREE, result.access, result.key, System.currentTimeMillis());
                 kept = result;
                 show(result);
+                if (result.toCopy) copyText(result);
                 if (library != null) library.selectionChanged();
                 addChosenText();
             });
@@ -839,7 +843,9 @@ public class ReadAlongActivity extends ThemedActivity {
         l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, byName);
 
         BookPlaces.retryText(getApplicationContext(), prefs, l.key);
-        File added = folder.text() == null ? AddedText.of(this, l.key) : null;
+        List<FolderCopy.Document> listed = DocumentFolder.listed(documents);
+        TextCopy.Found found = AddedText.textCopy(this, l.key, new DocumentFolder(cr, tree, byName, folder.text())).look(listed);
+        File added = found.look() == TextCopy.Look.INSIDE || found.look() == TextCopy.Look.OWN ? AddedText.of(this, l.key) : null;
         if (added != null) {
             try (InputStream in = new FileInputStream(added)) {
                 l.book = Books.open(in, added.getName());
@@ -917,6 +923,8 @@ public class ReadAlongActivity extends ThemedActivity {
         l.sizes = folder.sizes();
         l.audio = folder.uris(tree);
         l.documents = new DocumentFolder(cr, tree, l.names, folder.text());
+        if (l.added && found.look() == TextCopy.Look.OWN) l.documents.own(found.copy());
+        l.toCopy = l.added && found.look() == TextCopy.Look.INSIDE;
         try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         if (l.book != null && l.map == null && SpeechModel.supported(this)) {
@@ -947,6 +955,17 @@ public class ReadAlongActivity extends ThemedActivity {
         String bookTitle = l.book == null ? "" : l.book.title;
         l.title = bookTitle == null || bookTitle.isBlank() ? l.folder : bookTitle;
         return l;
+    }
+
+    /** After the book is shown: it does not wait for the folder to take the file. */
+    private void copyText(Loaded l) {
+        WORKER.execute(queue(l.access), () -> {
+            FolderCopy.Document copy = AddedText.share(getApplicationContext(), l.key, l.documents);
+            if (copy != null) main.post(() -> {
+                // Our own copy is no new text: the book is not read again
+                if (loaded != null && loaded.key.equals(l.key) && loaded.added && !loaded.outdated) loaded.documents.own(copy);
+            });
+        });
     }
 
     /** The map of the text the book had before is not kept as its map any more. words: of the text now, empty if there is none. */
@@ -1569,9 +1588,14 @@ public class ReadAlongActivity extends ThemedActivity {
                     maker.close();   // what is heard but not written yet is written by leaveOtherText, and nothing after that
                     l.outdated = true;
                     WORKER.execute(queue(l.access), () -> {
+                        if (!AddedText.textCopy(this, l.key, l.documents).remove()) {
+                            main.post(() -> Toast.makeText(getApplicationContext(), R.string.remove_text_failed, Toast.LENGTH_LONG).show());
+                            return;
+                        }
+                        l.documents.own(null);   // the folder has not the text the book was read with any more
                         BookPlaces.textChosen(prefs, l.key);
                         leaveOtherText(l, new BookWords(List.of()));
-                        synchronized (FolderCopy.lock(MapMaker.file(this, l.key))) { AddedText.remove(this, l.key); }
+                        AddedText.removeMap(this, l.key);
                     });
                     open(Uri.parse(l.access));
                 })

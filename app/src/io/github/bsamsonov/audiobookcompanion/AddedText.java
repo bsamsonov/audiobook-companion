@@ -41,7 +41,7 @@ final class AddedText {
         return of(dir(c, key));
     }
 
-    private static File of(File dir) {
+    static File of(File dir) {
         File[] files = dir.listFiles((d, name) -> !name.endsWith(".tmp"));
         return files == null || files.length == 0 ? null : files[0];
     }
@@ -65,6 +65,8 @@ final class AddedText {
         if (!tmp.getParentFile().isDirectory() && !tmp.getParentFile().mkdirs()) throw new IOException("no folder");
         try {
             Files.copy(text.toPath(), tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            // A copy in the folder is not ours at the new place, unless it was made of this same text
+            TextCopy.forgetOther(destination, noBackup, tmp);
             if (!tmp.renameTo(new File(destination, text.getName()))) throw new IOException("rename");
             // A folder that came back may have the text it had before
             File[] others = destination.listFiles((d, name) -> !name.equals(text.getName()));
@@ -177,20 +179,42 @@ final class AddedText {
                 FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
                 MapMaker.write(live, map, c.getNoBackupFilesDir());
             }
-            synchronized (AddedText.class) {
-                chosen.run();
-                File old = of(c, key);
-                if (old != null) old.delete();
-                if (!copy.renameTo(new File(dir, name))) throw new IOException("rename");
-            }
+            replace(copy, dir, name, c.getNoBackupFilesDir(), chosen);
         } finally {
             copy.delete();
         }
     }
 
-    static synchronized void remove(Context c, String key) {
-        File text = of(c, key);
-        if (text != null) text.delete();
+    /** The new text takes the place of the one the book had; the copy of that one in the folder is not looked after any more. */
+    static void replace(File copy, File dir, String name, File noBackup, Runnable chosen) throws IOException {
+        File mark = TextCopy.mark(dir, noBackup);
+        synchronized (FolderCopy.lock(mark)) {   // before the class: who holds this one may be waiting for the folder
+            synchronized (AddedText.class) {
+                chosen.run();
+                mark.delete();
+                File old = of(dir);
+                if (old != null) old.delete();
+                if (!copy.renameTo(new File(dir, name))) throw new IOException("rename");
+            }
+        }
+    }
+
+    static TextCopy textCopy(Context c, String key, FolderCopy.Folder folder) {
+        return new TextCopy(folder, dir(c, key), c.getNoBackupFilesDir());
+    }
+
+    /** Copies the added text to the folder of the book; null if there is no new copy. A folder that cannot take it is no error. */
+    static FolderCopy.Document share(Context c, String key, FolderCopy.Folder folder) {
+        try {
+            return textCopy(c, key, folder).copy();
+        } catch (IOException | RuntimeException e) {
+            android.util.Log.w("AudiobookCompanion", "copy of the added text: " + Trace.of(e));
+            return null;
+        }
+    }
+
+    /** The added text is gone already, see {@link TextCopy#remove}; its map goes too. */
+    static void removeMap(Context c, String key) {
         FolderCopy.drop(MapMaker.file(c, key), c.getNoBackupFilesDir());
     }
 

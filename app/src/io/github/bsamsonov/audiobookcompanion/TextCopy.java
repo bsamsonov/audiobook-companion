@@ -1,0 +1,281 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The copy in the folder of the book of the text the reader has added: it goes with the folder to another phone. The text inside
+ * the app stays the one that is read. Which file in the folder is ours says the mark, never the name alone: no other file is
+ * written over or deleted. Folder operations run on background threads.
+ */
+final class TextCopy {
+    static final String TEMP = "readalong.text.tmp.tsv";
+    private static final String MIME = "application/octet-stream";
+
+    enum Look {
+        /** The text of the folder, if it has one; nothing inside the app takes its place. */
+        FOLDER,
+        /** The text inside the app, to be copied to the folder. */
+        INSIDE,
+        /** The text inside the app; its copy in the folder is ours. */
+        OWN,
+        /** The reader has deleted the copy from the folder: the text is forgotten. */
+        DELETED
+    }
+
+    /** copy: our file as it is in the list now; null if it is not there, and always unless the look is {@link Look#OWN}. */
+    record Found(Look look, FolderCopy.Document copy) {}
+
+    /** What is known of the file we have put into the folder. modified: 0 if not known. */
+    private record Mark(String name, long size, long modified, String sha) {}
+
+    private final FolderCopy.Folder folder;
+    /** Where the text is kept inside the app. */
+    private final File dir;
+    private final File mark;
+
+    TextCopy(FolderCopy.Folder folder, File dir, File noBackup) {
+        this.folder = folder;
+        this.dir = dir;
+        mark = mark(dir, noBackup);
+    }
+
+    static File mark(File dir, File noBackup) { return FolderCopy.privateFile(noBackup, dir, ".copy"); }
+
+    /** The text inside the app is another one now: a copy made of the earlier one is not looked after any more. */
+    static void forgetOther(File dir, File noBackup, File text) {
+        File file = mark(dir, noBackup);
+        Mark known = read(file);
+        try {
+            if (known != null && known.sha.equals(sha(text))) return;
+        } catch (IOException e) {}   // not known to be the same text: the mark goes
+        file.delete();
+    }
+
+    /** What the list of the folder means for the text. Nothing is written to the folder. */
+    Found look(List<FolderCopy.Document> files) {
+        synchronized (FolderCopy.lock(mark)) {
+            File inside = AddedText.of(dir);
+            Mark known = read(mark);
+            if (known != null && inside == null) {
+                mark.delete();
+                known = null;
+            }
+            if (known == null) return new Found(text(files) || inside == null ? Look.FOLDER : Look.INSIDE, null);
+            FolderCopy.Document copy = named(files, known.name);
+            if (copy != null) return compare(known, copy, inside);
+            if (text(files)) return new Found(Look.FOLDER, null);
+            if (named(files, TEMP) != null) {
+                // The copy was not finished. Without the mark nothing can pass for a deletion while it is made again.
+                mark.delete();
+                return new Found(Look.INSIDE, null);
+            }
+            if (!folder.whole(files)) return new Found(Look.OWN, null);
+            // The mark stays while the text does: after an interruption this is noticed once more
+            if (inside.delete() || !inside.exists()) mark.delete();
+            return new Found(Look.DELETED, null);
+        }
+    }
+
+    private Found compare(Mark known, FolderCopy.Document copy, File inside) {
+        boolean sameSize = known.size < 0 || copy.size() < 0 || known.size == copy.size();
+        boolean sameDate = known.modified <= 0 || copy.modified() <= 0 || known.modified == copy.modified();
+        if (sameSize && sameDate) return new Found(Look.OWN, copy);
+        try {
+            if (known.sha.equals(sha(copy.id()))) {
+                keep(new Mark(known.name, copy.size(), copy.modified(), known.sha));
+                return new Found(Look.OWN, copy);
+            }
+        } catch (IOException | RuntimeException e) {   // not read: still taken for ours
+            return new Found(Look.OWN, copy);
+        }
+        // Another file has taken the place of ours. It counts only if it can be read as a book, and is not ours cut short
+        if (FolderText.read(() -> folder.open(copy.id()), copy.name()).state() != FolderText.State.READ || cutShort(copy.id(), inside)) {
+            return new Found(Look.OWN, copy);
+        }
+        mark.delete();   // first: without it the text left inside is never taken for the copy
+        inside.delete();
+        return new Found(Look.FOLDER, null);
+    }
+
+    /** Whether the document is the beginning of the text and no more: a copy still on its way, or broken. True if not read. */
+    private boolean cutShort(String id, File text) {
+        try (InputStream part = folder.open(id); InputStream all = new FileInputStream(text)) {
+            byte[] piece = new byte[1 << 16], own = new byte[1 << 16];
+            long length = 0;
+            for (int n; (n = part.read(piece)) != -1;) {
+                for (int at = 0, read; at < n; at += read) {
+                    read = all.read(own, at, n - at);
+                    if (read < 0) return false;
+                }
+                for (int i = 0; i < n; i++) if (piece[i] != own[i]) return false;
+                length += n;
+            }
+            return length < text.length();
+        } catch (IOException | RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
+     * Puts the text into a folder that has none. Written under a temporary name and read back first: an unfinished file never has
+     * the name of a book. Null if there is no new copy.
+     */
+    FolderCopy.Document copy() throws IOException {
+        synchronized (FolderCopy.lock(mark)) {
+            File inside = AddedText.of(dir);
+            if (inside == null || !folder.writable()) return null;
+            String name = inside.getName();
+            List<FolderCopy.Document> files = folder.list();
+            if (!free(files)) return null;
+            mark.delete();   // of an unfinished copy: without its temporary file it would pass for a deleted one
+            for (var d : files) if (TEMP.equals(d.name())) folder.delete(d.id());
+            String sha = sha(inside);
+            String tmp = folder.create(TEMP, MIME);
+            Set<String> before = new HashSet<>();
+            boolean renaming = false;
+            try {
+                var made = byId(folder.list(), tmp);
+                if (made == null || !TEMP.equals(made.name())) return null;
+                try (InputStream in = new FileInputStream(inside)) { folder.fill(tmp, in); }
+                if (!sha.equals(sha(tmp))) throw new IOException("Incomplete copy of the text");
+                // The reader may have put a text there while ours was written
+                files = folder.list();
+                if (!free(files)) return null;
+                for (var d : files) before.add(d.id());
+                // Before the rename: after an interruption right behind it our own file would pass for the reader's
+                keep(new Mark(name, inside.length(), 0, sha));
+                renaming = true;
+            } finally {
+                if (!renaming) deleteQuietly(tmp);
+            }
+            String renamed;
+            try {
+                renamed = folder.rename(tmp, name);
+            } catch (IOException | RuntimeException e) {
+                undo(name, sha, before);
+                throw e;
+            }
+            // Without an answer from here on the mark stays: the next opening finds out
+            var copy = byId(folder.list(), renamed);
+            if (copy == null || !name.equals(copy.name())) {   // the provider has chosen another name
+                mark.delete();   // first: a file that is gone would pass for deleted by the reader
+                deleteQuietly(renamed);
+                return null;
+            }
+            keep(new Mark(name, copy.size(), copy.modified(), sha));
+            return copy;
+        }
+    }
+
+    /** After a rename that failed. before: the files that were there, the temporary one too. */
+    private void undo(String name, String sha, Set<String> before) {
+        try {
+            List<FolderCopy.Document> files = folder.list();
+            var left = named(files, TEMP);
+            if (left != null) {
+                mark.delete();
+                deleteQuietly(left.id());
+                return;
+            }
+            var copy = named(files, name);
+            if (copy != null && sha.equals(sha(copy.id()))) return;   // renamed after all
+            mark.delete();
+            for (var d : files) {
+                if (!before.contains(d.id()) && !name.equals(d.name()) && book(d) && sha.equals(sha(d.id()))) deleteQuietly(d.id());
+            }
+        } catch (IOException | RuntimeException ignored) {}   // not known what has happened: the mark stays
+    }
+
+    /**
+     * Takes the added text away: its file in the folder if it is ours, then the text inside the app. False if the folder does not
+     * answer or the file cannot be deleted; nothing is changed then.
+     */
+    boolean remove() {
+        synchronized (FolderCopy.lock(mark)) {
+            Mark known = read(mark);
+            if (known != null) {
+                try {
+                    List<FolderCopy.Document> files = folder.list();
+                    var copy = named(files, known.name);
+                    // In a part of the list our file may be just not seen
+                    if (copy == null && !folder.allAudio(files)) return false;
+                    if (copy != null && known.sha.equals(sha(copy.id()))) folder.delete(copy.id());
+                } catch (IOException | RuntimeException e) {
+                    return false;
+                }
+            }
+            File inside = AddedText.of(dir);
+            if (inside != null && !inside.delete() && inside.exists()) return false;
+            mark.delete();
+            return true;
+        }
+    }
+
+    /** No text of any kind, and the list can be trusted. */
+    private boolean free(List<FolderCopy.Document> files) { return !text(files) && folder.whole(files); }
+
+    private static boolean book(FolderCopy.Document d) { return BookDocuments.textRank(d.file()) != 99; }
+
+    private static boolean text(List<FolderCopy.Document> files) { return files.stream().anyMatch(TextCopy::book); }
+
+    private static FolderCopy.Document named(List<FolderCopy.Document> files, String name) {
+        for (var d : files) if (name.equals(d.name()) && !d.file().directory()) return d;
+        return null;
+    }
+
+    private static FolderCopy.Document byId(List<FolderCopy.Document> files, String id) {
+        for (var d : files) if (id.equals(d.id())) return d;
+        return null;
+    }
+
+    private void deleteQuietly(String id) {
+        try { folder.delete(id); } catch (IOException ignored) {}
+    }
+
+    private String sha(String id) throws IOException {
+        try (InputStream in = folder.open(id)) { return sha(in); }
+    }
+
+    private static String sha(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) { return sha(in); }
+    }
+
+    /** Piece by piece: a book may be tens of megabytes. */
+    private static String sha(InputStream in) throws IOException {
+        MessageDigest digest;
+        try { digest = MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        byte[] piece = new byte[1 << 16];
+        for (int n; (n = in.read(piece)) != -1;) digest.update(piece, 0, n);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : digest.digest()) hex.append(String.format("%02x", b & 255));
+        return hex.toString();
+    }
+
+    /** The name is last: it is the only part that could have a line break in it. */
+    private void keep(Mark value) throws IOException {
+        String text = value.size + "\n" + value.modified + "\n" + value.sha + "\n" + value.name;
+        FolderCopy.writeFile(mark, new File(mark.getPath() + ".tmp"), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Null if there is no mark or it cannot be read. */
+    private static Mark read(File file) {
+        try {
+            String[] parts = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\n", 4);
+            if (parts.length != 4 || !parts[2].matches("[0-9a-f]{64}") || parts[3].isEmpty()) return null;
+            return new Mark(parts[3], Long.parseLong(parts[0]), Long.parseLong(parts[1]), parts[2]);
+        } catch (IOException | NumberFormatException e) {
+            return null;
+        }
+    }
+}
