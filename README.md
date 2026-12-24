@@ -21,8 +21,9 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
 - **Easy to read along.** The sentence is highlighted and the word is underlined. A tap on a word pauses the voice,
   and **Continue** goes back to the start of the sentence.
 - **Words and translations.** The offline dictionary finds base forms and expressions, such as *gave up* → *give up*.
+  A word it lacks is looked up online in MyMemory, or explained by its parts.
   Save words to a file or AnkiDroid. Type your own translation for what the dictionary lacks.
-- **Works offline.** Listen, read and look up words without a network, after the one-time downloads listed below.
+- **Works offline.** Listen, read and look up words in the dictionary without a network, after the one-time downloads listed below.
 
 ## Limits
 
@@ -31,6 +32,8 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
 - The speech model (71 MB) is downloaded once. It is needed for matching text with voice and for audio without text.
 - Offline translation covers words and expressions from the dictionary. For sentences and other phrases,
   the translation buttons open Google Translate or ChatGPT, which need a network.
+- The online translation of a word the dictionary lacks is a machine translation or a line of a shared memory. It may be wrong,
+  and the free service answers a limited number of words a day.
 - Matching and recognition need a 64-bit ARM processor. Other supported processors play audio and use
   a sync map that is already in the book folder.
 - For a book with text, the app matches the part around the place you listen to, not the whole book in advance.
@@ -105,6 +108,9 @@ A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it li
   allow background audio playback. The wake lock permission keeps the processor on during playback with the screen off and while
   the app searches the audio for a place in the text.
 - Internet access is used for dictionary downloads from GitHub and speech model downloads from Hugging Face when requested.
+- When you tap a word the dictionary lacks, the app sends this word and the translation language to
+  [MyMemory](https://mymemory.translated.net), a free translation service. Its sentence and the book are not sent, and names
+  inside a sentence are not asked. You can turn this off in Settings, **Words not in the dictionary**.
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
 - AnkiDroid database access is requested when saving or transferring cards. Saved words are stored in the app's `words.tsv` and

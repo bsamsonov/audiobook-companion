@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import android.app.Activity;
 
+import io.github.bsamsonov.listenreadkit.ui.MyMemorySource;
 import io.github.bsamsonov.listenreadkit.ui.TranslationSettings;
 import io.github.bsamsonov.listenreadkit.ui.TranslationSource;
 
@@ -9,7 +10,7 @@ import io.github.bsamsonov.listenreadkit.ui.TranslationSource;
 final class Translators {
     private Translators() {}
 
-    static TranslationSource source(Activity activity) { return null; }
+    static TranslationSource source(Activity activity) { return new MyMemorySource(activity); }
 
-    static TranslationSettings settings() { return null; }
+    static TranslationSettings settings() { return MyMemorySource.settings(); }
 }

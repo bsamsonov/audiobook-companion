@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-24)
+
+- A word that the dictionary lacks is looked up online in the free service MyMemory: up to five variants, the first one is chosen. The card says that it is a machine translation and may be wrong. Only the word is sent, without its sentence; names are not. It is on, and can be turned off in Settings, **Words not in the dictionary**.
+- Without a network or an answer the card shows the parts of the word: `shirt` and `-less` for `shirtless`. A meaning of a part can be saved.
+- The dictionary finds more words written another way: `lookin'` as `look`, `aluminum` as `aluminium`.
+
 ## 0.5.5 (2026-12-24)
 
 - Books of stories with audio only: when the chapters of each story count from one, the contents show them inside the story, “The Finder” and under it “1. In The Dark Time”. A story can be folded.
