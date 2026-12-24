@@ -77,8 +77,8 @@ final class TocDialog {
         int first = list.getFirstVisiblePosition();
         View row = list.getChildAt(0);
         int top = row == null ? 0 : row.getTop() - list.getListPaddingTop();
-        int now = first < visible.size() ? moved.applyAsInt(visible.get(first).entry) : 0;
         tree = new TocTree(toc, currentBlock);
+        int now = Chapters.refold(visible, first, tree, moved);
         visible = tree.visible();
         ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
         list.setSelectionFromTop(now, top);

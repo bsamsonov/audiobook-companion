@@ -1,6 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.text.TocEntry;
+import io.github.bsamsonov.listenreadkit.text.TocTree;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -20,6 +21,7 @@ final class ChaptersTest {
     private static final List<TocEntry> TOC = List.of(PREFACE, PART, ONE, TWO, NOTES, AFTER);
 
     public static void main(String[] args) throws IOException {
+        refold();
         eq(null, Chapters.current(TOC, -1));
         eq(PREFACE, Chapters.current(TOC, 4));
         eq(PART, Chapters.current(TOC, 5));
@@ -127,5 +129,34 @@ final class ChaptersTest {
 
     private static SyncMap map(String... lines) throws IOException {
         return SyncMap.read(new ByteArrayInputStream(String.join("\n", lines).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** The contents of a book being recognized grow while they are open: what is folded stays so. */
+    private static void refold() {
+        List<TocEntry> before = List.of(new TocEntry("Finder", 1, 0), new TocEntry("1", 2, 1), new TocEntry("2", 2, 5),
+                new TocEntry("Dragonfly", 1, 9), new TocEntry("1", 2, 10));
+        List<TocEntry> after = List.of(new TocEntry("Foreword", 1, 0), new TocEntry("Finder", 1, 2), new TocEntry("1", 2, 3), new TocEntry("2", 2, 7),
+                new TocEntry("3", 2, 8), new TocEntry("Dragonfly", 1, 11), new TocEntry("1", 2, 12), new TocEntry("2", 2, 15));
+        int[] moved = {1, 2, 3, 5, 6};
+        eq("Foreword Finder 1 2 3 Dragonfly 1 2, first 2", refolded(before, -1, 1, after, moved));
+        eq("Foreword Finder Dragonfly 1 2, first 2", refolded(before, 0, 1, after, moved));   // the first row is Dragonfly
+        eq("Foreword Finder 1 2 3 Dragonfly, first 5", refolded(before, 3, 3, after, moved));
+        // Found by its time, which the first chapter has too
+        eq("Foreword Finder Dragonfly 1 2, first 1", refolded(before, 0, 0, after, new int[]{2, 2, 3, 5, 6}));
+        // The chapters of the story are not known to be inside it any more
+        List<TocEntry> flat = before.stream().map(e -> new TocEntry(e.title, 1, e.block)).toList();
+        eq("Finder 1 2 Dragonfly 1, first 3", refolded(before, 0, 1, flat, new int[]{0, 1, 2, 3, 4}));
+        // The first row turns out to be inside a folded story
+        List<TocEntry> outside = List.of(before.get(0), before.get(1), new TocEntry("2", 1, 5), before.get(3), before.get(4));
+        eq("Finder Dragonfly 1, first 0", refolded(outside, 0, 1, before, new int[]{0, 1, 2, 3, 4}));
+    }
+
+    private static String refolded(List<TocEntry> before, int folded, int first, List<TocEntry> after, int[] moved) {
+        TocTree shown = new TocTree(before, 0), tree = new TocTree(after, 0);
+        if (folded >= 0) shown.toggle(shown.visible().get(folded));
+        int now = Chapters.refold(shown.visible(), first, tree, entry -> moved[before.indexOf(entry)]);
+        StringBuilder rows = new StringBuilder();
+        for (TocTree.Node node : tree.visible()) rows.append(node.entry.title).append(' ');
+        return rows.toString().trim() + ", first " + now;
     }
 }

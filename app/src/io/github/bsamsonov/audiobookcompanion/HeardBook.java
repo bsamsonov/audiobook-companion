@@ -434,7 +434,7 @@ final class HeardBook {
             List<TocEntry> toc = new ArrayList<>();
             Map<TocEntry, long[]> tocTimes = new HashMap<>();
             for (HeardContents.Row row : HeardContents.of(title, names, starts, firstWords, headings, labels::file)) {
-                TocEntry entry = new TocEntry(row.title(), 1, row.block());
+                TocEntry entry = new TocEntry(row.title(), row.level(), row.block());
                 toc.add(entry);
                 tocTimes.put(entry, new long[]{row.file(), row.ms()});
             }

@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 
 /** The contents of a book without a text: from the titles heard in it, the names of its files and their first words. */
 final class HeardContents {
-    record Row(String title, int block, int file, long ms) {}
+    /** level: 2 for what is inside a story, else 1. */
+    record Row(String title, int level, int block, int file, long ms) {}
 
     /** A title heard. number: -1 if there is none; name: what comes after the number. */
     record Entry(String title, int block, int file, long ms, String type, int number, String name, boolean carry, boolean early) {
@@ -120,16 +121,38 @@ final class HeardContents {
         Map<Entry, String> named = new HashMap<>();
         starting.forEach((f, e) -> named.put(e, cleaned[f]));
         entries.sort(Comparator.comparingInt(Entry::block).thenComparingLong(Entry::ms));
+        int[] levels = levels(entries, corrected);
         List<Row> rows = new ArrayList<>();
         for (Entry e : entries) {
             String name = named.get(e);
             int number = corrected.getOrDefault(e, e.number);
             String text = name == null ? e.row(number) : e.chapter() && number > 0 ? number + ". " + name : name;
             if (fileNumber.containsKey(e)) text = fileNumber.get(e) + ". " + text;
-            rows.add(new Row(text, e.block, e.file, e.ms));
+            rows.add(new Row(text, levels[rows.size()], e.block, e.file, e.ms));
         }
         return rows;
     }
+
+    /**
+     * A title that chapter one comes right after is that of a story, and all up to the last chapter of its count is inside it.
+     * The only such title may be that of the whole book: then nothing is.
+     */
+    private static int[] levels(List<Entry> entries, Map<Entry, Integer> numbers) {
+        int[] levels = new int[entries.size()];
+        Arrays.fill(levels, 1);
+        int stories = 0;
+        for (int i = 1; i < levels.length; i++) {
+            if (!entries.get(i - 1).type.equals("title") || !chapterOne(entries.get(i), numbers)) continue;
+            stories++;
+            int last = i;
+            for (int k = i + 1; k < levels.length && !chapterOne(entries.get(k), numbers); k++) if (entries.get(k).chapter()) last = k;
+            Arrays.fill(levels, i, last + 1, 2);
+        }
+        if (stories < 2) Arrays.fill(levels, 1);
+        return levels;
+    }
+
+    private static boolean chapterOne(Entry e, Map<Entry, Integer> numbers) { return e.chapter() && numbers.get(e) == 1; }
 
     /**
      * The numbers of the chapters, with those corrected that were heard wrong: they stand between two others that leave room for

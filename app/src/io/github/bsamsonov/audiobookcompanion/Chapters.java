@@ -1,9 +1,11 @@
 package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.text.TocEntry;
+import io.github.bsamsonov.listenreadkit.text.TocTree;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.ToIntFunction;
 
 /** Where the chapters of the table of contents are heard. */
 final class Chapters {
@@ -16,6 +18,23 @@ final class Chapters {
             if (entry.block <= block) current = entry;
         }
         return current;
+    }
+
+    /**
+     * Folds in the new tree what was folded among the rows shown before; moved: the new number of an entry. The number of the first
+     * of those rows among the visible ones now.
+     */
+    static int refold(List<TocTree.Node> before, int first, TocTree tree, ToIntFunction<TocEntry> moved) {
+        List<TocTree.Node> all = tree.visible();   // of the two levels of a heard book none is folded in a new tree
+        for (TocTree.Node node : before) {
+            if (!node.hasChildren || node.expanded) continue;
+            TocTree.Node now = all.get(moved.applyAsInt(node.entry));
+            if (now.parent != null) now = now.parent;   // the first chapter may have the time of the title
+            if (now.expanded) tree.toggle(now);
+        }
+        if (first >= before.size()) return 0;
+        TocTree.Node top = all.get(moved.applyAsInt(before.get(first).entry));
+        return tree.visible().indexOf(top.parent == null || top.parent.expanded ? top : top.parent);
     }
 
     /** So far from its start the book is still at its beginning. */
