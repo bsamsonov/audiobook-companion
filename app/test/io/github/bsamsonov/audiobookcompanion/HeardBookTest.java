@@ -26,6 +26,7 @@ final class HeardBookTest {
         firstWords();
         silence();
         contents();
+        titleAtFileEnd();
         names();
         fileNumbers();
         ownNames();
@@ -375,6 +376,59 @@ final class HeardBookTest {
         eq(List.of("Chapter 3 a b c d e", "b"), titles(b));
         b = single(phrase("some words Chapter 3. a b c d e f g h i", 200, 61_000, 200, 700));
         eq(List.of("a", "Chapter 3"), titles(b));
+    }
+
+    /** Only the last seconds of the file are heard, and its end is the title of the next file: what was before it is not known. */
+    private static void titleAtFileEnd() {
+        long[] none = {};
+        eq(List.of("File 1: I may go to bed.", "Chapter X. Pracks"), ending("CHAPTER X. PRACKS.", 200, 900));
+        eq(List.of("File 1: I may go to bed.", "Chapter Nineteen. Colden"), ending("CHAPTER NINETEEN. COLDEN."));
+        eq(List.of("File 1: I may go to bed.", "Epilogue. Holden"), ending("EPILOGUE. HOLDEN.", 1000));
+        // The word "Chapter" is lost
+        eq(List.of("File 1: I may go to bed.", "XX. Bobby"), ending("XX. BOBBY.", 1000));
+        eq(List.of("File 1: I may go to bed.", "Thirty Four. Holden"), ending("THIRTY FOUR. HOLDEN.", 200, 1000));
+        // Nothing but the name is heard of it
+        eq(List.of("File 1: I may go to bed.", "Holden"), ending("HOLDEN."));
+        eq(List.of("File 1: I may go to bed.", "Of A Sarala"), ending("OF A SARALA."));
+        // The next file has a title of its own
+        eq(List.of("File 1: I may go to bed.", "Chapter II. The Dragon"), titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"),
+                new long[]{90_000, 90_000}, List.of(new Part(0, 0, 3_000, false, phrase("I may go to bed.")),
+                        new Part(0, 86_000, 90_000, true, moved(phrase("A DRAGON."), 86_000)),
+                        part(1, phrase("CHAPTER II. THE DRAGON. He sat on the cart.", 200, 900, 200, 2000))), LABELS)));
+        // After words of the text: only apart from them
+        eq(List.of("File 1: I may go to bed.", "Holden"), ending("She was gone. HOLDEN.", 200, 200, 5000));
+        // Words of the text
+        List<String> plain = List.of("File 1: I may go to bed.", "File 2: He sat on the cart.");
+        for (String text : new String[]{"Two people got off Eros.", "One.", "chapter ten.", "Part one of the plan.", "I", "Holden.", "She was gone. HOLDEN.",
+                "THE WHITE CITY AT THE CENTER OF THE WORLD.",
+                "Chapter ten was the last that he read to them."}) eq(plain, ending(text, none));
+        // A chapter without a number between two others: their numbers do not tell the one of the third
+        eq(List.of("Chapter Forty. Prax", "Holden", "Chapter Forty Two. Colden", "Chapter XLII. Bobby"), titles(HeardBook.of("Novel",
+                List.of("Novel 1.mp3", "Novel 2.mp3", "Novel 3.mp3", "Novel 4.mp3"), new long[]{90_000, 90_000, 90_000, 90_000}, List.of(
+                        part(0, phrase("CHAPTER FORTY. PRAX. I may go to bed.", 200, 900, 2000)),
+                        new Part(0, 86_000, 90_000, true, moved(phrase("HOLDEN."), 86_000)),
+                        part(1, phrase("He sat on the cart.")),
+                        part(2, phrase("CHAPTER FORTY TWO. COLDEN. He sat on the cart.", 200, 200, 900, 2000)),
+                        part(3, phrase("CHAPTER XLII. BOBBY. He sat on the cart.", 200, 900, 2000))), LABELS)));
+        // The same words in the middle of the file are not at its end
+        List<Word> words = phrase("CHAPTER X. PRACKS.");
+        eq(plain, titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"), new long[]{90_000, 90_000}, List.of(
+                part(0, phrase("I may go to bed.")), new Part(0, 60_000, 62_000, false, moved(words, 60_000)),
+                part(1, phrase("He sat on the cart."))), LABELS)));
+    }
+
+    /** The titles of a book of two files, the first of which ends with these words. */
+    private static List<String> ending(String text, long... gaps) {
+        Part start = new Part(0, 0, 3_000, false, phrase("I may go to bed."));
+        Part end = new Part(0, 86_000, 90_000, true, moved(phrase(text, gaps), 86_000));
+        Part next = part(1, phrase("He sat on the cart."));
+        return titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"), new long[]{90_000, 90_000}, List.of(start, end, next), LABELS));
+    }
+
+    private static List<Word> moved(List<Word> words, long ms) {
+        List<Word> moved = new ArrayList<>();
+        for (Word w : words) moved.add(new Word(w.before(), w.text(), w.after(), w.start() + ms, w.first() + ms, w.last() + ms));
+        return moved;
     }
 
     private static void names() {

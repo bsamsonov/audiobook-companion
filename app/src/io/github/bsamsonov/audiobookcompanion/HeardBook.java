@@ -275,11 +275,33 @@ final class HeardBook {
     /** follows: the words come right after another heading. */
     private static Heading heading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean follows) {
         Heading h = numberedHeading(words, i, atStart, toEnd, follows);
-        return h == null && i == 0 && atStart ? title(words) : h;
+        if (h != null) return h;
+        return i == 0 && atStart ? title(words) : toEnd ? endTitle(words, i) : null;
+    }
+
+    /** Words in capitals alone at the end of a file: a title of the next one, whose number was not heard. */
+    private static Heading endTitle(List<Word> words, int i) {
+        if (words.size() - i > END_TITLE_WORDS || i > 0 && pause(words, i) < ALONE_MS) return null;
+        boolean name = false;
+        for (Word w : words.subList(i, words.size())) {
+            String word = w.text();
+            if (!word.equals(word.toUpperCase(Locale.ROOT)) || !Character.isLetter(word.charAt(0))) return null;
+            name |= word.length() >= 4;
+        }
+        return name ? new Heading("title", words.size(), -1, 0, 0) : null;
+    }
+
+    private static final int END_TITLE_WORDS = 4;
+
+    /** What was said before these last words of a file is not known: they are the whole of a title, or they are none. */
+    private static boolean wholeEnd(List<Word> words) {
+        if (words.size() > 6 || !Character.isUpperCase(words.get(0).text().charAt(0))) return false;
+        Number n = number(words, 0);
+        return n.value < 0 || n.count < words.size() && capitalsEnd(words, n.count) == words.size();
     }
 
     private static Heading numberedHeading(List<Word> words, int i, boolean atStart, boolean toEnd, boolean follows) {
-        if (i == 0 ? !atStart : !follows && pause(words, i) < 900) return null;
+        if (i == 0 ? !atStart && !(toEnd && wholeEnd(words)) : !follows && pause(words, i) < 900) return null;
         String word = words.get(i).text();
         String type = word.toLowerCase(Locale.ROOT);
         boolean numbered = numbered(type);
@@ -499,10 +521,13 @@ final class HeardBook {
 
         private void contents(String title, List<String> names, int[] starts, List<TocEntry> toc, Map<TocEntry, long[]> tocTimes) {
             boolean[] have = new boolean[names.size()];
+            boolean[] titled = new boolean[names.size()];
+            for (Entry e : headings) titled[e.file] |= e.early && !e.carry;
             Entry carry = null;
             List<Entry> entries = new ArrayList<>();
             List<Entry> chapters = new ArrayList<>();
             for (Entry e : headings) {
+                if (e.carry && e.type.equals("title") && titled[e.file + 1]) continue;   // the last words of the text
                 if (carry != null && e.file == carry.file + 1 && e.early && e.sameHeading(carry)) continue;
                 if (e.carry) {
                     carry = e;
@@ -519,7 +544,10 @@ final class HeardBook {
             for (int i = 1; i + 1 < chapters.size(); i++) {
                 int prev = chapters.get(i - 1).number, next = chapters.get(i + 1).number;
                 Entry e = chapters.get(i);
-                if (next - (long) prev == 2 && e.number != prev + 1) corrections.put(e, prev + 1);
+                boolean unnumbered = false;   // a chapter whose number was not heard is between them
+                for (int k = entries.indexOf(chapters.get(i - 1)); k < entries.indexOf(chapters.get(i + 1)); k++)
+                    unnumbered |= entries.get(k).carry && entries.get(k).type.equals("title");
+                if (!unnumbered && next - (long) prev == 2 && e.number != prev + 1) corrections.put(e, prev + 1);
             }
             int[] numbers = fileNumbers(names);
             for (Entry e : chapters) {
