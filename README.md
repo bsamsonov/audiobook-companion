@@ -56,7 +56,9 @@ To try the app without copying files, tap **Try a sample book**. The app include
 public domain ([sources](docs/sample-book.md)). The sample is read-only. It keeps your listening position like any other book.
 
 If a folder has only audio, you can add the text later: **Contents** → **+ Add the book: EPUB or FB2**. The book must be
-in English. The app keeps its own copy, and **Remove the added book** in the same place deletes it.
+in English. The app keeps its own copy and also puts the file into the folder of the audiobook, so that the folder can be
+copied to another phone. **Remove the added book** in the same place deletes both; a file you put there yourself is never
+changed. If the folder has a book file already or cannot be written to, nothing is put there.
 
 If something does not work, open a bug report on GitHub and add the text from Settings → **About** → **Details for a report**.
 
@@ -84,7 +86,8 @@ With write access to the book folder, the app saves its own files there:
 - `readalong.map.tsv` — sync map for audio with text.
 - `readalong.heard.tsv` — recognized words for audio without text.
 - `readalong.place.tsv` — listening position.
-- `readalong.map.tmp.tsv` and `readalong.heard.tmp.tsv` — temporary files used while saving.
+- the book you have added with **Add the book**, under the name of its file.
+- `readalong.map.tmp.tsv`, `readalong.heard.tmp.tsv` and `readalong.text.tmp.tsv` — temporary files used while saving.
 
 Copy the book folder, or keep it synchronized between devices, to take the recognition progress and the listening position with you.
 The app also keeps these data in its own storage. The file holds one position, written by the device that listened last: a book
