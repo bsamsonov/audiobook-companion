@@ -3,6 +3,7 @@
 ## Unreleased
 
 - When a book or a text to add does not open, the app says why in its own language. Before, it could show a technical message of Android.
+- The place in the book is not lost when its last file has been copied only in part. The app keeps the place, says that the file ends before it, and goes on from there once the rest has arrived. Before, the place moved to the end of the part, and the next Play started the book from the beginning.
 
 ## 0.5.1 (2026-12-24)
 

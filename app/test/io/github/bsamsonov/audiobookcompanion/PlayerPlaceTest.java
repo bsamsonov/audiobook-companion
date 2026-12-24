@@ -18,6 +18,7 @@ final class PlayerPlaceTest {
         endOfBookAfterRestart();
         endOfBookKept();
         notTheEnd();
+        fileNotAllThere();
         counters();
         System.out.println("PlayerPlaceTest: OK");
     }
@@ -294,6 +295,77 @@ final class PlayerPlaceTest {
         p.resolve(LENGTH);
         p.opened();
         eq(false, p.play(LENGTH));
+    }
+
+    /** PLACE-15, problem 112: the file is still being copied and ends before the place. */
+    private static void fileNotAllThere() {
+        long there = 60_000;
+        PlayerPlace p = book(2, LENGTH - 5_000);
+        eq(there, p.start(there));
+        p.opened();
+        eq(at(2, LENGTH - 5_000), p.toSave(there));   // the player tells its own place, the end of what there is
+        p.at(there);   // the book is closed
+        eq(at(2, LENGTH - 5_000), p.toSave(there));
+        eq(at(2, LENGTH - 5_000), p.toSave(p.ms()));
+
+        // Play from there: nothing to hear, but not the end of the book either
+        eq(false, p.play(there));
+        eq(true, p.unreached(there + 30));
+        eq(false, p.ended(there));
+        p.failed();
+        eq(at(2, LENGTH - 5_000), p.toSave(p.ms()));
+        eq(false, p.play(0));
+        eq(LENGTH - 5_000, p.start(LENGTH));   // copied in the meantime
+        eq(false, p.unreached(LENGTH - 5_000));
+        eq(at(2, LENGTH - 4_000), p.toSave(LENGTH - 4_000));
+
+        // The place taken from the folder of the book
+        p = book(0, 50_000);
+        p.seek(2, 90_000, 50_000, true);
+        eq(there, p.start(there));
+        p.opened();
+        eq(at(2, 90_000), p.toSave(there));
+
+        // A jump into another file that does not open: back to the place, not to the end of what there is
+        p = book(2, 90_000);
+        p.start(there);
+        p.seek(1, 1_000, there, false);
+        p.failed();
+        eq(at(2, 90_000), p.toSave(p.ms()));
+
+        // The reader moves the book, or the voice goes on (the player did not know the whole length): a new place
+        p = book(2, 90_000);
+        p.start(there);
+        p.seek(2, 45_000, there, false);
+        eq(45_000L, p.start(there));
+        eq(at(2, 45_000), p.toSave(45_000));
+        p = book(2, 90_000);
+        p.start(there);
+        eq(at(2, there + 5_000), p.toSave(there + 5_000));
+        eq(false, p.unreached(there + 5_000));
+        p.at(there + 5_000);
+        eq(at(2, there + 5_000), p.toSave(p.ms()));
+
+        // Only measured differently: the end of the book is reached
+        p = book(2, there + 500);
+        eq(there, p.start(there));
+        eq(false, p.unreached(there));
+        eq(at(2, there), p.toSave(there));
+        // A file in the middle: the ones after it are there, the voice goes on with them
+        p = book(1, 90_000);
+        p.start(there);
+        eq(at(1, 90_000), p.toSave(there));
+        eq(false, p.unreached(there));
+        eq(true, p.finished(there));
+        eq(at(2, 0), p.toSave(p.ms()));
+        // The length is not known: the place as it is
+        p = book(2, 90_000);
+        eq(90_000L, p.start(0));
+        eq(at(2, 91_000), p.toSave(91_000));
+        // Another book
+        p.start(there);
+        p.open(at(2, 50_000), 3);
+        eq(at(2, there), p.toSave(there));
     }
 
     /** The card and the screen tell by the counters whether the voice has been moved. */

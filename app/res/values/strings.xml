@@ -56,6 +56,7 @@
     <string name="live_mismatch">The sound does not match the text</string>
     <string name="file_not_opened">Cannot open the file %1$s</string>
     <string name="file_not_played">Cannot play the file %1$s</string>
+    <string name="file_ends_early">The file %1$s ends before your place in the book. Has it been copied in full?</string>
     <string name="live_failed">The speech model does not start</string>
     <string name="live_not_found">This place was not found in the sound</string>
     <string name="no_sound">No sound for this part</string>

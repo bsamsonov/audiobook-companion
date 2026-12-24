@@ -9,6 +9,7 @@ final class PlayerPlace {
     /** Another player or phone may measure the same file a little longer or shorter. */
     private static final long END_MS = 100;
     private static final long MOVED = -1;
+    private static final long NONE = -1;
 
     /** Where the book stood before a jump. */
     private record Stand(int file, long ms, boolean ended, long saved) {}
@@ -34,6 +35,10 @@ final class PlayerPlace {
      * the book has ended earlier. The player may have brought {@link #ms} within a shorter length since.
      */
     private long saved = MOVED;
+    /**
+     * The end of a file that is shorter than {@link #ms}, not all copied yet: the player stands there, and the place is kept. Else {@link #NONE}.
+     */
+    private long shortEnd = NONE;
     private int moves;
     private int jumps;
 
@@ -46,6 +51,7 @@ final class PlayerPlace {
         before = null;
         ended = false;
         saved = ms;
+        shortEnd = NONE;
     }
 
     /** No book. */
@@ -67,10 +73,24 @@ final class PlayerPlace {
     Relative pending() { return pending; }
 
     /** The place to save; null while a jump is on its way: it is not known or not playable yet. */
-    BookPlaces.Place toSave(long here) { return files == 0 || before != null ? null : new BookPlaces.Place(file, here); }
+    BookPlaces.Place toSave(long here) { return files == 0 || before != null ? null : new BookPlaces.Place(file, reached(here)); }
+
+    /** Where in the file of this length (0: not known) the player is to stand. The place itself is kept if the file ends before it. */
+    long start(long length) {
+        shortEnd = length > 0 && ms - length >= FolderPlace.SAME_MS ? length : NONE;
+        return length > 0 ? Math.min(ms, length) : ms;
+    }
+
+    /** The place is beyond the end of what there is of the last file, and nothing was played from there: the end of the file is not the end of the book. */
+    boolean unreached(long here) { return file == files - 1 && kept(here); }
+
+    /** Played on from the end of a short file, the player did not know its whole length: that is the place then. */
+    private boolean kept(long here) { return shortEnd != NONE && here - shortEnd < FolderPlace.SAME_MS; }
+
+    private long reached(long here) { return kept(here) ? ms : here; }
 
     /** The player goes away or starts over at this place of the file. */
-    void at(long here) { ms = here; }
+    void at(long here) { ms = reached(here); }
 
     /** Play is pressed. True: the book starts from the beginning, and its first file is to be opened. {@code length} is 0 while not known. */
     boolean play(long length) {
@@ -87,6 +107,7 @@ final class PlayerPlace {
         ended = false;
         file = 0;
         ms = 0;
+        shortEnd = NONE;
         saved = MOVED;
         return true;
     }
@@ -104,6 +125,7 @@ final class PlayerPlace {
         ended = false;
         file = f;
         ms = to;
+        shortEnd = NONE;
         saved = known ? to : MOVED;
     }
 
@@ -115,6 +137,7 @@ final class PlayerPlace {
         ended = false;
         file = r.file;
         ms = 0;
+        shortEnd = NONE;
         pending = r;
         saved = MOVED;
     }
@@ -130,7 +153,7 @@ final class PlayerPlace {
 
     /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */
     private void markJump(long here) {
-        if (before == null) before = new Stand(file, here, ended, saved);
+        if (before == null) before = new Stand(file, reached(here), ended, saved);
     }
 
     /** The length of the file is known. False: the file is short and the rest of the jump is in another one, to be opened now. */
@@ -154,6 +177,7 @@ final class PlayerPlace {
     boolean finished(long length) {
         pending = null;
         saved = MOVED;
+        shortEnd = NONE;
         if (file + 1 < files) {
             file++;
             ms = 0;
@@ -172,6 +196,7 @@ final class PlayerPlace {
             ms = before.ms;
             ended = before.ended;
             saved = before.saved;
+            shortEnd = NONE;
             before = null;
         }
         pending = null;

@@ -156,6 +156,8 @@ final class ReadAlongPlayer {
     boolean playing() { return wantPlay && !lostTransient; }
     boolean wanted() { return wantPlay; }
     boolean ended() { return place.ended(duration()); }
+    /** The place is beyond the end of a file not all there; {@link #ms} may tell that end. */
+    boolean unreached() { return place.unreached(ms()); }
     /** See {@link PlayerPlace#moves}. */
     int moves() { return place.moves(); }
     /** See {@link PlayerPlace#jumps}. */
@@ -213,7 +215,12 @@ final class ReadAlongPlayer {
             return;
         }
         error = "";
-        if (place.play(duration())) release();
+        if (place.play(duration())) {
+            release();
+        } else if (unreached()) {   // more of the file may have been copied since
+            release();
+            forgetIndex();
+        }
         wantPlay = true;
         lostTransient = false;
         if (mp == null) prepare();
@@ -259,7 +266,7 @@ final class ReadAlongPlayer {
         if (here && index() == null && mp != null && prepared) {
             try {
                 seeking = true;
-                mp.seekTo(ms, MediaPlayer.SEEK_CLOSEST);
+                mp.seekTo(place.start(duration()), MediaPlayer.SEEK_CLOSEST);
             } catch (IllegalStateException e) {
                 Log.w(TAG, "seek: " + Trace.of(e));
             }
@@ -352,6 +359,11 @@ final class ReadAlongPlayer {
     /** The frame index of the current file, if there is one. */
     private Mp3Index index() {
         return indexed != null && file() < uris.size() && uris.get(file()).equals(indexUri) ? indexed : null;
+    }
+
+    private void forgetIndex() {
+        indexUri = null;
+        indexed = null;
     }
 
     /** Opens the current file at its place; it starts when ready if the owner wants it. */
@@ -451,7 +463,7 @@ final class ReadAlongPlayer {
                 return;
             }
             boolean jumped = place.opened();
-            long rest = place.ms() - baseMs;   // with an index: a frame or a few
+            long rest = place.start(duration()) - baseMs;   // with an index: a frame or a few
             if (rest > 0) {
                 seeking = true;
                 p.seekTo(rest, MediaPlayer.SEEK_CLOSEST);
@@ -468,6 +480,9 @@ final class ReadAlongPlayer {
                 Log.d(TAG, "the sound goes on at " + nextPart + " ms");
                 place.at(nextPart);
                 prepare();
+            } else if (unreached()) {
+                fail(app.getString(R.string.file_ends_early, fileName()));
+                return;
             } else if (place.finished(duration())) {
                 prepare();
             } else {
@@ -495,13 +510,13 @@ final class ReadAlongPlayer {
         });
         try {
             if (ix != null) {
-                place.at(Math.min(place.ms(), ix.durationMs()));
+                long from = place.start(ix.durationMs());
                 try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uris.get(file()), "r")) {
                     if (afd == null) throw new IOException("no file descriptor");
-                    Mp3Part part = SoundReader.part(afd, ix, place.ms());
+                    Mp3Part part = SoundReader.part(afd, ix, from);
                     baseMs = part.ms();
                     nextPart = part.next();
-                    Log.d(TAG, "open at " + place.ms() + " ms: a frame starts at " + baseMs + " ms");
+                    Log.d(TAG, "open at " + from + " ms: a frame starts at " + baseMs + " ms");
                     player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
                 }
             } else {
@@ -527,8 +542,7 @@ final class ReadAlongPlayer {
     private void fail(String message) {
         error = message;
         place.failed();
-        indexUri = null;   // a retry reads the file again (the failure may have been for a moment)
-        indexed = null;
+        forgetIndex();   // a retry reads the file again (the failure may have been for a moment)
         wantPlay = false;
         release();
         abandonFocus();

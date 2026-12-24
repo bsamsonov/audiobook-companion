@@ -2279,8 +2279,9 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private long[] stopPlace() {
-        // After the end of the book Play starts it over: the card must not turn that into the last sentence once more
-        return bookReady() && !player.ended() ? new long[]{player.file(), player.ms(), player.moves()} : null;
+        // After the end of the book Play starts it over: the card must not turn that into the last sentence once more.
+        // Nor may it put the end of a file not all copied in the place of the kept one
+        return bookReady() && !player.ended() && !player.unreached() ? new long[]{player.file(), player.ms(), player.moves()} : null;
     }
 
     /** The voice goes back to the start of the sentence it stopped in, if nothing has moved it while the card was open. */

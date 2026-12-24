@@ -56,6 +56,7 @@
     <string name="live_mismatch">Текст не подходит к записи</string>
     <string name="file_not_opened">Не удалось открыть файл %1$s</string>
     <string name="file_not_played">Не удалось воспроизвести файл %1$s</string>
+    <string name="file_ends_early">Файл %1$s кончается раньше вашего места в книге. Он скопирован целиком?</string>
     <string name="live_failed">Модель речи не запускается</string>
     <string name="live_not_found">Это место в записи не нашлось</string>
     <string name="no_sound">Эта часть не озвучена</string>
