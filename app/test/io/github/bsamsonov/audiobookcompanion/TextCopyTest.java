@@ -657,6 +657,21 @@ final class TextCopyTest {
         p.has(false, false);
     }
 
+    /** A replaced file: the text inside goes before the mark, so a text that cannot be deleted keeps its mark. */
+    private static void replacedOrder() throws IOException {
+        Phone p = new Phone().shared();
+        p.folder.documents.put(p.folder.id(NAME), new Data(NAME, OTHER, 1));
+        eq(true, p.dir.setWritable(false));
+        try {
+            eq(FOLDER, p.look());
+            p.has(true, true);
+        } finally {
+            p.dir.setWritable(true);
+        }
+        eq(FOLDER, p.look());
+        p.has(false, false);
+    }
+
     public static void main(String[] args) throws IOException {
         root = Files.createTempDirectory("text-copy").toFile();
         try {
@@ -670,6 +685,7 @@ final class TextCopyTest {
             noGuess();
             moved();
             incomplete();
+            replacedOrder();
             anotherText();
             names();
         } finally {

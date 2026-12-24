@@ -136,8 +136,8 @@ final class TextCopy {
         if (FolderText.read(() -> folder.open(copy.id()), copy.name()).state() != FolderText.State.READ || cutShort(copy.id(), inside)) {
             return new Found(Look.OWN, copy);
         }
-        mark.delete();   // first: without it the text left inside is never taken for the copy
-        inside.delete();
+        // The mark stays while the text does, as in look and remove: after an interruption this is noticed once more
+        if (inside.delete() || !inside.exists()) mark.delete();
         return new Found(Look.FOLDER, null);
     }
 
