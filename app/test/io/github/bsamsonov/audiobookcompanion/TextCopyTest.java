@@ -137,7 +137,7 @@ final class TextCopyTest {
             return !readOnly;
         }
         @Override public boolean whole(List<FolderCopy.Document> files) { return TextChange.whole(opened, files, filling ? AUDIO.subList(1, 2) : AUDIO); }
-        @Override public boolean allAudio(List<FolderCopy.Document> files) { return TextChange.allAudio(files, AUDIO); }
+        @Override public boolean allAudio(List<FolderCopy.Document> files) { return TextChange.allAudio(files, filling ? AUDIO.subList(1, 2) : AUDIO); }
     }
 
     /** One book on one phone and its folder. */
@@ -695,11 +695,15 @@ final class TextCopyTest {
         p.folder.put(NAME, TEXT);
         String temp = p.folder.id(TEMP);
         Data hidden = p.folder.documents.remove(temp);
-        p.folder.filling = true;
+        p.folder.partial = true;
         eq(OWN, p.look());
         eq(false, p.copy.remove());
         same(TEXT, p.folder.bytes(NAME));
         p.has(true, true);
+        // The book was opened with no more than that: still not confirmed
+        p.folder.partial = false;
+        p.folder.filling = true;
+        eq(OWN, p.look());
         // All of it is there: the file is the reader's
         p.folder.filling = false;
         p.folder.documents.put(temp, hidden);
@@ -707,6 +711,23 @@ final class TextCopyTest {
         same(TEXT, p.folder.bytes(NAME));
         eq(null, p.folder.bytes(TEMP));
         p.has(false, false);
+
+        // Taken away in the book opened with a part of the folder: a file in doubt is left there
+        p = cutAt(8);
+        p.folder.documents.remove(p.folder.id(TEMP));
+        p.folder.put(NAME, TEXT);
+        p.folder.filling = true;
+        eq(true, p.copy.remove());
+        same(TEXT, p.folder.bytes(NAME));
+        p.has(false, false);
+
+        // Another book under our name: the text inside is kept until all of the folder is there
+        p = cutAt(8);
+        p.folder.documents.remove(p.folder.id(TEMP));
+        p.folder.put(NAME, OTHER);
+        p.folder.filling = true;
+        eq(FOLDER, p.look());
+        p.has(true, true);
     }
 
     /** The provider has kept the ID, given our file another name and then failed: the file under our name is the reader's. */

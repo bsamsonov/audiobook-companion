@@ -99,8 +99,7 @@ final class TextCopy {
             }
             FolderCopy.Document copy = named(files, known.name);
             if (copy != null) {
-                // In a part of the list our temporary file may be just not seen: nothing is confirmed by it
-                boolean sure = known.confirmed || folder.allAudio(files) && audio(files) >= known.audio;
+                boolean sure = sure(known, files);
                 return compare(sure ? counted(known, audio(files)) : known, copy, inside, sure);
             }
             if (text(files)) return new Found(Look.FOLDER, null);
@@ -110,6 +109,11 @@ final class TextCopy {
             if (inside.delete() || !inside.exists()) mark.delete();
             return new Found(Look.DELETED, null);
         }
+    }
+
+    /** Whether the name of the copy says anything: in a part of the list our temporary file may be just not seen, and the file the reader's. */
+    private boolean sure(Mark known, List<FolderCopy.Document> files) {
+        return known.confirmed || folder.allAudio(files) && audio(files) >= known.audio;
     }
 
     /** The copy is in a list with so much audio. If that cannot be written down now, it is at the next look. */
@@ -155,7 +159,7 @@ final class TextCopy {
             return new Found(Look.OWN, copy);
         }
         // The mark stays while the text does, as in look and remove: after an interruption this is noticed once more
-        if (inside.delete() || !inside.exists()) mark.delete();
+        if (sure && (inside.delete() || !inside.exists())) mark.delete();
         return new Found(Look.FOLDER, null);
     }
 
@@ -261,7 +265,8 @@ final class TextCopy {
                         var copy = named(files, known.name);
                         // In a part of the list our file, or the temporary one, may be just not seen
                         if ((copy == null || !known.confirmed) && !folder.allAudio(files)) return false;
-                        if (copy != null && known.sha.equals(sha(copy.id()))) folder.delete(copy.id());
+                        // In doubt it stays there: only the text inside goes
+                        if (copy != null && sure(known, files) && known.sha.equals(sha(copy.id()))) folder.delete(copy.id());
                     }
                 } catch (IOException | RuntimeException e) {
                     return false;
