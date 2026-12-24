@@ -141,14 +141,21 @@ final class TextCopyTest {
         final Memory folder = new Memory();
         final TextCopy copy;
 
-        Phone() throws IOException { this(new File(root, "p" + ++sequence), "book"); }
+        Phone() throws IOException {
+            File base = new File(root, "p" + ++sequence);
+            dir = new File(base, "files/texts/book");
+            noBackup = new File(base, "no-backup");
+            eq(true, dir.mkdirs());
+            mark = TextCopy.mark(dir, noBackup);
+            copy = new TextCopy(folder, dir, noBackup);
+        }
 
         /** The same book under another key on the same phone, its folder empty so far. */
-        Phone moved() throws IOException { return new Phone(dir.getParentFile().getParentFile().getParentFile(), "moved"); }
+        Phone moved() throws IOException { return new Phone(this); }
 
-        private Phone(File base, String key) throws IOException {
-            dir = new File(base, "files/texts/" + key);
-            noBackup = new File(base, "no-backup");
+        private Phone(Phone old) throws IOException {
+            dir = new File(old.dir.getParentFile(), "moved" + ++sequence);
+            noBackup = old.noBackup;
             eq(true, dir.mkdirs());
             mark = TextCopy.mark(dir, noBackup);
             copy = new TextCopy(folder, dir, noBackup);
