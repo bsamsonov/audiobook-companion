@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.6
+## 0.5.6 (2026-12-24)
 
 - Books with audio only: letters like é, ô and ç, the sign ° and some dashes are shown as they are. Before, the text had codes in their place, “caf<0xC3><0xA9>”. Books already recognized are corrected when they are opened.
 - Books with a text: words with such letters are matched to the sound too.
