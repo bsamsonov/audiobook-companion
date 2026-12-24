@@ -1193,7 +1193,7 @@ public class ReadAlongActivity extends ThemedActivity {
             if (destroyed || loaded != l || player.moves() != movesWhenAsked) return;
             if (then != null) {   // what was found is in the map now
                 liveChanged();
-                if (loaded != l || l.outdated) searchedInVain(resume);   // the map was deleted meanwhile: the book is read again
+                if (loaded != l || l.outdated) searchLost(resume);   // the map was deleted meanwhile: the book is read again
                 else then.accept(resume);
                 return;
             }
@@ -1210,8 +1210,7 @@ public class ReadAlongActivity extends ThemedActivity {
             boolean resume = playWhenFound;
             playWhenFound = false;
             setAutoScroll(false);   // shows the way back again
-            searchedInVain(resume);
-            if (!player.wanted()) Toast.makeText(this, R.string.live_not_found, Toast.LENGTH_LONG).show();
+            searchLost(resume);
         }
         updateControls();
     }
@@ -1221,6 +1220,12 @@ public class ReadAlongActivity extends ThemedActivity {
         if (resume && playedBefore) player.play();
         if (!playedBefore) resumeAfterCard = false;
         updateControls();
+    }
+
+    /** The search has no answer; if the voice does not play on, the reader is told. */
+    private void searchLost(boolean resume) {
+        searchedInVain(resume);
+        if (!player.wanted()) Toast.makeText(this, R.string.live_not_found, Toast.LENGTH_LONG).show();
     }
 
     /** The reader has gone on in another way; resume: the voice stopped for the search plays on where it was. */
