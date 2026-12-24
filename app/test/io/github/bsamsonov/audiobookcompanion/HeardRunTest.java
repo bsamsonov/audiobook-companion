@@ -296,6 +296,14 @@ final class HeardRunTest {
         hear(run, 80_000, 80_000, 10_000, "alf a word", 80_000, 80_400, 80_800);
         run.fileEnded(90_000, 90_000);
         eq("a word", words(heard.snapshot().get(0)));
+        // The same up to a stretch known already: it is not to be listened to again
+        heard = (HeardText) book(false);
+        heard.begin(0, 87_000);
+        run = new HeardRun(heard, 0, 80_000, Long.MAX_VALUE);
+        hear(run, 80_000, 80_000, 7_000, "alf a word", 80_000, 80_400, 80_800);
+        run.joined(87_000);
+        eq("a word", words(heard.snapshot().get(0)));
+        eq(at(0, 87_000), heard.missing(0, 80_400));
         // The start of a stretch at the voice is before a place known already: nothing changes there
         heard = (HeardText) book(false);
         run = new HeardRun(heard, 0, 5_000, 9_000);

@@ -440,13 +440,16 @@ final class MapMaker {
 
     /** What to do for a book without a text while the voice has enough ahead of it. */
     private Task chore(Job j, Place p) {
+        List<HeardText.Part> parts = j.heard.snapshot();
         for (int f = 0; f < j.uris.size(); f++) {
             if (j.troubles.gaveUp(f, p.moves)) continue;
             Listened.Point start = j.edges.contains(f * 2) ? null : j.troubles.missing(j.sound, f, 0, p.moves);
             if (start != null && start.file() == f && start.ms() < TITLE_MS) return new Task(start, Kind.FILE_START);
             long end = j.sound.duration(f);
-            if (end > 2 * EDGE_MS && !j.edges.contains(f * 2 + 1) && !j.troubles.covers(j.sound, f, end - 1000, p.moves)) {
-                long from = j.sound.heardTo(f, end - EDGE_MS);
+            if (end <= 2 * EDGE_MS || j.edges.contains(f * 2 + 1)) continue;
+            long title = EndTitle.again(parts, f, end - EDGE_MS);
+            if (title >= 0 || !j.troubles.covers(j.sound, f, end - 1000, p.moves)) {
+                long from = title >= 0 ? title : j.sound.heardTo(f, end - EDGE_MS);
                 Listened.Point round = j.troubles.past(j.sound, new Listened.Point(f, from), p.moves);
                 if (round != null && round.file() == f) from = round.ms();
                 return new Task(new Listened.Point(f, from), Kind.FILE_END, from > end - EDGE_MS ? -1 : Long.MAX_VALUE);
@@ -577,6 +580,7 @@ final class MapMaker {
         }
         LiveMap.Point from = task.from;
         heardTo = from.ms();
+        if (fileEnd && j.sound.covers(file, from.ms())) return;   // garbage between a title and its number: these words are known
         boolean chapter = task.kind == Kind.CHAPTER;
         long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
         long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
@@ -627,8 +631,9 @@ final class MapMaker {
         // The words of the run end where the next stretch begins: past it nothing would be found, and all marked as listened to
         // The same where the sound goes on after garbage: it is opened anew there
         boolean goesOn = part != null && part.next() >= 0;
-        long stop = Math.min(goesOn ? part.next() : Long.MAX_VALUE,
-                Math.min(j.sound.nextFrom(file, from.ms()), j.troubles.nextSkip(file, from.ms(), moves)));
+        long next = j.sound.nextFrom(file, from.ms());
+        if (fileEnd && next != Long.MAX_VALUE) next += EndTitle.OVER_MS;
+        long stop = Math.min(goesOn ? part.next() : Long.MAX_VALUE, Math.min(next, j.troubles.nextSkip(file, from.ms(), moves)));
         long[] taken = {0};
         boolean[] reached = {false};
         AudioPieces[] pieces = {null};

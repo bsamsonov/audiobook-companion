@@ -216,6 +216,13 @@ final class HeardBook {
         return word.equalsIgnoreCase("chapter") || word.equalsIgnoreCase("part") || word.equalsIgnoreCase("book");
     }
 
+    private static boolean named(String word) {
+        return switch (word.toLowerCase(Locale.ROOT)) {
+            case "prologue", "epilogue", "introduction", "foreword", "afterword", "interlude" -> true;
+            default -> false;
+        };
+    }
+
     /** A title without a number, at the start of a file. */
     private static Heading title(List<Word> words) {
         int end = capitalsEnd(words, 0);
@@ -228,6 +235,7 @@ final class HeardBook {
     private static boolean capitalTitle(List<Word> words, int end) {
         // The first words of a chapter may be in capitals too, they go on into the sentence
         boolean apart = pause(words, end) >= 500 || sentenceEnd(mark(words, end));
+        if (numbered(words.get(end).text()) && capitals(words.get(end).text()) && number(words, end + 1).value >= 0) return true;
         return end == 1 ? pause(words, end) >= 700 && words.get(0).text().length() >= 4 : end >= 4 || apart;
     }
 
@@ -291,7 +299,14 @@ final class HeardBook {
         return name ? new Heading("title", words.size(), -1, 0, 0) : null;
     }
 
-    private static final int END_TITLE_WORDS = 4;
+    static final int END_TITLE_WORDS = 4;
+
+    /** Whether these last words of a file may be a title that lacks its number. */
+    static boolean nameOnly(List<Word> words) {
+        if (words.isEmpty() || words.size() > END_TITLE_WORDS || !capitals(words.get(0).text())) return false;
+        String first = words.get(0).text();
+        return !numbered(first) && !named(first) && number(words, 0).value < 0;
+    }
 
     /** What was said before these last words of a file is not known: they are the whole of a title, or they are none. */
     private static boolean wholeEnd(List<Word> words) {
@@ -305,10 +320,7 @@ final class HeardBook {
         String word = words.get(i).text();
         String type = word.toLowerCase(Locale.ROOT);
         boolean numbered = numbered(type);
-        boolean named = switch (type) {
-            case "prologue", "epilogue", "introduction", "foreword", "afterword", "interlude" -> true;
-            default -> false;
-        };
+        boolean named = named(type);
         boolean bare = !numbered && !named;
         if (bare && (!(i == 0 && atStart || toEnd && words.size() - i <= 5) || word.equalsIgnoreCase("I"))) return null;
         int numberAt = bare ? i : i + 1;

@@ -93,6 +93,7 @@ final class HeardRun {
 
     /** All is listened to up to the next stretch, which begins here. */
     void joined(long next) {
+        if (by == Long.MAX_VALUE) end(next);   // no better start is to come
         begin(from);
         reach(next, false);
     }

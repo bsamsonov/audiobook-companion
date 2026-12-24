@@ -244,6 +244,13 @@ final class HeardBookTest {
                 "CHAPTER IX. IF YOU DON'T LOCK THAT GATE THE GOATS WILL ESCAPE. Early in 1906", 100, 500))).stream().map(t -> t.replace("IX.", "IX")).toList());
         b = single(phrase("PART TWO SIX LAMPS CHAPTER ONE LIGHT THEM ALL. Who lit the lamps", 100, 100, 100, 100, 100, 1000, 100, 100, 1000));
         eq(List.of("Part Two Six Lamps", "Chapter One Light Them All"), titles(b));
+        // A chapter that begins right after the title of a story ends it, however short the pause is
+        b = single(phrase("THE FINDER CHAPTER I. IN THE DARK TIME. This is the first page", 0, 440, 320, 1080, 0, 0, 200, 1830));
+        eq(List.of("The Finder", "Chapter I. In The Dark Time"), titles(b));
+        eq(List.of("The Finder", "Chapter I. In The Dark Time.", "This is the first page"), texts(b));
+        eq(List.of("Otter", "Chapter Two. The Ship"), titles(single(phrase("OTTER CHAPTER TWO. THE SHIP. He sat on the cart.", 300, 200, 900, 100, 2000))));
+        // "Chapter" is a word of the sentence there
+        eq(List.of("a"), titles(single(phrase("THE LAST chapter was long", 200, 200))));
     }
 
     /** A file without a title and with a name that says nothing. */
