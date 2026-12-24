@@ -25,12 +25,24 @@ final class OwnCopy {
     /** Changed by one assignment only, under the lock. */
     private volatile Now now;
 
+    /** The added text is being removed: the folder and the book do not agree for a while. */
+    private volatile boolean removing;
+
     OwnCopy() { this(null); }
 
     /** text: the text file the book was read from; null if there was none. */
     OwnCopy(BookDocuments.Document text) { now = new Now(State.NONE, text); }
 
     BookDocuments.Document text() { return now.text; }
+
+    /** False if a removal is under way already. */
+    synchronized boolean removing() {
+        if (removing) return false;
+        removing = true;
+        return true;
+    }
+
+    synchronized void removed() { removing = false; }
 
     /** The same file, told in another way. */
     synchronized void text(BookDocuments.Document text) { now = new Now(now.state, text); }
@@ -54,7 +66,8 @@ final class OwnCopy {
 
     synchronized View check(List<FolderCopy.Document> files) { return check(now.text, files); }
 
-    synchronized View listed(List<FolderCopy.Document> files) { return listed(now.text, files); }
+    /** Null while the text is being removed: the list says nothing then. */
+    synchronized View listed(List<FolderCopy.Document> files) { return removing ? null : listed(now.text, files); }
 
     /** For the maps and the place kept in the folder. */
     synchronized View check(BookDocuments.Document opened, List<FolderCopy.Document> files) {

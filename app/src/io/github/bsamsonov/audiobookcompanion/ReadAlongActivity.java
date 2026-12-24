@@ -13,6 +13,7 @@ import io.github.bsamsonov.listenreadkit.core.Words;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -150,7 +151,7 @@ public class ReadAlongActivity extends ThemedActivity {
         @Override public void listed(List<FolderCopy.Document> files) {
             if (loaded == null) return;
             OwnCopy.View view = loaded.documents.listedView(files);
-            if (TextChange.readAgain(loaded.ready, player.wanted(), view.opened(), view.files(), loaded.names)) readAgain();
+            if (view != null && TextChange.readAgain(loaded.ready, player.wanted(), view.opened(), view.files(), loaded.names)) readAgain();
         }
     };
     private SpeechModel speech;
@@ -983,7 +984,8 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The map of the text the book had before is not kept as its map any more. words: of the text now, empty if there is none. */
     private void leaveOtherText(Loaded l, BookWords words) {
         long[] sizes = l.sizes;
-        leaveOtherText(new FolderCopy(l.documents, MapMaker.file(this, l.key), getNoBackupFilesDir(),
+        Context app = getApplicationContext();
+        leaveOtherText(new FolderCopy(l.documents, MapMaker.file(app, l.key), app.getNoBackupFilesDir(),
                 () -> new LiveMap(words, l.folder, l.names, sizes)));
     }
 
@@ -1595,23 +1597,45 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         new AlertDialog.Builder(this).setMessage(R.string.remove_text_question)
                 .setPositiveButton(R.string.yes, (d, w) -> {
-                    if (loaded != l) return;
-                    stopFinding(true);
-                    maker.close();   // what is heard but not written yet is written by leaveOtherText, and nothing after that
-                    l.outdated = true;
-                    WORKER.execute(queue(l.access), () -> {
-                        if (!AddedText.textCopy(this, l.key, l.documents).remove()) {
-                            main.post(() -> Toast.makeText(getApplicationContext(), R.string.remove_text_failed, Toast.LENGTH_LONG).show());
-                            return;
-                        }
-                        l.documents.own(null);   // the folder has not the text the book was read with any more
-                        BookPlaces.textChosen(prefs, l.key);
-                        leaveOtherText(l, new BookWords(List.of()));
-                        AddedText.removeMap(this, l.key);
-                    });
-                    open(Uri.parse(l.access));
+                    if (loaded == l) removeText(l);
                 })
                 .setNegativeButton(R.string.no, null).show();
+    }
+
+    /** See {@link TextRemoval}; the screen may be another one, or none, by the time the folder has answered. */
+    private void removeText(Loaded l) {
+        Context app = getApplicationContext();
+        TextRemoval.start(new TextRemoval.Book() {
+            @Override public boolean begin() { return l.documents.removing(); }
+            @Override public void end() { l.documents.removed(); }
+            @Override public boolean remove() { return AddedText.textCopy(app, l.key, l.documents).remove(); }
+
+            @Override public void forget() {
+                l.documents.own(null);   // the folder has not the text the book was read with any more
+                BookPlaces.textChosen(prefs, l.key);
+                leaveOtherText(l, new BookWords(List.of()));
+                AddedText.removeMap(app, l.key);
+            }
+
+            @Override public void outdate() {
+                l.outdated = true;
+                if (kept != null && kept.key.equals(l.key)) kept.outdated = true;
+                if (open()) screen.loaded.outdated = true;
+            }
+
+            @Override public boolean open() { return screen != null && screen.loaded != null && screen.loaded.key.equals(l.key); }
+
+            @Override public void stop() {
+                screen.stopFinding(true);
+                screen.maker.close();   // what is heard but not written yet is written by leaveOtherText, and nothing after that
+            }
+
+            @Override public boolean shown() { return open() && screen.requestedAccess.equals(screen.loaded.access); }
+
+            @Override public void reopen() { screen.open(Uri.parse(screen.loaded.access)); }
+
+            @Override public void failed() { Toast.makeText(app, R.string.remove_text_failed, Toast.LENGTH_LONG).show(); }
+        }, task -> WORKER.execute(queue(l.access), task), main::post);
     }
 
     /** Called again whenever a book has opened or failed to: the text may have been chosen before its book was there. */
