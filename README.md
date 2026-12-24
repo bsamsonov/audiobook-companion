@@ -21,9 +21,12 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
 - **Easy to read along.** The sentence is highlighted and the word is underlined. A tap on a word pauses the voice,
   and **Continue** goes back to the start of the sentence.
 - **Words and translations.** The offline dictionary finds base forms and expressions, such as *gave up* → *give up*.
-  A word or a selected phrase it lacks is looked up online in MyMemory; without a network a word is explained by its parts.
   Save words to a file or AnkiDroid. Type your own translation for what the dictionary lacks.
-- **Works offline.** Listen, read and look up words in the dictionary without a network, after the one-time downloads listed below.
+- **Offline at heart.** On a run, on a plane or in the metro, everything you need works on the phone itself: the voice, the text that
+  follows it, the dictionary and your saved words. Only the speech model and extra languages are downloaded, once.
+- **Online is a bonus.** With a network, the app also translates rare words and phrases that the dictionary lacks. This is on from the
+  start and can be turned off in Settings. Google Translate and ChatGPT are one tap away. No network? The book goes on, the dictionary
+  still answers, and many rare words are explained by their parts: *shirtless* is *shirt* and *-less*.
 
 ## Limits
 
