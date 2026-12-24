@@ -311,7 +311,7 @@ final class PlayerPlaceTest {
         // Play from there: nothing to hear, but not the end of the book either
         eq(false, p.play(there));
         eq(true, p.unreached(there + 30));
-        eq(true, p.unreached(p.ms()));   // the sound may end before the player has told that it is there
+        eq(true, p.unreached(PlayerPlace.ON_THE_WAY));   // the sound may end before the player has told that it is there
         eq(false, p.ended(there));
         p.failed();
         eq(at(2, LENGTH - 5_000), p.toSave(p.ms()));
@@ -346,7 +346,20 @@ final class PlayerPlaceTest {
         eq(false, p.unreached(there + 5_000));
         p.at(there + 5_000);
         eq(at(2, there + 5_000), p.toSave(p.ms()));
-        eq(false, p.unreached(p.ms()));
+        eq(false, p.unreached(PlayerPlace.ON_THE_WAY));
+        // Also when it comes to the very place at the true end
+        p = book(2, 90_000);
+        p.start(there);
+        eq(false, p.unreached(90_000));
+
+        // The buttons: nothing is there to go forward to, and back is to be heard
+        p = book(2, 90_000);
+        p.start(there);
+        eq(null, p.skip(there, there, 15_000, true));
+        eq(45_000L, p.skip(there, there, -15_000, true).ms());
+        eq(45_000L, p.skip(p.ms(), 0, -15_000, true).ms());   // after Play has failed: the player is gone
+        eq(at(2, 90_000), p.toSave(p.ms()));
+        eq(75_000L, p.skip(there, LENGTH, 15_000, false).ms());
 
         // Only measured differently: the end of the book is reached
         p = book(2, there + 500);

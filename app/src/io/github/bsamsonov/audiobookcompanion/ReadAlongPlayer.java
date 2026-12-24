@@ -79,6 +79,8 @@ final class ReadAlongPlayer {
     private int openGen;
     /** The file whose index is being built or read for the opening in progress; its answer opens the file at the place of that moment. */
     private Uri indexingUri;
+    /** The next index is to be built from the file, not taken from the cache. */
+    private boolean indexAnew;
     private final KeyedSerial worker = new KeyedSerial("mp3-index");
     /** The file in the player (or being prepared), the place in it and the jumps on their way. */
     private final PlayerPlace place = new PlayerPlace();
@@ -157,7 +159,7 @@ final class ReadAlongPlayer {
     boolean wanted() { return wantPlay; }
     boolean ended() { return place.ended(duration()); }
     /** The place is beyond the end of a file not all there; {@link #ms} may tell that end. */
-    boolean unreached() { return place.unreached(ms()); }
+    boolean unreached() { return place.unreached(settled() ? ms() : PlayerPlace.ON_THE_WAY); }
     /** See {@link PlayerPlace#moves}. */
     int moves() { return place.moves(); }
     /** See {@link PlayerPlace#jumps}. */
@@ -295,7 +297,8 @@ final class ReadAlongPlayer {
         Log.d(TAG, "seekBy " + delta + " file=" + file() + " ms=" + ms() + (pending == null ? "" : " waiting, "
                 + (pending.fromEnd ? "before the end of file " : "after the start of file ") + pending.file + ": " + pending.offset));
         if (place.add(delta)) return;
-        Relative r = Relative.skip(file(), ms(), duration(), delta, uris.size());
+        Relative r = place.skip(ms(), duration(), delta, unreached());
+        if (r == null) return;
         if (r.isDone()) seek(r.file, r.ms());
         else seekRelative(r);   // another file, or this one while its length is not known
     }
@@ -361,7 +364,9 @@ final class ReadAlongPlayer {
         return indexed != null && file() < uris.size() && uris.get(file()).equals(indexUri) ? indexed : null;
     }
 
+    /** Also the one kept on the disk: a file still being copied may have its whole size from the start. */
     private void forgetIndex() {
+        indexAnew = true;
         indexUri = null;
         indexed = null;
     }
@@ -380,10 +385,12 @@ final class ReadAlongPlayer {
         }
         int gen = openGen;
         indexingUri = uri;
+        boolean anew = indexAnew;
+        indexAnew = false;
         worker.execute(String.valueOf(key), () -> {
             Mp3Index ix = null;
             try {
-                ix = loadIndex(uri);
+                ix = loadIndex(uri, anew);
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "index: " + Trace.of(e));
             }
@@ -399,7 +406,9 @@ final class ReadAlongPlayer {
     }
 
     /** The index from the cache or built; null if it is not an MP3. Not on the main thread. */
-    Mp3Index loadIndex(Uri uri) throws IOException {
+    Mp3Index loadIndex(Uri uri) throws IOException { return loadIndex(uri, false); }
+
+    private Mp3Index loadIndex(Uri uri, boolean anew) throws IOException {
         try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uri, "r")) {
             if (afd == null) return null;
             FileChannel ch = new FileInputStream(afd.getFileDescriptor()).getChannel();   // closed with the descriptor
@@ -408,7 +417,7 @@ final class ReadAlongPlayer {
             long size = declared >= 0 ? Math.min(declared, ch.size() - start) : ch.size() - start;
             File dir = new File(app.getCacheDir(), "mp3index");
             File cached = new File(dir, hash(uri.toString()) + "-" + size + ".idx");
-            if (cached.isFile()) {
+            if (!anew && cached.isFile()) {
                 try (FileInputStream in = new FileInputStream(cached)) {
                     Mp3Index ix = Mp3Index.read(in);
                     if (ix != null && ix.audioEnd() <= size) return ix;

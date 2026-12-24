@@ -10,6 +10,8 @@ final class PlayerPlace {
     private static final long END_MS = 100;
     private static final long MOVED = -1;
     private static final long NONE = -1;
+    /** The player does not know its own place: it is on the way there, or gone. */
+    static final long ON_THE_WAY = -1;
 
     /** Where the book stood before a jump. */
     private record Stand(int file, long ms, boolean ended, long saved) {}
@@ -81,14 +83,14 @@ final class PlayerPlace {
         return length > 0 ? Math.min(ms, length) : ms;
     }
 
-    /** The place is beyond the end of what there is of the last file, and nothing was played from there: the end of the file is not the end of the book. */
+    /**
+     * The place is beyond the end of what there is of the last file, and nothing was played from there: the end of the file is not the end of
+     * the book. {@code here} may be {@link #ON_THE_WAY}.
+     */
     boolean unreached(long here) { return file == files - 1 && kept(here); }
 
-    /**
-     * False when the voice has gone on from the end of a short file: the player did not know its whole length, and that is the place then.
-     * While the player is on its way it does not tell its own place, and {@code here} is the one asked for.
-     */
-    private boolean kept(long here) { return shortEnd != NONE && (here == ms || here - shortEnd < FolderPlace.SAME_MS); }
+    /** False when the voice has gone on from the end of a short file: the player did not know its whole length, and that is the place then. */
+    private boolean kept(long here) { return shortEnd != NONE && here - shortEnd < FolderPlace.SAME_MS; }
 
     private long reached(long here) { return kept(here) ? ms : here; }
 
@@ -156,6 +158,15 @@ final class PlayerPlace {
         jumps++;
         pending = pending.by(delta);
         return true;
+    }
+
+    /**
+     * A jump of {@code delta} from here, see {@link Relative#skip}. From a place that is not reached: back from the end of what there is, and
+     * null for forward: there is nothing yet, and the place must not go back to that end.
+     */
+    Relative skip(long here, long length, long delta, boolean unreached) {
+        if (!unreached) return Relative.skip(file, here, length, delta, files);
+        return delta > 0 ? null : Relative.skip(file, shortEnd, shortEnd, delta, files);
     }
 
     /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */

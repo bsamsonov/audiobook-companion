@@ -1949,7 +1949,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The headset's and the buttons' skip over sentences. */
     private void skip(int direction) {
         refreshMap();   // the headset works behind a dark screen too, and nobody tells the screen of the changes then
-        if (!bookReady() || !Sentences.canSeek(loaded.map, loaded.sentences)) {
+        if (!bookReady() || !Sentences.canSeek(loaded.map, loaded.sentences) || player.unreached()) {
             player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
             return;
         }
