@@ -48,16 +48,13 @@ final class Troubles {
         files.computeIfPresent(file, (f, t) -> new Trouble(t.ms, SKIP_MS.length + 1, t.moves, t.why, false));
     }
 
-    /** Where to begin instead of this place. */
+    /**
+     * Where to begin instead of this place. Once sound was read after the damaged place, the place itself: it is after what was
+     * passed over, or that is tried again because the reader has chosen another place.
+     */
     long start(int file, long ms) {
         Trouble t = files.get(file);
-        return t == null || ms < t.ms - NEAR_MS || ms > t.ms + t.skip() ? ms : Math.max(ms, t.ms + t.skip());
-    }
-
-    /** The same, but a place passed over before is tried itself again once the reader has chosen another one. */
-    long start(int file, long ms, int moves) {
-        Trouble t = files.get(file);
-        return t != null && t.passed && t.moves != moves ? ms : start(file, ms);
+        return t == null || t.passed || ms < t.ms - NEAR_MS || ms > t.ms + t.skip() ? ms : Math.max(ms, t.ms + t.skip());
     }
 
     /** Sound was read after [from, to), which was passed over. A frame before the place is not passing over. */
@@ -70,6 +67,12 @@ final class Troubles {
             return List.copyOf(list);
         });
         files.computeIfPresent(file, (f, t) -> t.last() ? t : new Trouble(t.ms, t.count, moves, t.why, true));
+    }
+
+    /** The same, but the sound from {@code to} on was known before: a failure after that is another trouble. */
+    void reached(int file, long from, long to, int moves) {
+        skipped(file, from, to, moves);
+        files.remove(file);
     }
 
     /** This place, or the first one after it that is neither listened to nor passed over; null if there is none. */

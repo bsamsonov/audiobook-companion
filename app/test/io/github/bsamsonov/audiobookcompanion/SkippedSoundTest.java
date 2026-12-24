@@ -29,11 +29,13 @@ final class SkippedSoundTest {
             endOfFile(text);
             saved(text);
             listeningEnds(text);
+            afterTheSkip(text);
         }
         notConfirmed();
         wordsBeforeTheSkip();
         leadBack();
         chapters();
+        beforeTheSkip();
         System.out.println("SkippedSoundTest: OK");
     }
 
@@ -57,8 +59,8 @@ final class SkippedSoundTest {
 
     /** The place is tried until the failures there take listening so far. */
     private static void fail(Troubles t, long ms, long skip, int moves) {
-        for (int i = 0; i < 10 && t.start(0, ms, moves) < ms + skip; i++) t.failed(0, ms, moves, "bad");
-        eq(ms + skip, t.start(0, ms, moves));
+        for (int i = 0; i < 10 && t.start(0, ms) < ms + skip; i++) t.failed(0, ms, moves, "bad");
+        eq(ms + skip, t.start(0, ms));
     }
 
     /** Sound from 0 to the damaged place, then from past it. */
@@ -68,7 +70,7 @@ final class SkippedSoundTest {
         hear(run, 0, place, "It was a bright", 0);
         run.broken(place);
         fail(t, place, skip, 1);
-        run = new HeardRun(sound, 0, place, t.start(0, place, 1), -1);
+        run = new HeardRun(sound, 0, place, t.start(0, place), -1);
         hear(run, place + skip, 3_000, "cold day in April", place + skip);
         t.skipped(0, place, place + skip, 1);
         return sound;
@@ -89,11 +91,11 @@ final class SkippedSoundTest {
         // Another place chosen: it is tried again, the place itself first, and the failures count anew
         eq(at(0, 5_000), t.missing(sound, 0, 0, 2));
         eq(false, t.covers(sound, 0, 5_000, 2));
-        eq(5_000L, t.start(0, 5_000, 2));
+        eq(5_000L, t.start(0, 5_000));
         t.failed(0, 5_000, 2, "bad");
-        eq(5_000L, t.start(0, 5_000, 2));
+        eq(5_000L, t.start(0, 5_000));
         t.failed(0, 5_000, 2, "bad");
-        eq(5_500L, t.start(0, 5_000, 2));
+        eq(5_500L, t.start(0, 5_000));
         eq(false, t.gaveUp(0, 2));
     }
 
@@ -202,10 +204,10 @@ final class SkippedSoundTest {
             int tries = 0;
             for (Listened.Point p; (p = t.missing(sound, 0, 0, moves)) != null && p.file() == 0; ) {
                 if (++tries > 30) throw new AssertionError("again and again at " + p);
-                long from = p.ms(), start = t.start(0, from, moves), skip = t.nextSkip(0, from, moves);
+                long from = p.ms(), start = t.start(0, from), skip = t.nextSkip(0, from, moves);
                 long passed = HeardRun.passedOver(sound, 0, from, start, skip);
                 if (passed >= 0) {
-                    t.skipped(0, from, passed, moves);
+                    t.reached(0, from, passed, moves);
                     continue;
                 }
                 eq(false, HeardRun.nothingAfter(sound, 0, from, start, LENGTH));
@@ -234,13 +236,53 @@ final class SkippedSoundTest {
         }
     }
 
+    /** The skip ended at a stretch heard before: the sound after that stretch is nearer than the skip was to reach, and not passed over. */
+    private static void afterTheSkip(boolean text) {
+        Listened<?> sound = book(text);
+        hear(new HeardRun(sound, 0, 30_000, -1), 30_000, 17_000, "The hallway smelt", 30_000);
+        Troubles t = new Troubles();
+        fail(t, 20_000, 30_000, 1);
+        t.reached(0, 20_000, HeardRun.passedOver(sound, 0, 20_000, t.start(0, 20_000), Long.MAX_VALUE), 1);
+        eq(at(0, 47_000), t.missing(sound, 0, 20_000, 1));
+        eq(47_000L, t.start(0, 47_000));
+        eq(false, HeardRun.nothingAfter(sound, 0, 47_000, t.start(0, 47_000), 50_100));
+        // Damaged there too: another trouble, with all its tries
+        for (int i = 0; i < 5; i++) t.failed(0, 47_000, 1, "bad");
+        eq(false, t.gaveUp(0, 1));
+        eq(77_000L, t.start(0, 47_000));
+    }
+
+    /** Nothing but a skip from the likely place of the word to the next words found: it is looked for before the skip. */
+    private static void beforeTheSkip() {
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < 600; i++) words.append("w").append((char) ('a' + i / 26)).append((char) ('a' + i % 26)).append(' ');
+        String all = words.toString();
+        LiveMap map = new LiveMap(new BookWords(List.of(all)), "Book", List.of("a.mp3"), new long[]{10});
+        map.setDuration(0, LENGTH);
+        hear(new HeardRun(map, 0, 0, -1), 0, 4_000, all.substring(0, 40), 0);
+        hear(new HeardRun(map, 0, 50_000, -1), 50_000, 4_000, all.substring(560 * 4, 570 * 4), 50_000);
+        int word = 400;
+        Listened.Point likely = map.guess(word, map::duration);
+        eq(true, likely.ms() > 10_000 && likely.ms() < 40_000);
+        Troubles t = new Troubles();
+        t.skipped(0, likely.ms() - 1_000, 50_000, 1);
+        eq(at(0, 4_000), map.guess(word, map::duration, p -> t.past(map, p, 1)));
+        eq(at(0, 4_000), new ChapterSearch(map, new int[]{word}).next(0, 0, f -> false, p -> t.past(map, p, 1)).from());
+        eq(likely, map.guess(word, map::duration, p -> t.past(map, p, 2)));
+        // Nothing but the skip is left: not done for ever, another place chosen lets it be tried
+        t.skipped(0, 4_000, 50_000, 1);
+        ChapterSearch search = new ChapterSearch(map, new int[]{word});
+        eq(true, search.next(0, 0, f -> false, p -> t.past(map, p, 1)) == null);
+        eq(likely, search.next(0, 0, f -> false, p -> t.past(map, p, 2)).from());
+    }
+
     /** Until sound is read past the place, the rules of the tries are as before. */
     private static void notConfirmed() {
         Troubles t = new Troubles();
         Listened<?> sound = book(false);
         fail(t, 5_000, 2_000, 1);
         eq(at(0, 5_000), t.missing(sound, 0, 5_000, 1));
-        eq(7_000L, t.start(0, 5_000, 2));
+        eq(7_000L, t.start(0, 5_000));
     }
 
     /** A book without a text: listening began before the voice, and the words must not reach back into the skip. */

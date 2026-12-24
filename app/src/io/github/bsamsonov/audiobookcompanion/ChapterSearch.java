@@ -81,16 +81,13 @@ final class ChapterSearch {
                 int i = ahead + k < words.length ? ahead + k : words.length - 1 - k;
                 if (probes[i] >= limit) continue;
                 // Neither changes once it is so, unless words are given up: later the map only knows more
-                Listened.Point from = live.timeOf(words[i]) != null ? null : live.guess(words[i], live::duration);
+                Listened.Point from = live.timeOf(words[i]) != null ? null : live.guess(words[i], live::duration, past);
                 if (from == null) {
-                    probes[i] = DONE;
+                    // Nothing but what was passed over is left: it may be tried another time
+                    if (live.timeOf(words[i]) != null || live.guess(words[i], live::duration) == null) probes[i] = DONE;
                     continue;
                 }
                 from = fileStart(words[i], from, broken, past);
-                Listened.Point round = past.apply(from);
-                // Not counted and not done: another time it may be tried
-                if (round == null || !round.equals(from) && !live.fits(words[i], round)) continue;
-                from = round;
                 if (broken.test(from.file())) continue;
                 probes[i]++;
                 return new Target(words[i], from);

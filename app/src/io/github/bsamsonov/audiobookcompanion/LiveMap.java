@@ -275,7 +275,10 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
      * Where to look for the word, by its place among the words already found and the sizes of the files. null: there is nothing
      * left to listen to between the words found around it. length: of a file, 0 if it is not known; must be quick.
      */
-    synchronized Point guess(int word, java.util.function.IntToLongFunction length) {
+    Point guess(int word, java.util.function.IntToLongFunction length) { return guess(word, length, p -> p); }
+
+    /** past: a place itself, or the first one after it where listening makes sense, null if there is none. */
+    synchronized Point guess(int word, java.util.function.IntToLongFunction length, java.util.function.UnaryOperator<Point> past) {
         double lowAt = 0, highAt = 0;
         for (long size : sizes) highAt += size;
         int low = 0, high = book.size();
@@ -325,13 +328,15 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
             ms = after.ms();
         }
         // Tried here before, and nothing was found
-        Point p = file < files() ? missing(file, ms) : null;
+        Point p = file < files() ? past(missing(file, ms), past) : null;
         if (p == null || next != null && (p.file() > next.file || p.file() == next.file && p.ms() >= next.from)) {
-            p = missing(after.file(), after.ms());
+            p = past(missing(after.file(), after.ms()), past);
             if (p == null || next != null && (p.file() > next.file || p.file() == next.file && p.ms() >= next.from)) return null;
         }
         return p;
     }
+
+    private static Point past(Point p, java.util.function.UnaryOperator<Point> past) { return p == null ? null : past.apply(p); }
 
     private double at(int file, long ms, java.util.function.IntToLongFunction length) {
         double x = 0;

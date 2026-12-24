@@ -536,11 +536,7 @@ final class MapMaker {
         long start = SystemClock.elapsedRealtime();
         for (int probe = 0; ; probe++) {
             LiveMap.Point p = j.live.timeOf(s.word);
-            LiveMap.Point at = p != null || probe == PROBES || search != s ? null : guess(j, s.word);
-            if (at != null) {   // round what was passed over, if the word may be there
-                LiveMap.Point round = j.troubles.past(j.sound, at, moves);
-                at = round == null || !round.equals(at) && !j.live.fits(s.word, round) ? null : round;
-            }
+            LiveMap.Point at = p != null || probe == PROBES || search != s ? null : guess(j, s.word, moves);
             if (at == null) {
                 Log.d(TAG, "search result " + p + " after " + probe + " probes, " + (SystemClock.elapsedRealtime() - start) + " ms");
                 return p;
@@ -550,14 +546,14 @@ final class MapMaker {
     }
 
     /** The lengths of the files are read outside the lock of the map: the screen asks it all the time. */
-    private LiveMap.Point guess(Job j, int word) {
+    private LiveMap.Point guess(Job j, int word, int moves) {
         for (;;) {
             int[] unknown = {-1};
             LiveMap.Point p = j.live.guess(word, f -> {
                 long ms = j.sound.duration(f);
                 if (ms <= 0 && !j.measured.contains(f)) unknown[0] = f;
                 return ms;
-            });
+            }, at -> j.troubles.past(j.sound, at, moves));
             if (unknown[0] < 0) return p;
             length(j, unknown[0]);
         }
@@ -575,13 +571,13 @@ final class MapMaker {
         int file = from.file();
         heardTo = from.ms();
         boolean chapter = task.kind == Kind.CHAPTER;
-        long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms(), moves) : from.ms();   // past a damaged place
+        long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
         Mp3Index ix = player.loadIndex(j.uris.get(file));
         long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
         long passedTo = HeardRun.passedOver(j.sound, file, from.ms(), start, j.troubles.nextSkip(file, from.ms(), moves));
         if (passedTo >= 0) {   // the sound after it was read before
-            j.troubles.skipped(file, from.ms(), passedTo, moves);
+            j.troubles.reached(file, from.ms(), passedTo, moves);
             changed();
             return;
         }
@@ -609,6 +605,8 @@ final class MapMaker {
                     if (afd == null) throw new IOException("no file descriptor");
                     int frame = SoundReader.startFrame(afd, ix, Math.min(start, ix.durationMs()));
                     base[0] = ix.timeMs(frame);
+                    // No frame to open from at the place itself, only after it
+                    if (skipped) start = Math.max(start, base[0]);
                     extractor.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + ix.offset(frame), ix.audioEnd() - ix.offset(frame));
                 }
             } else {
