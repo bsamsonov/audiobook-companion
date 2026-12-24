@@ -323,7 +323,7 @@ final class SpeechModel {
                     stream.acceptWaveform(mono, rate);
                     recognizer.decode(stream);
                     OfflineRecognizerResult result = recognizer.getResult(stream);
-                    return new Heard(result.getTokens(), result.getTimestamps(), result.getText());
+                    return new Heard(HeardBytes.decoded(result.getTokens()), result.getTimestamps(), result.getText());
                 } finally {
                     stream.release();
                 }

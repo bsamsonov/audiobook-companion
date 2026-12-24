@@ -6,6 +6,11 @@
 - Without a network or an answer the card shows the parts of the word: `shirt` and `-less` for `shirtless`. A meaning of a part can be saved.
 - The dictionary finds more words written another way: `lookin'` as `look`, `aluminum` as `aluminium`.
 
+## 0.5.6 (2026-12-24)
+
+- Books with audio only: letters like é, ô and ç, the sign ° and some dashes are shown as they are. Before, the text had codes in their place, “caf<0xC3><0xA9>”. Books already recognized are corrected when they are opened.
+- Books with a text: words with such letters are matched to the sound too.
+
 ## 0.5.5 (2026-12-24)
 
 - Books of stories with audio only: when the chapters of each story count from one, the contents show them inside the story, “The Finder” and under it “1. In The Dark Time”. A story can be folded.
