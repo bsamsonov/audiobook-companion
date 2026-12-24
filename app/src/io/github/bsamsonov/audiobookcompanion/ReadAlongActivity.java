@@ -1008,7 +1008,7 @@ public class ReadAlongActivity extends ThemedActivity {
         grown = true;
         coverMoves = -1;
         cover.setVisibility(View.GONE);
-        wasAt = null;
+        wayBack.forget();
         title.setText(l.title);
         chapterBlock = KEEP;
         updateChapter(-1);
@@ -1261,7 +1261,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final long REMAKE_MS = 60_000, REMAKE_NEAR_MS = 5000, REMAKE_COVERED_MS = 1000;
     /** Remaking takes no more than one part in so many of the time. */
     private static final int REMAKE_SHARE = 10;
-    private static final long BACK_FROM_MS = 60_000, BACK_SHOWN_MS = 30_000;
 
     private record Assembled(HeardBook text, Sentences sentences) {}
     /** Made on the worker, waits for a quiet moment. */
@@ -1273,9 +1272,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** {@link ReadAlongPlayer#moves} at the last look at the cover: after a jump the screen must be full at once. */
     private int coverMoves = -1;
     private long uncoveredSince;
-    /** {file, ms} before the last jump, offered until the moment. */
-    private long[] wasAt;
-    private long wasUntil;
+    private final WayBack wayBack = new WayBack();
 
     private Assembled assemble(Loaded l) {
         long[] durations = new long[l.names.size()];
@@ -1439,16 +1436,12 @@ public class ReadAlongActivity extends ThemedActivity {
         Position goal = loaded.heardBook.place((int) at[0], at[1]);
         seekTo(at, play, goal);
         showHeading(goal.block);
-        if (from[0] != at[0] || Math.abs(from[1] - at[1]) > BACK_FROM_MS) {
-            wasAt = from;
-            wasUntil = android.os.SystemClock.elapsedRealtime() + BACK_SHOWN_MS;
-        }
+        wayBack.jumped(from, at, android.os.SystemClock.elapsedRealtime());
         updateWasHere();
     }
 
     private void goBack() {
-        long[] at = wasAt;
-        wasAt = null;
+        long[] at = wayBack.take();
         updateWasHere();
         if (at == null || !bookReady() || loaded.heardBook == null) return;
         list.smoothScrollBy(0, 0);
@@ -1458,8 +1451,7 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void updateWasHere() {
-        if (wasAt != null && android.os.SystemClock.elapsedRealtime() > wasUntil) wasAt = null;
-        int v = wasAt != null && autoScroll && !card.isOpen() ? View.VISIBLE : View.GONE;
+        int v = wayBack.offered(android.os.SystemClock.elapsedRealtime()) && autoScroll && !card.isOpen() ? View.VISIBLE : View.GONE;
         if (v != wasHere.getVisibility()) wasHere.setVisibility(v);
     }
 
