@@ -838,7 +838,7 @@ public class ReadAlongActivity extends ThemedActivity {
             l.folder = BookDocuments.name(cr, tree);
             documents = BookDocuments.children(cr, tree);
         } catch (IOException | RuntimeException e) {
-            if (BookDocuments.missing(e)) throw new BookDocuments.MissingFolderException(e);
+            if (FolderAnswers.missing(e)) throw new BookDocuments.MissingFolderException(e);
             throw e;
         }
         if (checkLibrary && BookDocuments.folderKind(cr, tree, documents) == BookDocuments.FolderKind.LIBRARY) return null;

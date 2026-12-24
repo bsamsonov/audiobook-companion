@@ -107,13 +107,12 @@ final class LibraryScanner {
             LibraryCatalog.Identity id = BookDocuments.identity(access.toString());
             if (id == null || id.equals(rootId) || books.containsKey(id)) continue;
             try {
-                try {
-                    add(books, access, null, saved, now, discovered);
-                } catch (BookDocuments.MissingFolderException e) {
-                    if (id.equals(currentId) || libraryFolders.contains(id)) throw e;
-                    if (missing.add(id)) Log.i(TAG, "a granted folder is missing");
-                }
+                add(books, access, null, saved, now, discovered);
             } catch (IOException | RuntimeException e) {
+                if (FolderAnswers.outlived(e, id, currentId, libraryFolders)) {
+                    if (missing.add(id)) Log.i(TAG, "a granted folder is missing");
+                    continue;
+                }
                 Log.w(TAG, "cannot scan granted folder: " + Trace.of(e));
                 partial = true;
             }

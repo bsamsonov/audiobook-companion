@@ -93,22 +93,11 @@ final class BookDocuments {
         }
     }
 
-    /** Whether the folder is still there, as far as the grants of the app let it see. An unclear answer counts as yes: nothing moves. */
     private static boolean exists(ContentResolver cr, LibraryCatalog.Identity folder) {
-        for (UriPermission permission : cr.getPersistedUriPermissions()) {
-            LibraryCatalog.Identity grant = identity(permission.getUri().toString());
-            if (!permission.isReadPermission() || grant == null
-                    || !folder.equals(grant) && !LibraryCatalog.inside(folder, grant)) continue;
-            try {
-                name(cr, document(permission.getUri(), folder.documentId()));
-                return true;
-            } catch (IOException | RuntimeException e) {
-                // Only a folder inside the granted one is refused for being missing.
-                boolean refused = e instanceof SecurityException && !folder.equals(grant);
-                if (!refused && !missing(e)) return true;
-            }
-        }
-        return false;
+        List<UriPermission> permissions = cr.getPersistedUriPermissions();
+        List<LibraryCatalog.Identity> grants = new ArrayList<>();
+        for (UriPermission p : permissions) grants.add(p.isReadPermission() ? identity(p.getUri().toString()) : null);
+        return FolderAnswers.exists(folder, grants, i -> name(cr, document(permissions.get(i).getUri(), folder.documentId())));
     }
 
     static Uri document(Uri access, String id) {
@@ -131,15 +120,6 @@ final class BookDocuments {
             throw e;
         }
         throw new IOException("Cannot read the folder name");
-    }
-
-    /** The provider says that the folder is not there; from another process its exception may arrive only as the text of another one. */
-    static boolean missing(Throwable e) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof MissingFolderException || cause instanceof FileNotFoundException
-                    || String.valueOf(cause.getMessage()).contains("java.io.FileNotFoundException")) return true;
-        }
-        return false;
     }
 
     private static void checkQuery(Cursor c) throws IOException {
