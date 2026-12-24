@@ -25,7 +25,7 @@ final class TextChangeTest {
         eq(expected, TextChange.changed(opened, files, AUDIO));
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         changed(false, BOOK, folder(BOOK));
         changed(false, null, folder());
         changed(false, null, folder(file("cover.jpg", 1, 1), file("readalong.map.tsv", 1, 1), file("book.sync.tsv", 1, 1)));
@@ -98,7 +98,7 @@ final class TextChangeTest {
         return heard;
     }
 
-    private static void heard() {
+    private static void heard() throws Exception {
         // The words heard before the text came give it a map at once
         LiveMap empty = map(TEXT), made = TextChange.withHeard(empty, heard(TEXT, 350), map(TEXT));
         eq(350, made.snapshot().size());
@@ -112,5 +112,9 @@ final class TextChangeTest {
         eq(empty, TextChange.withHeard(empty, heard(TEXT, 0), map(TEXT)));
         eq(empty, TextChange.withHeard(empty, heard(OTHER, 350), map(TEXT)));
         eq(empty, TextChange.withHeard(empty, heard(OTHER, 100), map(TEXT)));
+        // Another book again, with a quotation from this one: 30 words of 380 are not enough, 80 of 380 are
+        String all = OTHER.substring(0, OTHER.indexOf(OTHER.split(" ")[350])), some = OTHER.substring(0, OTHER.indexOf(OTHER.split(" ")[300]));
+        eq(empty, TextChange.withHeard(empty, heard(all + TEXT, 380), map(TEXT)));
+        eq(80, TextChange.withHeard(empty, heard(some + TEXT, 380), map(TEXT)).snapshot().size());
     }
 }

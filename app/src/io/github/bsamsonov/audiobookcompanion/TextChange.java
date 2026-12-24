@@ -1,5 +1,8 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,12 +62,14 @@ final class TextChange {
     }
 
     /**
-     * The map for a text that has just come to the book: the one kept for it, or one made of the words heard without a text if they
-     * reach further and belong to it. empty: a map of the same text with nothing in it.
+     * The map for a text that has just come to the book: the one kept for it, with the words heard without a text where it knows
+     * nothing; or only the one kept if the words do not belong to the text. empty: a map of the same text with nothing in it.
      */
-    static LiveMap withHeard(LiveMap kept, HeardText heard, LiveMap empty) {
-        if (heard.covered() <= kept.covered()) return kept;
-        heard.into(empty);
-        return empty.snapshot().size() == 0 || !AddedText.belongs(heard, empty) ? kept : empty;
+    static LiveMap withHeard(LiveMap kept, HeardText heard, LiveMap empty) throws IOException {
+        ByteArrayOutputStream copy = new ByteArrayOutputStream();
+        kept.write(copy);
+        empty.read(new ByteArrayInputStream(copy.toByteArray()));
+        for (int f = 0; f < heard.files(); f++) if (empty.duration(f) == 0) empty.setDuration(f, heard.duration(f));
+        return !heard.fill(empty) || empty.snapshot().size() == 0 || !AddedText.belongs(heard, empty) ? kept : empty;
     }
 }

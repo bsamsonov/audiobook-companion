@@ -157,20 +157,43 @@ final class HeardText extends Listened<HeardText.Stretch> {
             parts = snapshot();
         }
         if (parts.isEmpty()) live.rebuild();
-        for (Part part : parts) {
-            MapRun run = live.run(part.file, part.from);
-            LiveMap.Stretch stretch = live.begin(part.file, part.from);
-            HeardWords piece = new HeardWords();
-            for (Word word : part.words) {
-                piece.add(live.book().id(word.text), word.start);
-                if (piece.size == 60) {
-                    run.add(piece);
-                    piece.size = 0;
-                }
+        for (Part part : parts) find(part.words, live, part.file, part.from, part.to, part.toEnd);
+    }
+
+    private static void find(List<Word> words, LiveMap live, int file, long from, long to, boolean toEnd) {
+        MapRun run = live.run(file, from);
+        LiveMap.Stretch stretch = live.begin(file, from);
+        HeardWords piece = new HeardWords();
+        for (Word word : words) {
+            piece.add(live.book().id(word.text), word.start);
+            if (piece.size == 60) {
+                run.add(piece);
+                piece.size = 0;
             }
-            if (piece.size > 0) run.add(piece);
-            live.update(stretch, run, part.to, part.toEnd);
         }
+        if (piece.size > 0) run.add(piece);
+        live.update(stretch, run, to, toEnd);
+    }
+
+    /**
+     * The same for a map that knows some of the sound: only what is missing in it is taken from here, as if it was listened to now.
+     * False if nothing is missing.
+     */
+    boolean fill(LiveMap live) {
+        boolean filled = false;
+        for (Part part : snapshot()) {
+            long ms = part.from;
+            for (;;) {
+                Point gap = live.missing(part.file, ms);
+                if (gap == null || gap.file() != part.file || gap.ms() >= part.to) break;
+                long next = live.nextFrom(part.file, gap.ms()), to = Math.min(next, part.to);
+                find(part.words.stream().filter(word -> word.start >= gap.ms() && word.start < to).toList(),
+                        live, part.file, gap.ms(), to, part.toEnd && next == Long.MAX_VALUE);
+                filled = true;
+                ms = to;
+            }
+        }
+        return filled;
     }
 
     @Override String head() { return "#heard\t1"; }
