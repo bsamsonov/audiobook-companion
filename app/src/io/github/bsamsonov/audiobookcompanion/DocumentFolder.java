@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static android.provider.DocumentsContract.Document.*;
 
@@ -22,6 +23,8 @@ final class DocumentFolder implements FolderCopy.Folder {
     private final List<String> audio;
     /** The text file the book was read from, as it was then; null if there was none. */
     volatile BookDocuments.Document text;
+    /** {@link #text} is our copy of the added text: see {@link #own}. */
+    private volatile boolean own;
 
     /** audio: the names of the audio files of the book. */
     DocumentFolder(ContentResolver cr, Uri tree, List<String> audio, BookDocuments.Document text) {
@@ -31,12 +34,27 @@ final class DocumentFolder implements FolderCopy.Folder {
         this.text = text;
     }
 
+    /** The book is read with the added text, and this is its copy in the folder; null if it is not there. */
+    void own(FolderCopy.Document copy) {
+        own = copy != null;
+        text = copy == null ? null : copy.file();
+    }
+
+    /** The files that tell whether the text of the book is another one now. */
+    List<FolderCopy.Document> relevant(List<FolderCopy.Document> files) {
+        return own ? TextChange.withoutOtherTexts(text, files) : files;
+    }
+
     private Uri uri(String id) { return BookDocuments.document(tree, id); }
+
+    static List<FolderCopy.Document> listed(List<BookDocuments.Document> documents) {
+        return documents.stream().map(d -> new FolderCopy.Document(d.id(), d.name(), d.mime(), d.modified(), d.size())).collect(Collectors.toList());
+    }
 
     @Override public List<FolderCopy.Document> list() throws IOException {
         try {
             List<FolderCopy.Document> files = new ArrayList<>();
-            for (var d : BookDocuments.children(cr, tree)) files.add(new FolderCopy.Document(d.id(), d.name(), d.mime(), d.modified(), d.size()));
+            files.addAll(listed(BookDocuments.children(cr, tree)));
             // The audio is there at least; some providers answer with nothing when they cannot read the folder.
             if (files.isEmpty()) throw new IOException("The folder of the book is empty");
             return files;
@@ -44,10 +62,28 @@ final class DocumentFolder implements FolderCopy.Folder {
     }
 
     @Override public boolean whole(List<FolderCopy.Document> files) {
-        return TextChange.whole(text, files, audio);
+        return TextChange.whole(text, relevant(files), audio);
     }
 
-    @Override public boolean sameText(List<FolderCopy.Document> files) { return !TextChange.changed(text, files, audio); }
+    @Override public boolean sameText(List<FolderCopy.Document> files) { return !TextChange.changed(text, relevant(files), audio); }
+
+    @Override public boolean allAudio(List<FolderCopy.Document> files) { return TextChange.allAudio(files, audio); }
+
+    @Override public InputStream open(String id) throws IOException {
+        try {
+            InputStream in = cr.openInputStream(uri(id));
+            if (in == null) throw new IOException("Cannot read the document");
+            return in;
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
+
+    @Override public void fill(String id, InputStream from) throws IOException {
+        try (OutputStream out = cr.openOutputStream(uri(id), "wt")) {
+            if (out == null) throw new IOException("Cannot write the document");
+            byte[] piece = new byte[1 << 16];
+            for (int n; (n = from.read(piece)) != -1;) out.write(piece, 0, n);
+        } catch (RuntimeException e) { throw new IOException(e); }
+    }
 
     @Override public byte[] read(String id) throws IOException {
         try (InputStream in = cr.openInputStream(uri(id))) {

@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The text file of an open book may be added to its folder, deleted or replaced by another one. The book is read again then, and
@@ -36,6 +37,20 @@ final class TextChange {
             there |= opened != null && same(opened, file);
         }
         return !there;
+    }
+
+    static boolean allAudio(List<FolderCopy.Document> listed, List<String> audio) {
+        Set<String> names = new HashSet<>();
+        for (var d : listed) names.add(d.name());
+        return names.containsAll(audio);
+    }
+
+    /**
+     * For a book read with the added text, which has its copy in the folder (opened): another text put beside the copy does not
+     * take its place, so it is no change.
+     */
+    static List<FolderCopy.Document> withoutOtherTexts(BookDocuments.Document opened, List<FolderCopy.Document> listed) {
+        return listed.stream().filter(d -> BookDocuments.textRank(d.file()) == 99 || opened != null && d.name().equals(opened.name())).collect(Collectors.toList());
     }
 
     /**

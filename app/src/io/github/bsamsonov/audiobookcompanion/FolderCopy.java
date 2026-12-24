@@ -2,9 +2,11 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,6 +31,17 @@ final class FolderCopy {
         default boolean whole(List<Document> files) { return true; }
         /** Whether the text in this list is the one the book was read with. */
         default boolean sameText(List<Document> files) { return true; }
+        /** Whether all the audio of the book is in this list, whatever the text is now. */
+        default boolean allAudio(List<Document> files) { return whole(files); }
+        /** A document piece by piece: the text of a book may be tens of megabytes. */
+        default InputStream open(String id) throws IOException { return new ByteArrayInputStream(read(id)); }
+        /** Writes a document from a stream, in place of what it had. */
+        default void fill(String id, InputStream from) throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] piece = new byte[1 << 16];
+            for (int n; (n = from.read(piece)) != -1;) bytes.write(piece, 0, n);
+            write(id, bytes.toByteArray());
+        }
     }
 
     /** mime: null, modified: 0 and size: -1 if not known. */
@@ -131,7 +144,7 @@ final class FolderCopy {
     }
 
     static boolean ownName(String name) {
-        return name.matches("(?i)readalong\\.(heard|map|place)(\\.tmp)?( \\(\\d+\\))?\\.tsv( \\(\\d+\\))?");
+        return name.matches("(?i)readalong\\.(heard|map|place|text)(\\.tmp)?( \\(\\d+\\))?\\.tsv( \\(\\d+\\))?");
     }
 
     private static Copy of(Kind kind) { return new Copy(kind, null, 0); }
@@ -251,7 +264,7 @@ final class FolderCopy {
         legacyMark.delete();
     }
 
-    private static void writeFile(File file, File tmp, byte[] bytes) throws IOException {
+    static void writeFile(File file, File tmp, byte[] bytes) throws IOException {
         File dir = file.getParentFile(), tempDir = tmp.getParentFile();
         try {
             if (!dir.isDirectory() && !dir.mkdirs() || !tempDir.isDirectory() && !tempDir.mkdirs()) throw new IOException("no folder");
