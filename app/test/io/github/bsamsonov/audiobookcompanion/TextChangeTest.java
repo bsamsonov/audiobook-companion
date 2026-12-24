@@ -101,6 +101,13 @@ final class TextChangeTest {
         again(false, true, own, BOOK, folder(BOOK));
         again(false, false, own, BOOK, folder(BOOK, sync));
 
+        // Another map has come beside the one in use, or in its place
+        BookDocuments.Document newer = file("newer.sync.tsv", 1, 1);
+        again(false, true, same, BOOK, folder(BOOK, newer));
+        again(true, false, same, BOOK, folder(BOOK, newer));
+        again(false, true, same, BOOK, folder(file("book.epub", 101, 6000), sync, newer));
+        again(true, true, same, BOOK, folder(file("book.epub", 101, 6000), sync));
+
         // The top of a new text is not named as the chapter of a voice that is far in the book
         eq(7, Chapters.named(7, true, 1, 0, 0));
         eq(-1, Chapters.named(-1, true, 1, 0, 0));
@@ -155,5 +162,24 @@ final class TextChangeTest {
         String all = OTHER.substring(0, OTHER.indexOf(OTHER.split(" ")[350])), some = OTHER.substring(0, OTHER.indexOf(OTHER.split(" ")[300]));
         eq(empty, TextChange.withHeard(empty, heard(all + TEXT, 380), map(TEXT)));
         eq(80, TextChange.withHeard(empty, heard(some + TEXT, 380), map(TEXT)).snapshot().size());
+
+        // Only the words added to the map tell whether they belong to the text, not those it has already
+        LiveMap known = TextChange.withHeard(map(TEXT), heard(TEXT, 100), map(TEXT));
+        for (int strange : new int[]{250, 300}) {
+            String wrong = TEXT.substring(0, TEXT.indexOf(TEXT.split(" ")[100])) + OTHER;
+            eq(known, TextChange.withHeard(known, heard(wrong, 100 + strange), map(TEXT)));
+        }
+        // A long foreword, not in the book, is in the map as listened to; what comes after it is all of the book
+        LiveMap foreword = map(TEXT);
+        foreword.update(foreword.begin(0, 0), foreword.run(0, 0), 1500 * 300L, false);
+        HeardText all1750 = heard(text("other", 1500) + TEXT, 1750);
+        eq(250, TextChange.withHeard(foreword, all1750, map(TEXT)).snapshot().size());
+        // The last word is put a little later than the end of what was listened to
+        HeardText late = new HeardText("Book", AUDIO, new long[]{10, 10});
+        List<HeardText.Word> words = new ArrayList<>();
+        String[] first = TEXT.split(" ");
+        for (int i = 0; i < 100; i++) words.add(new HeardText.Word("", first[i], "", i * 300L + (i == 99 ? 400 : 0), i * 300L + 500, i * 300L + 500));
+        late.add(late.begin(0, 0), words, 100 * 300L, false);
+        eq(100, TextChange.withHeard(map(TEXT), late, map(TEXT)).snapshot().size());
     }
 }

@@ -177,10 +177,10 @@ final class HeardText extends Listened<HeardText.Stretch> {
 
     /**
      * The same for a map that knows some of the sound: only what is missing in it is taken from here, as if it was listened to now.
-     * False if nothing is missing.
+     * Returns how many words were taken, -1 if nothing is missing.
      */
-    boolean fill(LiveMap live) {
-        boolean filled = false;
+    int fill(LiveMap live) {
+        int taken = -1;
         for (Part part : snapshot()) {
             long ms = part.from;
             for (;;) {
@@ -188,13 +188,14 @@ final class HeardText extends Listened<HeardText.Stretch> {
                 if (gap == null || gap.file() != part.file || gap.ms() >= part.to) break;
                 long next = live.nextFrom(part.file, gap.ms()), to = Math.min(next, part.to);
                 List<Word> words = new ArrayList<>();
-                for (Word word : part.words) if (word.start >= gap.ms() && word.start < to) words.add(word);
+                // The last word may begin a little after the end of what was listened to
+                for (Word word : part.words) if (word.start >= gap.ms() && (word.start < to || to == part.to)) words.add(word);
                 find(words, live, part.file, gap.ms(), to, part.toEnd && next == Long.MAX_VALUE);
-                filled = true;
+                taken = Math.max(taken, 0) + words.size();
                 ms = to;
             }
         }
-        return filled;
+        return taken;
     }
 
     @Override String head() { return "#heard\t1"; }

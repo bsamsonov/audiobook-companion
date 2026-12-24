@@ -81,9 +81,11 @@ final class AddedText {
 
     /** Whether the text may be the one that is read aloud. While little has been heard, any text may be. */
     static boolean belongs(HeardText heard, LiveMap live) {
-        int said = heard.wordCount();
-        return said <= ENOUGH_WORDS || live.snapshot().size() * 100L >= said * (long) FOUND_PERCENT;
+        return belong(heard.wordCount(), live.snapshot().size());
     }
+
+    /** The same for so many words heard, of which so many are found in the text. */
+    static boolean belong(int said, int found) { return said <= ENOUGH_WORDS || found * 100L >= said * (long) FOUND_PERCENT; }
 
     /**
      * The map of a text that is being added. file: where the map of the book is kept. If the book had this text before, what was

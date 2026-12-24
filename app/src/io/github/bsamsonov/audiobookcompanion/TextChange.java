@@ -45,10 +45,10 @@ final class TextChange {
     static boolean readAgain(ReadyMap ready, boolean playing, BookDocuments.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
         Set<String> names = new HashSet<>();
         for (var d : listed) names.add(d.name());
-        if (ready != null && ready.gone(names, audio, playing)) return true;
-        // A map that is in the folder but not in use may be good for the new text, and what order it has is not known yet
-        boolean stops = playing && (ready == null ? listed.stream().anyMatch(d -> BookDocuments.sync(d.file())) : ready.ownOrder());
-        return !stops && changed(opened, listed, audio);
+        // A map that is in the folder but not in use may be good for the book read again, and what order it has is not known yet
+        boolean unknown = listed.stream().anyMatch(d -> BookDocuments.sync(d.file()) && (ready == null || !d.name().equals(ready.name())));
+        if (playing && (unknown || ready != null && ready.ownOrder())) return false;
+        return ready != null && ready.gone(names, audio, playing) || changed(opened, listed, audio);
     }
 
     /**
@@ -86,13 +86,14 @@ final class TextChange {
 
     /**
      * The map for a text that has just come to the book: the one kept for it, with the words heard without a text where it knows
-     * nothing; or only the one kept if the words do not belong to the text. empty: a map of the same text with nothing in it.
+     * nothing; or only the one kept if those words do not belong to the text. empty: a map of the same text with nothing in it.
      */
     static LiveMap withHeard(LiveMap kept, HeardText heard, LiveMap empty) throws IOException {
         ByteArrayOutputStream copy = new ByteArrayOutputStream();
         kept.write(copy);
         empty.read(new ByteArrayInputStream(copy.toByteArray()));
         for (int f = 0; f < heard.files(); f++) if (empty.duration(f) == 0) empty.setDuration(f, heard.duration(f));
-        return !heard.fill(empty) || empty.snapshot().size() == 0 || !AddedText.belongs(heard, empty) ? kept : empty;
+        int before = empty.snapshot().size(), taken = heard.fill(empty), found = empty.snapshot().size() - before;
+        return found > 0 && AddedText.belong(taken, found) ? empty : kept;
     }
 }
