@@ -106,6 +106,9 @@ final class Mp3Index {
         return Math.min(frame, end - MIN_FRAMES);
     }
 
+    /** The start of the run the player is given for the time. */
+    long runStartMs(long ms) { return offsets.length == 0 ? 0 : timeMs(runStart(startFrame(ms))); }
+
     private static final int NEAR_FRAMES = 8;
 
     /**

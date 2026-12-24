@@ -563,16 +563,22 @@ final class MapMaker {
      * Listens from the place on, not further than the next stretch listened to before: for the voice while {@link #goOn} says so,
      * for a search until the text around it is known, and up to the word if it is not far. The same for a chapter, but not for long.
      */
-    private void listen(Job j, Task task, int moves, Search s, SpeechModel.Recognizer model) throws IOException {
+    private void listen(Job j, Task asked, int moves, Search s, SpeechModel.Recognizer model) throws IOException {
         long t0 = SystemClock.elapsedRealtime();
+        boolean fileEnd = asked.kind == Kind.FILE_END;
+        int file = asked.from.file();
+        if (asked.kind == Kind.FILE_START || fileEnd) j.edges.add(file * 2 + (fileEnd ? 1 : 0));
+        heardTo = asked.from.ms();   // a file that does not open fails here
+        Mp3Index ix = player.loadIndex(j.uris.get(file));
+        Task task = asked;
+        if (ix != null && (fileEnd || asked.kind == Kind.VOICE && asked.by >= 0)) {
+            long ms = Mp3Part.from(ix, asked.from.ms(), fileEnd ? Long.MAX_VALUE : asked.by);
+            if (ms > asked.from.ms()) task = new Task(new Listened.Point(file, ms), asked.kind, -1, asked.word);
+        }
         LiveMap.Point from = task.from;
-        boolean fileEnd = task.kind == Kind.FILE_END;
-        if (task.kind == Kind.FILE_START || fileEnd) j.edges.add(from.file() * 2 + (fileEnd ? 1 : 0));
-        int file = from.file();
         heardTo = from.ms();
         boolean chapter = task.kind == Kind.CHAPTER;
         long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
-        Mp3Index ix = player.loadIndex(j.uris.get(file));
         long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
         long passedTo = HeardRun.passedOver(j.sound, file, from.ms(), start, j.troubles.nextSkip(file, from.ms(), moves));
@@ -703,7 +709,7 @@ final class MapMaker {
             }
             if (failure == null && !done && !reached[0] && part != null) {
                 long at = base[0] + (rate[0] == 0 ? 0 : taken[0] * 1000 / rate[0]);
-                if (part.early(at, stop)) failure = new IOException("The sound ends at " + at + " ms of " + part.end());
+                if (part.early(at)) failure = new IOException("The sound ends at " + at + " ms of " + part.end());
             }
             if (failure != null) {
                 if (!done && count > 0) {

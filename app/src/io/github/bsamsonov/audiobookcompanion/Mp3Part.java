@@ -22,6 +22,15 @@ record Mp3Part(long ms, long offset, long length, long end, long next) {
                 next < ix.frames() ? ix.timeMs(next) : -1);
     }
 
-    /** The sound has ended at this time, well before the end of the part and before {@code stop}: a failure, not the end. */
-    boolean early(long at, long stop) { return at < Math.min(end, stop) - EARLY_MS; }
+    /**
+     * Where to begin instead of {@code from} when the sound is needed at {@code need} (past the end of the file: at its end): not
+     * before the garbage that lies between the two. No word goes over it, and listening would end there, short of the place.
+     */
+    static long from(Mp3Index ix, long from, long need) {
+        long start = ix.runStartMs(Math.min(need, ix.durationMs()));
+        return start > from && start <= need ? start : from;
+    }
+
+    /** The sound has ended at this time, well before the end of the part: a failure, not the end. */
+    boolean early(long at) { return at < end - EARLY_MS; }
 }

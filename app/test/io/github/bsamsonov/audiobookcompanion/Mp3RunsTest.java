@@ -50,6 +50,7 @@ final class Mp3RunsTest {
         shortRuns();
         opens();
         early();
+        needed();
         walk();
         System.out.println("Mp3RunsTest: OK");
     }
@@ -135,14 +136,29 @@ final class Mp3RunsTest {
     private static void early() throws Exception {
         Mp3Index x = index(1000, 300_000, 1000);   // 26 s each
         Mp3Part p = Mp3Part.of(x, 0);
-        eq(false, p.early(p.end(), Long.MAX_VALUE));
-        eq(false, p.early(p.end() - 5000, Long.MAX_VALUE));
-        eq(true, p.early(p.end() - 5001, Long.MAX_VALUE));
-        eq(false, p.early(10_000, 12_000));   // only up to there was asked for
-        eq(true, p.early(10_000, 16_000));
+        eq(false, p.early(p.end()));
+        eq(false, p.early(p.end() - 5000));
+        eq(true, p.early(p.end() - 5001));
         Mp3Part last = Mp3Part.of(x, 1000);
-        eq(true, last.early(p.end(), Long.MAX_VALUE));
-        eq(false, last.early(x.durationMs() - 100, Long.MAX_VALUE));
+        eq(true, last.early(p.end()));
+        eq(false, last.early(x.durationMs() - 100));
+    }
+
+    /** A place a little after garbage is not come to from before it. */
+    private static void needed() throws Exception {
+        Mp3Index x = index(1000, 300_000, 100, 300_000, 1000);
+        long second = x.timeMs(1000), third = x.timeMs(1100);
+        eq(second - 5000, Mp3Part.from(x, second - 5000, second - 1));
+        eq(second, Mp3Part.from(x, second - 5000, second));
+        eq(second, Mp3Part.from(x, second - 5000, second + 1000));
+        eq(second + 500, Mp3Part.from(x, second + 500, second + 1000));
+        eq(third, Mp3Part.from(x, second - 5000, third + 1000));   // over two
+        eq(third, Mp3Part.from(x, third - 100, Long.MAX_VALUE));
+        eq(third + 100, Mp3Part.from(x, third + 100, Long.MAX_VALUE));
+        eq(100L, Mp3Part.from(index(1000), 100, Long.MAX_VALUE));
+        // a place in a part that is passed over: not after the place, or it would be asked for again and again
+        Mp3Index y = index(1000, 100_000, 5, 100_000, 1000);
+        eq(20_000L, Mp3Part.from(y, 20_000, y.timeMs(1002)));
     }
 
     /** From any place the parts lead to the end of the file, each beginning after the one before. */
