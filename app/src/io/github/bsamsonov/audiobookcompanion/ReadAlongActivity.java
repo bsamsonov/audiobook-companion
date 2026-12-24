@@ -109,6 +109,8 @@ public class ReadAlongActivity extends ThemedActivity {
         /** Set if the map has come with the book. */
         ReadyMap ready;
         DocumentFolder documents;
+        /** See {@link TextChange#print}. */
+        long textPrint;
         List<Uri> audio = new ArrayList<>();
         List<String> names = new ArrayList<>();
         long[] sizes = {};
@@ -869,6 +871,7 @@ public class ReadAlongActivity extends ThemedActivity {
             l.note = getString(R.string.no_text);
         }
 
+        l.textPrint = TextChange.print(l.book);
         if (l.book != null) {
             if (folder.sync() != null) {
                 try (InputStream in = cr.openInputStream(BookDocuments.document(tree, folder.sync().id()))) {
@@ -1003,7 +1006,7 @@ public class ReadAlongActivity extends ThemedActivity {
         attach(null);
         if (l.key.equals(player.key())) dropSearch();
         if (loaded != null && loaded != l && loaded.key.equals(l.key)) {
-            l.documents.text = TextChange.settled(loaded.documents.text, l.documents.text);
+            l.documents.text = TextChange.settled(loaded.documents.text, l.documents.text, loaded.textPrint == l.textPrint);
         }
         loaded = l;
         awaited = null;

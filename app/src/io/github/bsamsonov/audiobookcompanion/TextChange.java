@@ -1,10 +1,13 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadkit.text.Book;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -51,13 +54,20 @@ final class TextChange {
                 && (a.modified() <= 0 || b.modified() <= 0 || a.modified() == b.modified());
     }
 
+    /** Tells one text from another: a number made of all of it; 0 if the book has none, or it cannot be read. */
+    static long print(Book book) {
+        long print = 0;
+        if (book != null) for (var block : book.blocks) print = print * 1_000_003 + Objects.hashCode(block.text);
+        return print;
+    }
+
     /**
-     * The text file of a book just read again, to be compared later. If only its date is new, the date is not looked at any more:
-     * a provider that tells another one each time would have the book read again without end.
+     * The text file of a book just read again, to be compared later. same: it is the text that was there before, only the date or
+     * the size is another one. The date is not looked at any more then: a provider that tells a new one each time would have the
+     * book read again without end.
      */
-    static BookDocuments.Document settled(BookDocuments.Document before, BookDocuments.Document now) {
-        if (before == null || now == null || !before.name().equals(now.name()) || now.size() < 0 || before.size() != now.size()
-                || before.modified() == now.modified()) return now;
+    static BookDocuments.Document settled(BookDocuments.Document before, BookDocuments.Document now, boolean same) {
+        if (before == null || now == null || !same || !before.name().equals(now.name()) || before.modified() == now.modified()) return now;
         return new BookDocuments.Document(now.id(), now.name(), now.mime(), 0, now.size());
     }
 

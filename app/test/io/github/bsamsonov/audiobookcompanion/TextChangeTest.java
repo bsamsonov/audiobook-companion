@@ -1,5 +1,8 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadkit.text.Block;
+import io.github.bsamsonov.listenreadkit.text.Book;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -56,17 +59,29 @@ final class TextChangeTest {
         changed(false, null, more);
         changed(false, BOOK, List.of());
 
-        // A provider with a new date in every list: the book is read again once, not for ever
-        BookDocuments.Document again = file("book.epub", 100, 6000), settled = TextChange.settled(BOOK, again);
-        changed(false, settled, folder(file("book.epub", 100, 7000)));
-        changed(true, settled, folder(file("book.epub", 101, 7000)));
-        changed(true, settled, folder());
-        eq(again, TextChange.settled(null, again));
-        eq(null, TextChange.settled(BOOK, null));
-        eq(BOOK, TextChange.settled(BOOK, BOOK));
-        for (var other : List.of(file("book.epub", 101, 6000), file("new.epub", 100, 6000), file("book.epub", -1, 6000))) {
-            eq(other, TextChange.settled(BOOK, other));
+        // A provider with a new date in every list: the book is read again once, not for ever, also if the size is not told
+        for (long size : new long[]{100, -1}) {
+            BookDocuments.Document opened = file("book.epub", size, 5000), again = file("book.epub", size, 6000);
+            BookDocuments.Document settled = TextChange.settled(opened, again, true);
+            changed(false, settled, folder(file("book.epub", size, 7000)));
+            changed(true, settled, folder(file("new.epub", size, 7000)));
+            changed(true, settled, folder());
+            if (size > 0) changed(true, settled, folder(file("book.epub", 101, 7000)));
+            // Read again for another reason: the date is still not looked at
+            changed(false, TextChange.settled(settled, again, true), folder(file("book.epub", size, 7000)));
+            // Another text with the same name and size: its date is looked at, or the next one would not be noticed
+            eq(again, TextChange.settled(opened, again, false));
+            eq(again, TextChange.settled(settled, again, false));
         }
+        BookDocuments.Document again = file("book.epub", 100, 6000);
+        eq(again, TextChange.settled(null, again, true));
+        eq(null, TextChange.settled(BOOK, null, true));
+        eq(BOOK, TextChange.settled(BOOK, BOOK, true));
+        eq(file("new.epub", 100, 6000), TextChange.settled(BOOK, file("new.epub", 100, 6000), true));
+
+        eq(true, TextChange.print(book("a", "b")) == TextChange.print(book("a", "b")));
+        eq(false, TextChange.print(book("a", "b")) == TextChange.print(book("b", "a")));
+        eq(0L, TextChange.print(null));
 
         // The top of a new text is not named as the chapter of a voice that is far in the book
         eq(7, Chapters.named(7, true, 1, 0, 0));
@@ -77,6 +92,12 @@ final class TextChangeTest {
 
         heard();
         System.out.println("TextChangeTest: OK");
+    }
+
+    private static Book book(String... texts) {
+        List<Block> blocks = new ArrayList<>();
+        for (String text : texts) blocks.add(new Block(Block.PARAGRAPH, 0, text, null));
+        return new Book("", "", "en", blocks, List.of());
     }
 
     static final String TEXT = text("word", 400), OTHER = text("other", 400);
