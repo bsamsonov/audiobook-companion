@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sound passed over because it could not be read no longer counts as listened to: the app tries it again after you choose another place or open the book again.
+
 ## 0.5.0 (2026-12-24)
 
 - A book added with **Add the book** is copied into the folder of the audiobook, under the name of its file, so the folder taken to another phone has the text, the map and the place. A new file appears in your folder. The app writes it only if the folder has no book file, and never writes over or deletes a file of yours. **Remove the added book** deletes the copy too; deleting the copy from the folder removes the added book from the app. Books added before get their copy when you open them.
@@ -13,7 +17,6 @@
 - A chapter chosen in the contents always gets an answer: when its place in the sound is not known and cannot be looked for (no speech model, a text that is not English), the app says so. A search interrupted because the book is read again no longer leaves the voice paused.
 - The folder of the book that is playing, chosen again, no longer stops the voice.
 - “Back to where I was” goes away 10 seconds after the jump; it was 30.
-- Sound passed over because it could not be read no longer counts as listened to: the app tries it again after you choose another place or open the book again.
 
 ## 0.4.1 (2026-12-23)
 
