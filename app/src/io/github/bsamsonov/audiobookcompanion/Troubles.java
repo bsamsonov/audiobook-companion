@@ -75,6 +75,12 @@ final class Troubles {
         files.remove(file);
     }
 
+    /** No sound came from beyond the damaged place. known: where the sound known already begins, if that is why; -1: it is not. */
+    void nothingRead(int file, long from, long known, int moves) {
+        if (known - from > Listened.JOIN_MS) reached(file, from, known, moves);
+        else giveUp(file);
+    }
+
     /** This place, or the first one after it that is neither listened to nor passed over; null if there is none. */
     Listened.Point past(Listened<?> sound, Listened.Point p, int moves) {
         while (p != null) {

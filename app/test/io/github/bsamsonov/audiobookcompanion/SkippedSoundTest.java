@@ -36,6 +36,7 @@ final class SkippedSoundTest {
         leadBack();
         chapters();
         beforeTheSkip();
+        nothingRead();
         System.out.println("SkippedSoundTest: OK");
     }
 
@@ -277,6 +278,19 @@ final class SkippedSoundTest {
     }
 
     /** Until sound is read past the place, the rules of the tries are as before. */
+    /** The frame opened after the damaged place is already in the sound known: that is no reason to give up the file. */
+    private static void nothingRead() {
+        Listened<?> sound = book(false);
+        Troubles t = new Troubles();
+        fail(t, 5_000, 10_000, 1);
+        t.nothingRead(0, 5_000, 15_100, 1);
+        eq(false, t.gaveUp(0, 1));
+        eq(at(0, 15_100), t.missing(sound, 0, 5_000, 1));
+        fail(t, 5_000, 10_000, 2);
+        t.nothingRead(0, 5_000, -1, 2);   // the file ends there
+        eq(true, t.gaveUp(0, 2));
+    }
+
     private static void notConfirmed() {
         Troubles t = new Troubles();
         Listened<?> sound = book(false);

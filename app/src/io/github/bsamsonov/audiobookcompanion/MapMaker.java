@@ -660,6 +660,10 @@ final class MapMaker {
                     long at = base[0] + pieces[0].startMs();
                     float[] piece = pieces[0].take(!more);
                     if (piece == null) break;
+                    if (skipped && count == 0 && base[0] > start) {   // the sound begins later than asked for
+                        start = base[0];
+                        found = new HeardRun(j.sound, file, from.ms(), start, task.by);
+                    }
                     priority(s != null || ahead(j) < URGENT_MS);
                     SpeechModel.Recognizer.Heard heard = model.hear(
                             // the rest before a stretch or the end may be too short for the model
@@ -701,8 +705,8 @@ final class MapMaker {
                 }
                 throw failure;
             }
-            if (!done && skipped && count == 0) {   // the file ends before it
-                j.troubles.giveUp(file);
+            if (!done && skipped && count == 0) {   // the file ends before it, or the sound known already begins
+                j.troubles.nothingRead(file, from.ms(), reached[0] ? stop : -1, moves);
                 changed();
                 return;
             }
