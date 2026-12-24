@@ -462,6 +462,9 @@ final class HeardBookTest {
         eq(0L, b.timeOf(b.book.toc.get(0))[1]);
         eq(List.of("Chapter 1", "2. The River"), titles(withIntro(phrase(publisher + "CHAPTER ONE. It was dark and cold there and nobody came out of the house", 200, 200, 900,
                 200, 200, 200, 200, 3000, 200, 1500), second)));
+        // The silence after the title is longer than the one before it
+        eq(List.of("Chapter 1", "2. The River"), titles(withIntro(phrase("This is audible. CHAPTER ONE. It was dark and cold there and nobody came out of the house",
+                200, 200, 1000, 200, 2000), second)));
         // No silence heard yet
         eq(List.of("1. Recorded books presents a novel", "2. The River"), titles(withIntro(phrase(publisher.trim(), 200, 200, 900), second)));
         eq(List.of("File 1", "2. The River"), titles(withIntro(phrase("This is audible."), second)));

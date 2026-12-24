@@ -138,9 +138,7 @@ final class HeardContents {
     static int[] inOrder(int[] heard) {
         int[] numbers = heard.clone();
         for (int from = 0, i = 1; i <= heard.length; i++) {
-            boolean anew = i == heard.length || heard[i] == 1
-                    && !(i + 1 < heard.length && heard[i - 1] > 0 && heard[i + 1] - (long) heard[i - 1] == 2);
-            if (!anew) continue;
+            if (i < heard.length && heard[i] != 1) continue;
             correct(heard, numbers, from, i);
             from = i;
         }

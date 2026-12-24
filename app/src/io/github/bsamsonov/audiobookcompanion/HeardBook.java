@@ -216,14 +216,14 @@ final class HeardBook {
     }
 
     /**
-     * Where the publisher's words before the book end: "This is Audible. Recorded Books presents…", up to the first long silence.
+     * Where the publisher's words before the book end: "This is Audible. Recorded Books presents...", up to the first long silence or chapter.
      * 0: the book begins without them.
      */
     private static int introEnd(List<Word> words) {
         for (int i = 0; i < INTRO.size(); i++)
             if (i >= words.size() || !words.get(i).text().equalsIgnoreCase(INTRO.get(i))) return 0;
         for (int i = INTRO.size(); i < words.size() && words.get(i).first() <= INTRO_MS; i++)
-            if (pause(words, i) >= PAUSE[1]) return i;
+            if (pause(words, i) >= PAUSE[1] || numberedHeading(words, i, false, false, false) != null) return i;
         return INTRO.size();
     }
 

@@ -39,7 +39,7 @@ final class HeardContentsTest {
         order("[1, 2, 3, 1, 2, 3, 4]", 1, 2, 3, 1, 2, 3, 4);
         order("[1, 2, 3, 4, 1, 2, 3]", 1, 2, 8, 4, 1, 7, 3);
         order("[1, 2, 3, 4, 5, 1, 2, 8]", 1, 2, 3, 4, 5, 1, 2, 8);
-        order("[4, 5, 6]", 4, 1, 6);
+        order("[1, 2, 3, 1, 5, 6]", 1, 2, 3, 1, 5, 6);   // the second part, three of its chapters not heard
         order("[2147483647, 1, 2]", Integer.MAX_VALUE, 1, 2);
     }
 
