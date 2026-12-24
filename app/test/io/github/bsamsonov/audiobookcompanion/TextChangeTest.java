@@ -28,6 +28,10 @@ final class TextChangeTest {
         eq(expected, TextChange.changed(opened, files, AUDIO));
     }
 
+    private static void again(boolean expected, boolean playing, ReadyMap ready, BookDocuments.Document opened, List<FolderCopy.Document> files) {
+        eq(expected, TextChange.readAgain(ready, playing, opened, files, AUDIO));
+    }
+
     public static void main(String[] args) throws Exception {
         changed(false, BOOK, folder(BOOK));
         changed(false, null, folder());
@@ -82,6 +86,20 @@ final class TextChangeTest {
         eq(true, TextChange.print(book("a", "b")) == TextChange.print(book("a", "b")));
         eq(false, TextChange.print(book("a", "b")) == TextChange.print(book("b", "a")));
         eq(0L, TextChange.print(null));
+
+        // While the voice plays, not if the order of the audio may be another one then: that of a map in the folder
+        BookDocuments.Document sync = file("book.sync.tsv", 1, 1);
+        ReadyMap same = new ReadyMap(sync.name(), false), own = new ReadyMap(sync.name(), true);
+        again(true, true, null, null, folder(BOOK));
+        again(false, true, null, null, folder(BOOK, sync));   // its order is not known: without a text it was not read
+        again(true, false, null, null, folder(BOOK, sync));
+        again(false, false, null, null, folder(sync));
+        again(true, true, same, BOOK, folder(sync));
+        again(false, true, own, BOOK, folder(sync));
+        again(true, false, own, BOOK, folder(sync));
+        again(true, true, same, BOOK, folder(BOOK));
+        again(false, true, own, BOOK, folder(BOOK));
+        again(false, false, own, BOOK, folder(BOOK, sync));
 
         // The top of a new text is not named as the chapter of a voice that is far in the book
         eq(7, Chapters.named(7, true, 1, 0, 0));

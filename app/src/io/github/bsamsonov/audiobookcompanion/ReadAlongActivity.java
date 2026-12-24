@@ -146,13 +146,7 @@ public class ReadAlongActivity extends ThemedActivity {
         @Override public void forgotten() { Toast.makeText(ReadAlongActivity.this, R.string.place_forgotten, Toast.LENGTH_LONG).show(); }
 
         @Override public void listed(List<FolderCopy.Document> files) {
-            if (loaded == null) return;
-            Set<String> names = new HashSet<>();
-            for (var d : files) names.add(d.name());
-            // The order of the audio may change with the text, and that would stop the voice: not while it plays
-            boolean stops = player.wanted() && loaded.ready != null && loaded.ready.ownOrder();
-            if (loaded.ready != null && loaded.ready.gone(names, loaded.names, player.wanted())
-                    || !stops && TextChange.changed(loaded.documents.text, files, loaded.names)) readAgain();
+            if (loaded != null && TextChange.readAgain(loaded.ready, player.wanted(), loaded.documents.text, files, loaded.names)) readAgain();
         }
     };
     private SpeechModel speech;

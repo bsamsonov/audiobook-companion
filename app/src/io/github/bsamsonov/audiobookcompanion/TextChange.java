@@ -39,6 +39,19 @@ final class TextChange {
     }
 
     /**
+     * Whether the open book is to be read again: its text or the map that has come with it (ready; null if it has none) is another
+     * one now, or gone. The order of the audio may change with that, and that would stop the voice: not while it plays.
+     */
+    static boolean readAgain(ReadyMap ready, boolean playing, BookDocuments.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
+        Set<String> names = new HashSet<>();
+        for (var d : listed) names.add(d.name());
+        if (ready != null && ready.gone(names, audio, playing)) return true;
+        // A map that is in the folder but not in use may be good for the new text, and what order it has is not known yet
+        boolean stops = playing && (ready == null ? listed.stream().anyMatch(d -> BookDocuments.sync(d.file())) : ready.ownOrder());
+        return !stops && changed(opened, listed, audio);
+    }
+
+    /**
      * Whether a file missing in this list of the folder is one the reader has deleted. Not if some audio is missing too, nor if the
      * text is another one now: another phone with this folder has read the book again and taken the map of the earlier text away.
      */
