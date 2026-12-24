@@ -21,12 +21,13 @@ final class HeardBytesTest {
     private static void decoded() {
         String[] plain = {"▁a", "<", "0xC3", ">"};
         eq(true, plain == HeardBytes.decoded(plain));
-        eq(List.of("▁caf", "é", "", "▁10", "°—", "", "", "", "", "▁x"), decoded("▁caf", "<0xC3>", "<0xA9>", "▁10", "<0xC2>", "<0xB0>",
+        eq(List.of("▁caf", "é", "", "▁10", "°", "", "—", "", "", "▁x"), decoded("▁caf", "<0xC3>", "<0xA9>", "▁10", "<0xC2>", "<0xB0>",
                 "<0xE2>", "<0x80>", "<0x94>", "▁x"));
-        eq(List.of("éô", "", "", ""), decoded("<0xC3>", "<0xA9>", "<0xC3>", "<0xB4>"));
+        eq(List.of("é", "", "ô", ""), decoded("<0xC3>", "<0xA9>", "<0xC3>", "<0xB4>"));
         // Cut in the middle of a letter
         eq(List.of("▁caf", "", "▁x"), decoded("▁caf", "<0xC3>", "▁x"));
         eq(List.of("", "s"), decoded("<0xA9>", "s"));
+        eq(List.of("▁caf", "é", "", "", "s"), decoded("▁caf", "<0xC3>", "<0xA9>", "<0xE2>", "s"));
     }
 
     private static List<String> decoded(String... tokens) { return Arrays.asList(HeardBytes.decoded(tokens)); }
@@ -42,6 +43,15 @@ final class HeardBytesTest {
         same("▁go", "<0xE2>", "<0x80>", "<0x94>", "and", "▁see");
         same("▁go", "▁", "<0xE2>", "<0x80>", "<0x94>", "▁and", "▁see");
         same("▁caf", "<0xC3>", "▁and");
+        same("▁caf", "<0xC3>", "<0xA9>", "<0xE2>");
+        // The second word has the time of its own first letter, not of the dash
+        same("▁go", "<0xE2>", "<0x80>", "<0x94>", "<0xC3>", "<0x89>", "lan", "▁went");
+        eq(4000L, HeardText.words(HeardBytes.decoded(new String[]{"▁go", "<0xE2>", "<0x80>", "<0x94>", "<0xC3>", "<0x89>", "lan"}),
+                new float[]{0, 1, 2, 3, 4, 5, 6}, 0).get(1).first());
+        same("▁the", "▁caf", "<0xC3>", "<0xA9>", "’", "s", "▁owner");
+        same("▁the", "▁caf", "<0xC3>", "<0xA9>", "'s", "▁owner");
+        same("▁go", "▁", "<0xE2>", "<0x80>", "<0x94>", "▁caf", "<0xC3>", "<0xA9>", "▁and");
+        same("▁go", "▁", "<0xE2>", "<0x80>", "<0x94>", "▁", "<0xC3>", "<0x89>", "lan", "▁and");
         List<Word> plain = List.of(new Word(" ", "0xC3", ">", 0, 0, 0), new Word("<", "a", "", 1, 1, 1));
         eq(true, plain == HeardBytes.repaired(plain));
     }
