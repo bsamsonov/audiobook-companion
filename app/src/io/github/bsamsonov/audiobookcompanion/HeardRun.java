@@ -12,6 +12,10 @@ final class HeardRun {
     static final long LITTLE_MS = 200;
     /** A silence at which the sound may be cut without cutting a word. */
     private static final long CUT_MS = 600;
+    /** So long no word is said: a silence that the model has put inside of it. */
+    private static final long INSIDE_MS = 1000;
+    /** From the start of a word to its last letters, at most, where the model tells only the time of these. */
+    private static final long WORD_MS = 300;
 
     private final Listened<?> sound;
     /** One of the two is the sound, the other null. */
@@ -128,7 +132,12 @@ final class HeardRun {
             heard.add(words, latest, at, false);
             return true;
         }
+        boolean first = cut.isEmpty();
         cut.addAll(latest);
+        if (first && !cut.isEmpty() && by == Long.MAX_VALUE && afterSilence()) {
+            start(0, at);
+            return true;
+        }
         for (int i = 1; i < cut.size(); i++) {
             if (cut.get(i).first() > by) break;
             if (cut.get(i).first() - cut.get(i - 1).last() < CUT_MS) continue;
@@ -137,6 +146,17 @@ final class HeardRun {
         }
         settle(at + piece.length * 1000L / rate);
         return true;
+    }
+
+    /** The end of a file is listened to from the middle of a silence: the first word is whole, the title of the next chapter may be. */
+    private boolean afterSilence() {
+        HeardText.Word w = cut.get(0);
+        if (w.last() - w.first() >= INSIDE_MS) {
+            long ms = w.last() - WORD_MS;
+            cut.set(0, new HeardText.Word(w.before(), w.text(), w.after(), Math.max(w.start(), ms), ms, w.last()));
+            return true;
+        }
+        return w.first() - from >= CUT_MS;
     }
 
     /** The end of the sound is here and no silence was found: all but the first word, which may be cut in two. */

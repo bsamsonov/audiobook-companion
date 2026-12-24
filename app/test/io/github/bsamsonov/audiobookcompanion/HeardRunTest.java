@@ -26,6 +26,7 @@ final class HeardRunTest {
         wordAfterThePlace();
         stoppedBeforeTheStart();
         stretchFromTheStart();
+        titleAfterSilence();
         System.out.println("HeardRunTest: OK");
     }
 
@@ -262,5 +263,43 @@ final class HeardRunTest {
         eq(at(0, 6_000), map.missing(0, 5_000));
         run.broken(6_000);
         eq(at(0, 6_000), map.missing(0, 5_000));
+    }
+
+    /**
+     * The end of a file is listened to from the middle of a long silence before the title of the next chapter: the first word is
+     * whole. The model puts the beginning of it at the start of the piece, or hears nothing at all in the piece before.
+     */
+    private static void titleAfterSilence() {
+        HeardText heard = (HeardText) book(false);
+        HeardRun run = new HeardRun(heard, 0, 80_000, Long.MAX_VALUE);
+        run.hear(80_000, new String[]{" CHAPT", "ER", " XI", ".", " HOLDEN", "."}, new float[]{0, 5.1f, 5.5f, 5.6f, 7f, 7.4f},
+                new float[8 * RATE], RATE, 80_000);
+        run.fileEnded(88_000, 90_000);
+        HeardText.Part end = heard.snapshot().get(0);
+        eq("CHAPTER XI HOLDEN", words(end));
+        eq(true, end.toEnd());
+        eq(84_800L, end.from());   // the silence does not belong to the word
+        eq(84_800L, end.words().get(0).first());
+        eq(85_100L, end.words().get(0).last());
+        eq(true, end.words().get(0).start() >= 84_800);
+
+        heard = (HeardText) book(false);
+        run = new HeardRun(heard, 0, 80_000, Long.MAX_VALUE);
+        hear(run, 80_000, 80_000, 5_500, "", 0);
+        hear(run, 80_000, 85_500, 4_500, "CHAPTER SEVENTEEN. PRACKS.", 85_500, 86_000, 87_000);
+        run.fileEnded(90_000, 90_000);
+        eq("CHAPTER SEVENTEEN PRACKS", words(heard.snapshot().get(0)));
+
+        // Speech goes on where it begins: the first word may be cut, as before
+        heard = (HeardText) book(false);
+        run = new HeardRun(heard, 0, 80_000, Long.MAX_VALUE);
+        hear(run, 80_000, 80_000, 10_000, "alf a word", 80_000, 80_400, 80_800);
+        run.fileEnded(90_000, 90_000);
+        eq("a word", words(heard.snapshot().get(0)));
+        // The start of a stretch at the voice is before a place known already: nothing changes there
+        heard = (HeardText) book(false);
+        run = new HeardRun(heard, 0, 5_000, 9_000);
+        hear(run, 5_000, 5_000, 6_000, "one two three", 6_000, 6_400, 7_800);
+        eq("three", words(heard.snapshot().get(0)));
     }
 }
