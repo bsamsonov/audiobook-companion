@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5 (2026-12-24)
+
+- Books of stories with audio only: when the chapters of each story count from one, the contents show them inside the story, “The Finder” and under it “1. In The Dark Time”. A story can be folded.
+- A number with a name in the last words of the book is no longer taken for a chapter.
+
 ## 0.5.4 (2026-12-24)
 
 - Books with audio only: the numbers of chapters in the contents have one form, “12. Avasarala”, however they were written down by the speech model: “Chapter XII.”, “Chapter Thirteen.”, “Chapter 8”. A chapter without a title is “Chapter 7”, a part is “Part 2. The River”.
