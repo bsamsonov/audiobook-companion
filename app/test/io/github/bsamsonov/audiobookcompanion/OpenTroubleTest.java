@@ -1,0 +1,24 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import java.io.IOException;
+import java.util.List;
+
+import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
+
+/** APP-13: a book that does not open is told about in the words of the app. */
+final class OpenTroubleTest {
+    public static void main(String[] args) {
+        eq(R.string.library_folder_loading, OpenTrouble.why(new BookDocuments.FolderLoadingException()));
+        eq(R.string.book_folder_missing, OpenTrouble.why(new BookDocuments.MissingFolderException(null)));
+        // The provider refuses a folder inside the library that is not there any more
+        eq(R.string.book_folder_missing, OpenTrouble.why(new BookDocuments.MissingFolderException(new SecurityException("no"))));
+        eq(R.string.no_audio, OpenTrouble.why(new BookDocuments.NoAudioException()));
+        eq(R.string.book_no_access, OpenTrouble.why(new SecurityException("Permission Denial")));
+        eq(R.string.book_no_access, OpenTrouble.why(new IOException(new SecurityException("Permission Denial"))));
+        for (Throwable e : List.of(new IOException("EIO (I/O error)"), new IOException("Incomplete folder listing"), new IOException(),
+                new IllegalStateException("Unknown URI content://provider/tree"), new NullPointerException())) {
+            eq(R.string.book_unread, OpenTrouble.why(e));
+        }
+        System.out.println("OpenTroubleTest: OK");
+    }
+}

@@ -790,12 +790,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 libraryFolder = l == null;
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "load: " + Trace.of(e));
-                error = e instanceof BookDocuments.FolderLoadingException
-                        ? getString(R.string.library_folder_loading)
-                        : e instanceof BookDocuments.MissingFolderException ? getString(R.string.book_folder_missing)
-                        // After a new installation Android brings the settings back, but not the access to the folders
-                        : e instanceof SecurityException || e.getCause() instanceof SecurityException ? getString(R.string.book_no_access)
-                        : String.valueOf(e.getMessage());
+                error = getString(OpenTrouble.why(e));
             }
             Loaded result = l;
             String failed = error;
@@ -844,7 +839,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (checkLibrary && BookDocuments.folderKind(cr, tree, documents) == BookDocuments.FolderKind.LIBRARY) return null;
         BookDocuments.Folder folder = BookDocuments.folder(documents);
         List<BookDocuments.Document> audio = folder.audio();
-        if (audio.isEmpty()) throw new IOException(getString(R.string.no_audio));
+        if (audio.isEmpty()) throw new BookDocuments.NoAudioException();
         List<String> byName = folder.names();
         l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, byName);
 
@@ -1678,7 +1673,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 AddedText.add(getApplicationContext(), l.key, l.heard, text, () -> BookPlaces.textChosen(prefs, l.key));
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "add text: " + Trace.of(e));
-                error = e instanceof AddedText.Refused ? e.getMessage() : getString(R.string.book_failed, String.valueOf(e.getMessage()));
+                error = e instanceof AddedText.Refused ? e.getMessage() : getString(R.string.add_failed);
             }
             String failed = error;
             main.post(() -> {

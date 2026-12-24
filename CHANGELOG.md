@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When a book or a text to add does not open, the app says why in its own language. Before, it could show a technical message of Android.
+
 ## 0.5.1 (2026-12-24)
 
 - Sound passed over because it could not be read no longer counts as listened to: the app tries it again after you choose another place or open the book again.

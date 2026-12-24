@@ -17,6 +17,7 @@
     <string name="book_failed">Не удалось открыть книгу: %s</string>
     <string name="book_folder_missing">её папку перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
     <string name="book_no_access">нет доступа к папке. Выберите её заново.</string>
+    <string name="book_unread">не удалось прочитать её папку. Повторите попытку.</string>
     <string name="no_audio">В папке нет звуковых файлов</string>
     <string name="no_text">В папке нет EPUB или FB2, а этот телефон не может записать текст с голоса: играет только звук</string>
     <string name="text_broken">Текстовый файл в папке повреждён или это не книга</string>
@@ -72,6 +73,8 @@
     <string name="add_text">+ Добавить книгу: EPUB или FB2</string>
     <string name="add_checking">Сверяю книгу с голосом…</string>
     <string name="add_not_a_book">Это не книга. Нужен файл EPUB или FB2.</string>
+    <string name="add_broken">Файл повреждён или это не книга.</string>
+    <string name="add_failed">Текст не добавлен: файл не удалось прочитать или сохранить. Повторите попытку.</string>
     <string name="add_not_english">Текст не английский: с голосом сверяются только английские книги.</string>
     <string name="add_mismatch">Этот текст не подходит к записи. Остаётся распознанный.</string>
     <string name="add_lost">Текст не добавлен: его книга уже не открыта. Откройте книгу и добавьте текст ещё раз.</string>

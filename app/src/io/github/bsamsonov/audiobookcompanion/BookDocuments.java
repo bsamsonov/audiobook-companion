@@ -38,6 +38,10 @@ final class BookDocuments {
         MissingFolderException(Throwable cause) { super("Cannot read the folder name", cause); }
     }
 
+    static final class NoAudioException extends IOException {
+        NoAudioException() { super("No audio in the folder"); }
+    }
+
     private BookDocuments() {}
 
     static LibraryCatalog.Identity identity(String access) {

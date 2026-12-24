@@ -170,6 +170,9 @@ final class AddedText {
             BookWords words;
             try (InputStream in = new FileInputStream(copy)) {
                 words = words(Books.open(in, name));
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("AudiobookCompanion", "text to add: " + Trace.of(e));
+                throw new Refused(c.getString(R.string.add_broken));
             }
             if (!words.english()) throw new Refused(c.getString(R.string.add_not_english));
             File map = MapMaker.file(c, key);
