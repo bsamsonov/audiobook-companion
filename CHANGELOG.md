@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2 (2026-12-24)
+
+- The buttons **Translate word**, **Translate phrase** and **Translate sentence** open the same small Google Translate window over the book for every translation language. Before, with any language but Russian the app opened empty. Choose the language in that window: it keeps its own setting.
+
 ## 0.6.1 (2026-12-24)
 
 - Fewer right translations of MyMemory are hidden: scientific and invented words made of known parts (“protomolecule”, “spectrographic”) and words that several of its entries translate alike are shown now.
