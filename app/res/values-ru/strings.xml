@@ -79,7 +79,7 @@
     <string name="remove_text">Убрать добавленную книгу</string>
     <string name="folder_write_hint">Выберите папку ещё раз, чтобы распознанный текст хранился рядом с книгой.</string>
     <string name="remove_text_failed">Книга не убрана: приложение сейчас не может удалить её файл из папки. Попробуйте позже.</string>
-    <string name="remove_text_question">Убрать добавленный текст и вернуться к распознанному?</string>
+    <string name="remove_text_question">Убрать добавленный текст вместе с его копией в папке книги и вернуться к распознанному?</string>
     <string name="library">Книги</string>
     <string name="library_choose_root">Выбрать папку библиотеки</string>
     <string name="library_refresh">Обновить</string>
