@@ -968,10 +968,12 @@ public class ReadAlongActivity extends ThemedActivity {
         try {
             MapMaker.restore(new FolderCopy(l.documents, file, getNoBackupFilesDir(), () -> new HeardText(l.folder, l.names, l.sizes)), heard);
             LiveMap map = TextChange.withHeard(l.live, heard, new LiveMap(words, l.folder, l.names, l.sizes));
-            if (map == l.live) return;
-            Log.d(TAG, "words heard before: " + map.snapshot().size() + " of " + heard.wordCount() + " found in the text");
-            l.live = map;
-            synchronized (FolderCopy.lock(l.liveFile)) { MapMaker.write(map, l.liveFile, getNoBackupFilesDir()); }
+            if (map != l.live) {
+                Log.d(TAG, "words heard before: " + map.snapshot().size() + " of " + heard.wordCount() + " found in the text");
+                l.live = map;
+                synchronized (FolderCopy.lock(l.liveFile)) { MapMaker.write(map, l.liveFile, getNoBackupFilesDir()); }
+            }
+            l.folderCopy.heardTaken();
         } catch (IOException e) { Log.w(TAG, "words heard before: " + Trace.of(e)); }
     }
 

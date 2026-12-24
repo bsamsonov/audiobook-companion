@@ -29,6 +29,7 @@ final class MapFromHeardTest {
             if (text.isEmpty() || !copy.takesHeard(map)) return map;
             LiveMap made = TextChange.withHeard(map, TextChangeTest.heard(TEXT, heard), TextChangeTest.map(text));
             if (made != map) MapMaker.write(made, file(), noBackup());
+            copy.heardTaken();
             return made;
         }
 
@@ -45,6 +46,8 @@ final class MapFromHeardTest {
             deletedWhileOpen();
             cameBack();
             cameBackInterrupted();
+            cameBackToACopy();
+            refusedOnce();
             removed();
             addedAgain();
         } finally {
@@ -121,6 +124,41 @@ final class MapFromHeardTest {
             p.copy(TEXT).restore(TextChangeTest.map(TEXT));
             both(p.open(TEXT, 160), 250);
         }
+    }
+
+    /** The same, and another phone has put a map of the text into the folder already. */
+    private static void cameBackToACopy() throws Exception {
+        Phone p = phone();
+        listened(p, 100);
+        p.save(TEXT);
+        byte[] copy = p.folder().files.get(MAP);
+        p.check(0, "", 0);
+        p.folder().files.put(MAP, copy);
+        p.copy(TEXT).restore(TextChangeTest.map(TEXT));
+        both(p.open(TEXT, 160), 250);
+        p.save(TEXT);
+        p.folder().files.remove(MAP);
+        p.check(0, TEXT, 160);   // deleted by the reader
+    }
+
+    /** Nothing can be written to the folder: the words are looked at once all the same, and not each time the book is opened. */
+    private static void refusedOnce() throws Exception {
+        Phone p = phone();
+        listened(p, 100);
+        p.check(0, "", 0);
+        p.folder().writable = false;
+        both(p.open(TEXT, 160), 250);
+        eq(FolderCopy.Result.NOTHING, p.copy(TEXT).save());
+        LiveMap map = TextChangeTest.map(TEXT);
+        FolderCopy again = p.copy(TEXT);
+        again.restore(map);
+        eq(false, again.takesHeard(map));
+        // Without a map of this text the one that waits for it is still found
+        p.check(0, "", 0);
+        FolderCopy gone = p.copy("");
+        gone.leaveOtherText();
+        gone.heardTaken();
+        p.check(250, TEXT, 0);
     }
 
     /** The text is read from its middle on, with other times than the words have: what the map knows is not taken from the words. */

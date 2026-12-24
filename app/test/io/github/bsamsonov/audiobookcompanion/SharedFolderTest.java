@@ -97,6 +97,8 @@ final class SharedFolderTest {
             backAgain();
             lateWriter();
             interrupted();
+            partList();
+            upgradeInterrupted();
         } finally {
             try (var paths = Files.walk(root.toPath())) {
                 for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
@@ -245,5 +247,47 @@ final class SharedFolderTest {
         a.open();
         eq(false, a.files.containsKey(MAP));
         eq(50L, c.open());
+    }
+
+    /** Some audio is not in the list right now, and the text in it is another one: whose map is there cannot be told, and it is left alone. */
+    private static void partList() throws Exception {
+        Phone[] phones = two(folder(FIRST));
+        Phone a = phones[0], b = phones[1];
+        text(a.files, THIRD);
+        a.open();
+        a.hear(40);
+        eq(FolderCopy.Result.SAVED, a.save());
+        b.hear(200);
+        byte[] audio = b.files.remove("b.mp3");
+        eq(FolderCopy.Result.NOTHING, b.save());
+        eq(true, Arrays.equals(OtherTextTest.bytes(THIRD, 40), a.files.get(MAP)));
+        a.files.remove(MAP);
+        eq(FolderCopy.Result.NOTHING, b.save());
+        eq(false, a.files.containsKey(MAP));
+        // All of it is there again, with the text this phone shows: the map of another one gives way
+        Phone late = new Phone(folder(FIRST));
+        late.files.put(MAP, OtherTextTest.bytes(THIRD, 40));
+        late.open();
+        late.hear(100);
+        late.files.remove("b.mp3");
+        eq(FolderCopy.Result.NOTHING, late.save());
+        late.files.put("b.mp3", audio);
+        eq(FolderCopy.Result.SAVED, late.save());
+    }
+
+    /** The mark is of an earlier version, and the app is closed while it is being completed: a deletion by the reader is still noticed. */
+    private static void upgradeInterrupted() throws Exception {
+        Phone a = two(folder(FIRST))[0];
+        File noBackup = new File(a.dir, "no-backup");
+        Files.delete(FolderCopy.privateFile(noBackup, a.file, ".saved").toPath());
+        File inTheWay = new File(FolderCopy.privateFile(noBackup, a.file, ".saved.tmp"), "file");
+        Files.createDirectories(inTheWay.toPath());
+        boolean stopped = false;
+        try { a.open(); } catch (IOException e) { stopped = true; }
+        eq(true, stopped);
+        Files.delete(inTheWay.toPath());
+        Files.deleteIfExists(inTheWay.getParentFile().toPath());
+        a.files.remove(MAP);
+        eq(0L, a.open());
     }
 }

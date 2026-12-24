@@ -231,10 +231,9 @@ final class FolderCopy {
         return "saved".equals(markValue()) && (!savedHead.isFile() || value(savedHead).equals(head));
     }
 
-    /** of: the head of the map in the folder; empty if it is of another text. */
+    /** of: the head of the map that is in the folder now; empty if it is of another text. With "saved" already there it is as true. */
     private void markSaved(String of) throws IOException {
         if (!savedHead.isFile() || !value(savedHead).equals(of)) {
-            if (!markValue().isEmpty()) mark("fresh");   // the mark there is about another map
             writeFile(savedHead, new File(savedHead.getPath() + ".tmp"), of.getBytes(StandardCharsets.UTF_8));
         }
         mark("saved");
@@ -339,6 +338,7 @@ final class FolderCopy {
                     writeFile(file, internalTemp, copy.bytes);
                 } else read(sound, internal);
                 // If neither exact name could be kept, the internal copy must remain available.
+                if (returned && LEFT.equals(markValue())) return;   // until heardTaken()
                 if (main.id == null) mark("fresh");
                 else markSaved(head);
             } else {
@@ -361,6 +361,11 @@ final class FolderCopy {
             try { return !Arrays.equals(Files.readAllBytes(deleted.toPath()), head.getBytes(StandardCharsets.UTF_8)); }
             catch (IOException e) { return true; }
         }
+    }
+
+    /** The words heard without a text have been looked for in the map of this one, and it is written: that is not done again. */
+    void heardTaken() throws IOException {
+        synchronized (lock(file)) { if (file.isFile() && LEFT.equals(markValue())) mark("fresh"); }
     }
 
     /**
@@ -437,6 +442,14 @@ final class FolderCopy {
         if (copy.kind == Kind.VALID) sound.read(new ByteArrayInputStream(copy.bytes));
     }
 
+    /**
+     * Not if the folder has another text now: its map may be there or on its way, and this one is of the text that is still on the
+     * screen. With a part of the list missing that is not known, and a map of another text stays.
+     */
+    private boolean mayWrite(List<Document> documents, Copy there) {
+        return !ofText || folder.sameText(documents) && (there.kind != Kind.OTHER_TEXT || folder.whole(documents));
+    }
+
     Result save() throws IOException { return save(() -> false); }
 
     Result save(BooleanSupplier discarded) throws IOException {
@@ -448,8 +461,7 @@ final class FolderCopy {
             if (main.copy.kind == Kind.ABSENT && saved()) return folder.whole(documents) ? Result.GONE : Result.NOTHING;
             if (main.blocked && main.id == null) mark("fresh");   // no exact name is left: not a deletion
             if (main.copy.kind == Kind.FOREIGN || main.copy.kind == Kind.UNREADABLE) return Result.NOTHING;
-            // The folder has another text now, and its map may be there or on its way: this one is of the text that is still on the screen
-            if (ofText && !folder.sameText(documents)) return Result.NOTHING;
+            if (!mayWrite(documents, main.copy)) return Result.NOTHING;
             Copy internal = local(file);
             if (main.copy.kind == Kind.VALID && main.copy.amount >= internal.amount) {
                 if (main.id == null) mark("fresh");
@@ -470,7 +482,7 @@ final class FolderCopy {
                 if (!java.util.Objects.equals(current, main.id)) {
                     return current == null && saved() && folder.whole(listed) ? Result.GONE : Result.NOTHING;
                 }
-                if (discarded.getAsBoolean() || ofText && !folder.sameText(listed)) return Result.NOTHING;
+                if (discarded.getAsBoolean() || !mayWrite(listed, main.copy)) return Result.NOTHING;
                 replacing = true;
                 if (main.id != null) folder.delete(main.id);
                 renamed = folder.rename(tmp, name);
