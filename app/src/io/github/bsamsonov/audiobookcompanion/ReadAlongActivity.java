@@ -365,7 +365,8 @@ public class ReadAlongActivity extends ThemedActivity {
                 scrolling = state != SCROLL_STATE_IDLE;
             }
             @Override public void onScroll(AbsListView v, int first, int visible, int total) {
-                if (audioBlock() < 0) updateChapter(first);
+                int audio = audioBlock();
+                if (audio < 0) updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), first));
             }
         });
 
