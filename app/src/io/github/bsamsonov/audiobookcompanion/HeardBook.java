@@ -291,12 +291,14 @@ final class HeardBook {
     private static Heading endTitle(List<Word> words, int i) {
         if (words.size() - i > END_TITLE_WORDS || i > 0 && pause(words, i) < ALONE_MS) return null;
         boolean name = false;
-        for (Word w : words.subList(i, words.size())) {
-            String word = w.text();
+        int end = i;
+        for (; end < words.size(); end++) {
+            String word = words.get(end).text();
+            if (end > i && numbered(word) && number(words, end + 1).value >= 0) break;   // the first chapter of a story
             if (!word.equals(word.toUpperCase(Locale.ROOT)) || !Character.isLetter(word.charAt(0))) return null;
             name |= word.length() >= 4;
         }
-        return name ? new Heading("title", words.size(), -1, 0, 0) : null;
+        return name ? new Heading("title", end, -1, 0, 0) : null;
     }
 
     static final int END_TITLE_WORDS = 4;

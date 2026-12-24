@@ -171,7 +171,7 @@ final class PlayerPlace {
 
     /** Remembers where the book stands before a jump into another file (the first of the jumps made before it is prepared). */
     private void markJump(long here) {
-        if (before == null) before = new Stand(file, reached(here), ended, saved, shortEnd);
+        if (before == null) before = new Stand(file, reached(here), ended, saved, kept(here) ? shortEnd : NONE);
     }
 
     /** The length of the file is known. False: the file is short and the rest of the jump is in another one, to be opened now. */

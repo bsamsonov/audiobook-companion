@@ -327,6 +327,16 @@ final class PlayerPlaceTest {
         p.opened();
         eq(at(2, 90_000), p.toSave(there));
 
+        // The voice went on past the length the file told, then a jump failed: the place is reached, and skips are counted from it
+        p = book(2, 90_000);
+        p.start(there);
+        p.opened();
+        p.seek(1, 1_000, 65_000, false);
+        p.failed();
+        eq(65_000L, p.ms());
+        eq(false, p.unreached(65_000));
+        eq(false, p.unreached(PlayerPlace.ON_THE_WAY));
+
         // A jump into another file that does not open: back to the place, not to the end of what there is
         p = book(2, 90_000);
         p.start(there);

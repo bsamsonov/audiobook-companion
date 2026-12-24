@@ -15,6 +15,11 @@ final class EndTitle {
 
     private EndTitle() {}
 
+    /** {@link HeardRun}'s {@code by} for the end of a file: the first word may be cut in two, except where the sound known already ends. */
+    static long by(Listened<?> sound, int file, long from, long start) {
+        return from > start || sound.endsAt(file, from) ? -1 : Long.MAX_VALUE;
+    }
+
     /** Where to listen from, {@code start} or later, up to the words known; -1: there is nothing to look for at the end of this file. */
     static long again(List<HeardText.Part> parts, int file, long start) {
         List<HeardText.Word> words = new ArrayList<>();

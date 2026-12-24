@@ -13,6 +13,8 @@ final class EndTitleTest {
         whichEnds();
         whereFrom();
         onceIsEnough();
+        nothingTwice();
+        afterKnownSound();
         System.out.println("EndTitleTest: OK");
     }
 
@@ -86,5 +88,32 @@ final class EndTitleTest {
             });
             if (gap.length == 2) eq("Chapter XI. Holden", b.book.toc.get(1).title);
         }
+    }
+
+    private static String joined(HeardText book, String[] tokens, float[] seconds) {
+        long from = EndTitle.again(book.snapshot(), 0, START);
+        eq(START, from);
+        HeardRun run = new HeardRun(book, 0, from, EndTitle.by(book, 0, from, START));
+        run.upTo(87_000);
+        run.hear(from, tokens, seconds, new float[7100], 1000, from);
+        run.joined(87_000 + EndTitle.OVER_MS);
+        StringBuilder words = new StringBuilder();
+        for (HeardText.Part p : book.snapshot()) for (HeardText.Word w : p.words()) if (w.start() >= START) words.append(w.text()).append(' ');
+        return words.toString().trim();
+    }
+
+    /** The sound goes a little into the words known, and the first of them may be heard again. */
+    private static void nothingTwice() {
+        HeardText book = book();
+        add(book, 0, 87_000, END, true, "HOLDEN.");
+        eq("CHAPTER XI HOLDEN", joined(book, new String[]{" CHAPTER", " XI.", " HOLDEN."}, new float[]{4, 4.5f, 6.95f}));
+    }
+
+    /** Where the sound before was listened to up to this very place, the first word is whole. */
+    private static void afterKnownSound() {
+        HeardText book = book();
+        add(book, 0, 70_000, START, false, "Some words of the text.");
+        add(book, 0, 87_000, END, true, "HOLDEN.");
+        eq("CHAPTER XI HOLDEN", joined(book, new String[]{" CHAPTER", " XI."}, new float[]{0.2f, 0.5f}));
     }
 }

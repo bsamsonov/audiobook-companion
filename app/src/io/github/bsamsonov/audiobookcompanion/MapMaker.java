@@ -451,8 +451,9 @@ final class MapMaker {
             if (title >= 0 || !j.troubles.covers(j.sound, f, end - 1000, p.moves)) {
                 long from = title >= 0 ? title : j.sound.heardTo(f, end - EDGE_MS);
                 Listened.Point round = j.troubles.past(j.sound, new Listened.Point(f, from), p.moves);
-                if (round != null && round.file() == f) from = round.ms();
-                return new Task(new Listened.Point(f, from), Kind.FILE_END, from > end - EDGE_MS ? -1 : Long.MAX_VALUE);
+                if (round == null || round.file() != f) continue;
+                from = round.ms();
+                return new Task(new Listened.Point(f, from), Kind.FILE_END, EndTitle.by(j.sound, f, from, end - EDGE_MS));
             }
         }
         Listened.Point rest = missing(j, p.file, p.ms, p.moves);
@@ -632,7 +633,10 @@ final class MapMaker {
         // The same where the sound goes on after garbage: it is opened anew there
         boolean goesOn = part != null && part.next() >= 0;
         long next = j.sound.nextFrom(file, from.ms());
-        if (fileEnd && next != Long.MAX_VALUE) next += EndTitle.OVER_MS;
+        if (fileEnd && next != Long.MAX_VALUE) {
+            found.upTo(next);
+            next += EndTitle.OVER_MS;
+        }
         long stop = Math.min(goesOn ? part.next() : Long.MAX_VALUE, Math.min(next, j.troubles.nextSkip(file, from.ms(), moves)));
         long[] taken = {0};
         boolean[] reached = {false};

@@ -28,6 +28,7 @@ final class HeardRun {
     private HeardText.Stretch words;
     private List<HeardText.Word> latest = List.of();
     private int count;
+    private long known = Long.MAX_VALUE;
     /** Begun in the middle of a word: the words of the stretch start after the first silence, or so that they reach {@link #by}. */
     private final long by;
     /** Heard before such a start is found; null: found, or not needed. */
@@ -75,6 +76,9 @@ final class HeardRun {
     int lastPlace() { return run == null || run.size() == 0 ? -1 : run.place(run.size() - 1); }
     /** The words of the last piece; none for a book with a text. */
     List<HeardText.Word> latest() { return latest; }
+
+    /** The words from here on are known: those heard again a little past this place are left out. */
+    void upTo(long known) { this.known = known; }
 
     /** The next piece, at this time of the file. start: of the sound read for the stretch. False if none of the words are in the text. */
     boolean hear(long start, String[] tokens, float[] seconds, float[] piece, int rate, long at) {
@@ -128,6 +132,10 @@ final class HeardRun {
             return run.add(found);
         }
         latest = HeardText.corrected(HeardText.words(tokens, seconds, at), piece, rate, at);
+        if (known != Long.MAX_VALUE) {
+            latest = new ArrayList<>(latest);
+            latest.removeIf(w -> w.first() >= known - EndTitle.OVER_MS);
+        }
         count += latest.size();
         if (cut == null) {
             heard.add(words, latest, at, false);

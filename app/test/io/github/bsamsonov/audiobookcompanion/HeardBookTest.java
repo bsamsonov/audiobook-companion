@@ -417,6 +417,8 @@ final class HeardBookTest {
                         part(1, phrase("He sat on the cart.")),
                         part(2, phrase("CHAPTER FORTY TWO. COLDEN. He sat on the cart.", 200, 200, 900, 2000)),
                         part(3, phrase("CHAPTER XLII. BOBBY. He sat on the cart.", 200, 900, 2000))), LABELS)));
+        // A story and its first chapter are two titles there too
+        eq(List.of("File 1: I may go to bed.", "The Finder", "Chapter I"), ending("THE FINDER CHAPTER I."));
         // The same words in the middle of the file are not at its end
         List<Word> words = phrase("CHAPTER X. PRACKS.");
         eq(plain, titles(HeardBook.of("Novel", List.of("Novel 1.mp3", "Novel 2.mp3"), new long[]{90_000, 90_000}, List.of(
