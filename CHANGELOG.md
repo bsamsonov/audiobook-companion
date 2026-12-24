@@ -11,6 +11,7 @@
 - The map and the recognized words are no longer forgotten when the folder of the book is listed without some of its audio files, for example while a sync application is still bringing them. Only a file missing beside all the audio counts as deleted.
 - A text file added to the folder of an open book, deleted or replaced there is noticed when you return to the app, pause or choose the book again. The book is read again, the voice plays on and the place stays. The words recognized before give the new text its map at once; the map of the earlier text goes out of the folder and comes back with that text.
 - A chapter chosen in the contents always gets an answer: when its place in the sound is not known and cannot be looked for (no speech model, a text that is not English), the app says so. A search interrupted because the book is read again no longer leaves the voice paused.
+- The folder of the book that is playing, chosen again, no longer stops the voice.
 - “Back to where I was” goes away 10 seconds after the jump; it was 30.
 
 ## 0.4.1 (2026-12-23)

@@ -51,6 +51,12 @@ final class BookDocuments {
         }
     }
 
+    /** Whether both are grants to one folder. */
+    static boolean sameFolder(String access, String other) {
+        LibraryCatalog.Identity id = identity(access);
+        return id != null && id.equals(identity(other));
+    }
+
     static String documentId(Uri access) {
         // A child URI contains both the granted tree's ID and the actual document's ID.
         List<String> segments = access.getPathSegments();

@@ -728,7 +728,7 @@ public class ReadAlongActivity extends ThemedActivity {
             showLibraryFolder(tree);
         } else {
             if (library != null) library.dismiss();
-            open(tree, true);
+            selectBook(tree, true);
         }
     }
 
@@ -738,14 +738,18 @@ public class ReadAlongActivity extends ThemedActivity {
         else library.refresh();
     }
 
-    private void selectBook(Uri access) {
+    private void selectBook(Uri access) { selectBook(access, false); }
+
+    /** asFolder: chosen in the window of the system, so it may be a library. */
+    private void selectBook(Uri access, boolean asFolder) {
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
         boolean wanted = player.wanted() || maker.finding() && playWhenFound;   // paused only for the search
-        if (bookReady() && !loaded.outdated && (loaded.book != null || loaded.folderText == null || wanted)
-                && (loaded.access.equals(access.toString())
-                || wanted && BookDocuments.identity(loaded.access)
-                        .equals(BookDocuments.identity(access.toString())))) {
+        if (bookReady() && new SameBook(loaded.access.equals(access.toString()),
+                BookDocuments.sameFolder(loaded.access, access.toString()),
+                asFolder && DocumentFolder.writeGrant(getContentResolver(), access)
+                        && !DocumentFolder.writeGrant(getContentResolver(), Uri.parse(loaded.access)), wanted)
+                .stays(loaded.book != null || loaded.folderText == null, !loaded.outdated, asFolder)) {
             requestedAccess = loaded.access;
             generation = new LoadGeneration(requestedAccess);
             loadingBook = false;
@@ -756,7 +760,7 @@ public class ReadAlongActivity extends ThemedActivity {
             places.check();   // its text may be another one now
             return;
         }
-        open(access);
+        open(access, asFolder);
     }
 
     private boolean isCurrent(LoadGeneration request) {
