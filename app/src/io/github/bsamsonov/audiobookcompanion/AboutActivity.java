@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Layout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -156,6 +157,8 @@ public final class AboutActivity extends ThemedActivity {
         TextView view = label(20, R.color.kit_accent);
         view.setText(title);
         view.setAccessibilityHeading(true);
+        // A long word at a large font is broken at a syllable, not anywhere
+        view.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL);
         view.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 4));
         content.addView(view);
     }
