@@ -2,4 +2,5 @@
 <full-backup-content>
     <exclude domain="external" path="speech-model" />
     <exclude domain="external" path="words.tsv.tmp" />
+    <exclude domain="external" path="own_translations.tsv.tmp" />
 </full-backup-content>

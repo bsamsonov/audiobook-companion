@@ -4,6 +4,7 @@
 
 - **About** says that words and phrases the dictionary lacks are sent to MyMemory, and where to turn it off. Since 0.6.0 it still said that the network is used only for downloads.
 - An own translation that could not be written, for example on a full phone, is not lost: the card shows it again, and it is written when there is room.
+- The temporary file of own translations does not go to the Android backup.
 - A word changed in the editor of Anki (a non-breaking space, a typographic apostrophe) is recognized, and no second note is made.
 - No technical texts on the screen when the sound of a file, the dictionary or a file of the app fails, and no texts of errors in the log, which may name your books.
 
