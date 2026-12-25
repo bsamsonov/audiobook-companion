@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (2026-12-25)
+
+- If you unplug the headphones, or press Pause on a headset, while the app looks for a chapter in the sound, the book no longer starts to play from the loudspeaker when the chapter is found.
+
 ## 0.8.0 (2026-12-25)
 
 - **Cancel the edit of a translation.** While you correct a translation, the card has two buttons below: **Cancel** and **Done**. Cancel brings everything back as it was before the pencil, even if you left the app in between. **To Anki** and the other buttons are back after the edit.
