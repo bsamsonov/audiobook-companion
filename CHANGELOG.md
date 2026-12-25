@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (2026-12-25)
+
+- **Cancel the edit of a translation.** While you correct a translation, the card has two buttons below: **Cancel** and **Done**. Cancel brings everything back as it was before the pencil, even if you left the app in between. **To Anki** and the other buttons are back after the edit.
+- **Back** from an empty field for your translation returns to the card and no longer closes it.
+
 ## 0.7.0 (2026-12-25)
 
 - **Google Translate** can be chosen in Settings, **Words not in the dictionary**, for words and phrases the dictionary lacks. MyMemory stays the first choice. The access to Google is unofficial and may stop working; the build for Google Play does not have it.
