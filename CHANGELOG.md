@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-25)
 
 - **Google Translate** can be chosen in Settings, **Words not in the dictionary**, for words and phrases the dictionary lacks. MyMemory stays the first choice. The access to Google is unofficial and may stop working; the build for Google Play does not have it.
 - **Correct any translation.** The pencil in the word card opens the translation, from the dictionary too, in a field: change it, copy it or clear it. Yours is saved to Anki and is shown the next time. It takes the place of the **Own translation**, **Edit** and **Delete** buttons.
