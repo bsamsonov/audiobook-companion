@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **About** says that words and phrases the dictionary lacks are sent to MyMemory, and where to turn it off. Since 0.6.0 it still said that the network is used only for downloads.
+
 ## 0.6.3 (2026-12-24)
 
 - **Own translation** under an answer of MyMemory too, for a word or a phrase the dictionary lacks: the answer may be wrong. Your translation is saved instead of it and is shown first the next time.
