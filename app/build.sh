@@ -49,19 +49,18 @@ fi
 # Google Translate as a choice for the words the dictionary lacks. Its address is unofficial, which Google Play does not allow:
 # the bundle has MyMemory only.
 SEAM_SRC=src-google
+[ "${1:-}" != "bundle" ] || SEAM_SRC=src-public
 EXTENSION_SOURCES=()
-EXTENSION_RES=(res-google)
-TESTS=(test test-google)
-if [ "${1:-}" = "bundle" ]; then
-    SEAM_SRC=src-public
-    EXTENSION_RES=()
-fi
+EXTENSION_RES=()
+TESTS=(test)
 EXTENSION_MANIFEST=
 # An extension with a translation source of your own.
 if [ -n "${APP_EXTENSION:-}" ]; then
-    EXTENSION_RES=()
-    TESTS=(test)
     source "$APP_EXTENSION/extension.sh"
+fi
+if [ "$SEAM_SRC" = src-google ]; then
+    EXTENSION_RES+=(res-google)
+    TESTS+=(test-google)
 fi
 SOURCES=(src "$SEAM_SRC" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
 LINK_MODE=(--debug-mode)

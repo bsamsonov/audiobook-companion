@@ -20,6 +20,8 @@ final class GoogleSource {
     private static final String TAG = "AudiobookCompanion";
     /** A few threads, so a request stuck on a weak network does not hold up the next word. */
     private static final ExecutorService ONLINE = Executors.newFixedThreadPool(3);
+    /** As long as MyMemory is waited for. */
+    private static final int DEADLINE_MS = 5000;
     private static final ExecutorService CANCEL = Executors.newCachedThreadPool();
     private static final OnlineCache CACHE = new OnlineCache();
 
@@ -39,12 +41,22 @@ final class GoogleSource {
         GoogleRequest request = new GoogleRequest(text, lang);
         Future<?> task = ONLINE.submit(() -> {
             WordDict.Entry entry = fetch(request, key);
-            main.post(() -> { if (!request.isCancelled()) done.accept(result(entry)); });
+            main.post(() -> {
+                if (request.isCancelled()) return;
+                main.removeCallbacksAndMessages(request);
+                done.accept(result(entry));
+            });
         });
-        return new Lookup(() -> {
+        Runnable stop = () -> {
+            main.removeCallbacksAndMessages(request);
             request.cancel(CANCEL);
             task.cancel(true);
-        }, activity.getString(io.github.bsamsonov.listenreadkit.ui.R.string.kit_mymemory_loading));
+        };
+        main.postDelayed(() -> {
+            stop.run();
+            done.accept(null);
+        }, request, DEADLINE_MS);
+        return new Lookup(stop, activity.getString(io.github.bsamsonov.listenreadkit.ui.R.string.kit_mymemory_loading));
     }
 
     private Result result(WordDict.Entry entry) {
