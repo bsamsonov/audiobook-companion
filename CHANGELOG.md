@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2 (2026-12-26)
+
+- If you correct a translation while AnkiDroid is still taking the word, the card no longer says "Added" beside the new translation: the earlier one went to Anki.
+
 ## 0.8.1 (2026-12-25)
 
 - If you unplug the headphones, or press Pause on a headset, while the app looks for a chapter in the sound, the book no longer starts to play from the loudspeaker when the chapter is found.

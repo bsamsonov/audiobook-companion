@@ -3,7 +3,6 @@ package io.github.bsamsonov.audiobookcompanion;
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.Markup;
-import io.github.bsamsonov.listenreadkit.core.Whitespace;
 import io.github.bsamsonov.listenreadkit.core.Words;
 
 import java.text.BreakIterator;
@@ -28,7 +27,7 @@ final class Sentences {
     static Sentences of(Book book) {
         Sentences sentences = new Sentences();
         Locale locale = book.lang == null ? Locale.ROOT
-                : Locale.forLanguageTag(Whitespace.strip(book.lang).replace('_', '-'));
+                : Locale.forLanguageTag(Words.strip(book.lang).replace('_', '-'));
         BreakIterator iterator = BreakIterator.getSentenceInstance(
                 locale.getLanguage().isEmpty() ? Locale.US : locale);
         Matcher abbreviation = Words.ABBREVIATION.matcher("");

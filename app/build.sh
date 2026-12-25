@@ -17,7 +17,7 @@ SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 BT="$SDK/build-tools/${BUILD_TOOLS_VERSION:-35.0.0}"
 PLATFORM="$SDK/platforms/android-36/android.jar"
 # The version code follows from the version, so a newer version always installs over an older one.
-VERSION=0.8.1
+VERSION=0.8.2
 [[ "$VERSION" =~ ^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || { echo "Wrong version: $VERSION" >&2; exit 1; }
 VERSION_CODE=$((BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3]))
 [ -f ../kit/test.sh ] || { echo "The kit is missing. Run: git submodule update --init" >&2; exit 1; }
@@ -128,6 +128,8 @@ if [ "${1:-}" = "test" ]; then
         echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
         exit 1
     fi
+    # Both variants, whichever is built: the compiler lets an app use the internal classes of the kit.
+    python3 -B ../kit/tools/check_app.py src src-google src-public "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
     ../kit/test.sh
     # The Android code compiles against android.jar, the tests run without it.
     rm -rf build/test && mkdir -p build/test/gen

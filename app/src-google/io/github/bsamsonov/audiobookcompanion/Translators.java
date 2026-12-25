@@ -9,7 +9,6 @@ import android.widget.TextView;
 
 import java.util.function.Consumer;
 
-import io.github.bsamsonov.listenreadkit.core.OnlineAnswers;
 import io.github.bsamsonov.listenreadkit.ui.MyMemorySource;
 import io.github.bsamsonov.listenreadkit.ui.TranslationSettings;
 import io.github.bsamsonov.listenreadkit.ui.TranslationSource;
@@ -21,13 +20,11 @@ import io.github.bsamsonov.listenreadkit.ui.WordCard;
  */
 final class Translators {
     private static final String CHOICE = "missing_words", GOOGLE = "google";
-    /** The switch of {@link MyMemorySource}. */
-    private static final String MYMEMORY = "mymemory";
 
     private Translators() {}
 
     private static MissingWords choice(SharedPreferences prefs) {
-        return MissingWords.of(prefs.getBoolean(MYMEMORY, true), GOOGLE.equals(prefs.getString(CHOICE, null)));
+        return MissingWords.of(prefs.getBoolean(MyMemorySource.SETTING, true), GOOGLE.equals(prefs.getString(CHOICE, null)));
     }
 
     static TranslationSource source(Activity activity) {
@@ -41,11 +38,7 @@ final class Translators {
                     case MYMEMORY -> myMemory.lookup(request, done);
                     case GOOGLE -> {
                         // Google gets no more than MyMemory: no sentence, no name inside a sentence.
-                        String text = switch (request.kind()) {
-                            case WORD -> OnlineAnswers.question(request.text(), request.sentence());
-                            case PHRASE -> OnlineAnswers.phrase(request.text());
-                            case SENTENCE -> null;
-                        };
+                        String text = request.onlineText();
                         yield text == null ? null : google.lookup(text, request.lang(), done);
                     }
                 };
@@ -78,7 +71,7 @@ final class Translators {
                 new AlertDialog.Builder(activity).setTitle(io.github.bsamsonov.listenreadkit.ui.R.string.kit_mymemory_title)
                         .setSingleChoiceItems(options, choice(prefs).ordinal(), (dialog, which) -> {
                             dialog.dismiss();
-                            prefs.edit().putBoolean(MYMEMORY, choices[which] == MissingWords.MYMEMORY)
+                            prefs.edit().putBoolean(MyMemorySource.SETTING, choices[which] == MissingWords.MYMEMORY)
                                     .putString(CHOICE, choices[which] == MissingWords.GOOGLE ? GOOGLE : null).apply();
                             refresh(null);
                         }).setNegativeButton(android.R.string.cancel, null).show();

@@ -1,6 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
-import io.github.bsamsonov.listenreadkit.core.Whitespace;
+import io.github.bsamsonov.listenreadkit.core.Words;
 
 import android.content.ContentResolver;
 import android.content.Context;
@@ -219,5 +219,5 @@ final class LibraryScanner {
         return result;
     }
 
-    private static String value(String text) { return text == null ? "" : Whitespace.strip(text); }
+    private static String value(String text) { return text == null ? "" : Words.strip(text); }
 }
