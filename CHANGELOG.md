@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Correct any translation.** The pencil in the word card opens the translation, from the dictionary too, in a field: change it, copy it or clear it. Yours is saved to Anki and is shown the next time. It takes the place of the **Own translation**, **Edit** and **Delete** buttons.
+- A word or a phrase without a translation has the field for yours in the card at once.
+- **Done** on the keyboard and **Back** return from the field to the card. **Done** no longer saves the word: **To Anki** does.
 - **About** says that words and phrases the dictionary lacks are sent to MyMemory, and where to turn it off. Since 0.6.0 it still said that the network is used only for downloads.
 - An own translation that could not be written, for example on a full phone, is not lost: the card shows it again, and it is written when there is room.
 - The temporary file of own translations does not go to the Android backup.

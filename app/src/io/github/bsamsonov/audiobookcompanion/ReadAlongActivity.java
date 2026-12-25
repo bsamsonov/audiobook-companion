@@ -646,7 +646,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     private void back() {
         if (selectionAnchor != null) cancelSelection();
-        else card.close();
+        else if (!card.onBack()) card.close();
     }
 
     /** After every change of the selection or the card: otherwise the system closes the app instead of the card. */

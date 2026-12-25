@@ -21,7 +21,7 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
 - **Easy to read along.** The sentence is highlighted and the word is underlined. A tap on a word pauses the voice,
   and **Continue** goes back to the start of the sentence.
 - **Words and translations.** The offline dictionary finds base forms and expressions, such as *gave up* → *give up*.
-  Save words to a file or AnkiDroid. Type your own translation for what the dictionary lacks.
+  Save words to a file or AnkiDroid. Correct any translation, or type your own for what the dictionary lacks.
 - **Offline at heart.** On a run, on a plane or in the metro, everything you need works on the phone itself: the voice, the text that
   follows it, the dictionary and your saved words. Only the speech model and extra languages are downloaded, once.
 - **Online is a bonus.** With a network, the app also translates rare words and phrases that the dictionary lacks. This is on from the
