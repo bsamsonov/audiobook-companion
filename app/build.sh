@@ -46,12 +46,21 @@ if [ -n "$RELEASE" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
     [ -e ../kit/.git ] && [ -n "$(git -C ../kit tag --points-at HEAD "v[0-9]*")" ] || {
         echo "A signed release needs a version of the kit: a commit with a v* tag (git -C kit fetch --tags)" >&2; exit 1; }
 fi
-# An extension with a translation source of your own.
-SEAM_SRC=src-public
+# Google Translate as a choice for the words the dictionary lacks. Its address is unofficial, which Google Play does not allow:
+# the bundle has MyMemory only.
+SEAM_SRC=src-google
 EXTENSION_SOURCES=()
-EXTENSION_RES=()
+EXTENSION_RES=(res-google)
+TESTS=(test test-google)
+if [ "${1:-}" = "bundle" ]; then
+    SEAM_SRC=src-public
+    EXTENSION_RES=()
+fi
 EXTENSION_MANIFEST=
+# An extension with a translation source of your own.
 if [ -n "${APP_EXTENSION:-}" ]; then
+    EXTENSION_RES=()
+    TESTS=(test)
     source "$APP_EXTENSION/extension.sh"
 fi
 SOURCES=(src "$SEAM_SRC" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
@@ -112,7 +121,7 @@ link_resources() {
 
 if [ "${1:-}" = "test" ]; then
     # A class put into a package of the kit sees what is not its public API.
-    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src "$SEAM_SRC" "${EXTENSION_SOURCES[@]}" test; then
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src "$SEAM_SRC" "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
         echo "Error: the package of the kit is only for the kit." >&2
         exit 1
     fi
@@ -124,11 +133,11 @@ if [ "${1:-}" = "test" ]; then
     # The Android code compiles against android.jar, the tests run without it.
     rm -rf build/test && mkdir -p build/test/gen
     link_resources build/test build/test/r.apk
-    find "${SOURCES[@]}" test build/test/gen -name '*.java' -print0 > build/test/sources.list
+    find "${SOURCES[@]}" "${TESTS[@]}" build/test/gen -name '*.java' -print0 > build/test/sources.list
     mapfile -d '' java_sources < build/test/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/test:$SHERPA_JAR" -d build/test \
         "${java_sources[@]}"
-    for t in $(cd test && find . -name '*Test.java' | sort); do
+    for t in $(for d in "${TESTS[@]}"; do (cd "$d" && find . -name '*Test.java'); done | sort); do
         t="${t#./}"; t="${t%.java}"
         if [[ "$t" != *AndroidTest ]]; then
             java -cp build/test:../kit/build/test "${t//\//.}"
@@ -179,6 +188,10 @@ javac --release 17 --patch-module java.base=build/android-java -Xlint:-options -
     "${java_sources[@]}"
 "$BT/d8" "$DEX_MODE" --min-api 29 --lib "$PLATFORM" --output build/dex "$SHERPA_JAR" $(find build/classes -name '*.class')
 if [ "${1:-}" = "bundle" ]; then
+    if grep -q 'translate\.googleapis' build/dex/classes.dex; then
+        echo "Error: the unofficial address of Google Translate must not be in the bundle for Google Play." >&2
+        exit 1
+    fi
     # Google Play makes the APKs from the bundle, one for each CPU: every phone gets only its own library.
     SPEECH_ABIS="${SPEECH_ABIS:-arm64-v8a x86_64}"
 fi

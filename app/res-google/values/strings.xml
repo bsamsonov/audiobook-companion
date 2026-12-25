@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="google_choice">Google Translate, over the Internet: unofficial access, may stop working</string>
+    <string name="google_label">Google Translate, machine translation: it may be wrong</string>
+</resources>
