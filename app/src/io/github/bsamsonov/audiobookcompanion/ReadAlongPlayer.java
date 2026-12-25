@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -112,6 +114,12 @@ final class ReadAlongPlayer {
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         speed = prefs.getFloat("speed", 1f);
         awake = app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AudiobookCompanion:opening");
+        // While the voice is stopped the system does not send ACTION_AUDIO_BECOMING_NOISY; the playing voice is stopped by that one
+        audio.registerAudioDeviceCallback(new AudioDeviceCallback() {
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+                for (AudioDeviceInfo d : removed) if (d.isSink() && Headphones.is(d.getType())) pauses++;
+            }
+        }, main);
         awake.setReferenceCounted(false);
     }
 
@@ -163,7 +171,7 @@ final class ReadAlongPlayer {
     boolean unreached() { return place.unreached(settled() ? ms() : PlayerPlace.ON_THE_WAY); }
     /** See {@link PlayerPlace#moves}. */
     int moves() { return place.moves(); }
-    /** Counts the pauses asked for from outside the screen, also those that found the voice stopped already. */
+    /** Counts the pauses asked for from outside the screen and the headphones unplugged, also when the voice was stopped already. */
     int pauses() { return pauses; }
     /** See {@link PlayerPlace#jumps}. */
     int jumps() { return place.jumps(); }
@@ -253,7 +261,7 @@ final class ReadAlongPlayer {
         changed();
     }
 
-    /** By a headset, the notification or unplugged headphones; see {@link #pauses}. */
+    /** By a headset, or headphones unplugged while the voice plays; see {@link #pauses}. */
     void pauseFromOutside() {
         pauses++;
         pause();
