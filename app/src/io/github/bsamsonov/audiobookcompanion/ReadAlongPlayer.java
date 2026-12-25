@@ -86,6 +86,7 @@ final class ReadAlongPlayer {
     private final PlayerPlace place = new PlayerPlace();
     /** What the owner wants; the player may be unable to do it yet (preparing) or for a while (a call). */
     private boolean wantPlay;
+    private int pauses;
     /** The last Play did not get the audio focus. */
     private boolean refused;
     /** Paused by another app for a moment: goes on by itself when it ends. */
@@ -162,6 +163,8 @@ final class ReadAlongPlayer {
     boolean unreached() { return place.unreached(settled() ? ms() : PlayerPlace.ON_THE_WAY); }
     /** See {@link PlayerPlace#moves}. */
     int moves() { return place.moves(); }
+    /** Counts the pauses asked for from outside the screen, also those that found the voice stopped already. */
+    int pauses() { return pauses; }
     /** See {@link PlayerPlace#jumps}. */
     int jumps() { return place.jumps(); }
     /** The player stands at its place; false while it is on the way there and {@link #ms} tells the place asked for. */
@@ -248,6 +251,12 @@ final class ReadAlongPlayer {
         main.removeCallbacks(saver);
         save();
         changed();
+    }
+
+    /** By a headset, the notification or unplugged headphones; see {@link #pauses}. */
+    void pauseFromOutside() {
+        pauses++;
+        pause();
     }
 
     void toggle() {

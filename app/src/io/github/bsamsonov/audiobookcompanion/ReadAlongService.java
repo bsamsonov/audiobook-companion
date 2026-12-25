@@ -50,7 +50,7 @@ public class ReadAlongService extends Service {
     private AlarmManager.OnAlarmListener idle;
     private final ReadAlongPlayer.Listener listener = this::update;
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { player.pause(); }
+        @Override public void onReceive(Context c, Intent i) { player.pauseFromOutside(); }
     };
 
     @Override public void onCreate() {
@@ -81,7 +81,7 @@ public class ReadAlongService extends Service {
                 goForeground();
                 player.play();
             }
-            @Override public void onPause() { if (current()) player.pause(); }
+            @Override public void onPause() { if (current()) player.pauseFromOutside(); }
             @Override public void onSkipToNext() { if (current()) player.skip(1); }
             @Override public void onSkipToPrevious() { if (current()) player.skip(-1); }
             @Override public void onSeekTo(long pos) { if (current()) player.seek(player.file(), pos); }
