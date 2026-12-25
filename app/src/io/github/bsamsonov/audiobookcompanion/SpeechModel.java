@@ -73,7 +73,7 @@ final class SpeechModel {
             try {
                 FILES.clean(app.getExternalFilesDir(FOLDER));
             } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "Cannot clean model folder", e);
+                Log.w(TAG, "Cannot clean model folder: " + Trace.of(e));
             }
         }
     }
@@ -127,7 +127,7 @@ final class SpeechModel {
                 try {
                     FILES.delete(app.getExternalFilesDir(FOLDER));
                 } catch (IOException | RuntimeException e) {
-                    Log.w(TAG, "Cannot delete model", e);
+                    Log.w(TAG, "Cannot delete model: " + Trace.of(e));
                     main.post(() -> {
                         if (generation != deleting) return;
                         error = app.getString(R.string.speech_delete_failed);
@@ -170,7 +170,7 @@ final class SpeechModel {
                 }
             } catch (IOException | RuntimeException e) {
                 if (!job.cancelled) {
-                    Log.w(TAG, "Cannot download model", e);
+                    Log.w(TAG, "Cannot download model: " + Trace.of(e));
                     failure = app.getString(R.string.speech_download_failed);
                 }
             }
@@ -249,7 +249,7 @@ final class SpeechModel {
                 try {
                     c.disconnect();
                 } catch (RuntimeException e) {
-                    Log.w(TAG, "Cannot disconnect model download", e);
+                    Log.w(TAG, "Cannot disconnect model download: " + Trace.of(e));
                 }
             }, "Speech cancel").start();
         }

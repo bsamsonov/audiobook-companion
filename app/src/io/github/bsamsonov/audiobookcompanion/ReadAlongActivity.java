@@ -1448,9 +1448,6 @@ public class ReadAlongActivity extends ThemedActivity {
                     : getString(!speech.installed() ? R.string.heard_offer : maker.failed() ? R.string.live_failed
                     : maker.mismatch() ? R.string.heard_mismatch
                     : maker.unreadable(player.file()) ? R.string.heard_unreadable : R.string.heard_preparing);
-            if (speech.installed() && !maker.failed() && !maker.mismatch() && maker.unreadable(player.file())) {
-                text += "\n\n" + maker.trouble(player.file());
-            }
             if (!text.contentEquals(cover.getText())) cover.setText(text);
         }
         if (on == shown) return;

@@ -223,8 +223,6 @@ final class MapMaker {
     boolean mismatch() { Job j = job(); return j != null && j.mismatch == player.moves(); }
     boolean failed() { return modelFailed == player.moves(); }
     boolean unreadable(int file) { Job j = job(); return j != null && j.troubles.gaveUp(file, player.moves()); }
-    /** Why the file could not be read; null if it could. */
-    String trouble(int file) { Job j = job(); return j == null ? null : j.troubles.why(file); }
     boolean finding() { return search != null; }
 
     /** Listens here and there until the word is found; the answer is null if it is not. A newer search or a cancel drops it. False: no search, no answer. */
@@ -389,7 +387,9 @@ final class MapMaker {
         Throwable cause = e;
         while (cause.getCause() != null) cause = cause.getCause();
         String details = cause instanceof MediaCodec.CodecException c ? " " + c.getDiagnosticInfo() : "";
-        j.troubles.failed(file, heardTo, moves, String.format(Locale.ROOT, "%d:%02d %s%s", heardTo / 60_000, heardTo / 1000 % 60, cause, details));
+        String why = String.format(Locale.ROOT, "%d:%02d %s%s", heardTo / 60_000, heardTo / 1000 % 60, cause.getClass().getName(), details);
+        Log.w(TAG, "file " + file + " at " + why);
+        j.troubles.failed(file, heardTo, moves, why);
         changed();
         long until = SystemClock.elapsedRealtime() + RETRY_MS;
         synchronized (lock) {

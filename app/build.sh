@@ -116,6 +116,10 @@ if [ "${1:-}" = "test" ]; then
         echo "Error: the package of the kit is only for the kit." >&2
         exit 1
     fi
+    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src "$SEAM_SRC" "${EXTENSION_SOURCES[@]}"; then
+        echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
+        exit 1
+    fi
     ../kit/test.sh
     # The Android code compiles against android.jar, the tests run without it.
     rm -rf build/test && mkdir -p build/test/gen
