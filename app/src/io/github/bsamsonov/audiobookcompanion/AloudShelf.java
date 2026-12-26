@@ -21,7 +21,16 @@ final class AloudShelf {
     /** After the key of the book: what its file told about it, so that the list does not read every book again. */
     static final String ABOUT = ".about";
 
+    /** Reading aloud is an extra: the reader turns it on in the settings. */
+    private static final String ON = "on";
+
     private AloudShelf() {}
+
+    static boolean on(SharedPreferences prefs) { return prefs.getBoolean(ON, false); }
+    static void turn(SharedPreferences prefs, boolean on) { prefs.edit().putBoolean(ON, on).apply(); }
+
+    /** The book asked for has no audio, and reading aloud was turned off meanwhile: the screen goes to the last one with audio. */
+    static boolean leaves(boolean aloud, SharedPreferences prefs, String access) { return !aloud && parent(prefs, access) != null; }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 

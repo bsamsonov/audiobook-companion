@@ -1,6 +1,8 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 
 import io.github.bsamsonov.listenreadspeech.service.Voice;
 
@@ -11,7 +13,12 @@ final class Aloud {
     private Aloud() {}
 
     /** False on a processor too weak for the voice. */
-    static boolean available() { return Voice.supported(); }
+    static boolean possible() { return Voice.supported(); }
+
+    /** Also turned on by the reader; without it the app is as the build without the voice. */
+    static boolean available(Context c) { return possible() && AloudShelf.on(AloudShelf.prefs(c)); }
+
+    static void settings(Activity a) { a.startActivity(new Intent(a, AloudSettingsActivity.class)); }
 
     /** Off the main thread. Null in the build without the voice. */
     static AloudVoice voice(Context c, String key, String title, AloudBook book) { return new SpeechVoice(c, key, title, book); }

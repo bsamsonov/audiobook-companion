@@ -8,16 +8,19 @@ final class AloudVoiceDialog {
     private final Activity activity;
     private final AloudVoice.Download download;
     private final AlertDialog dialog;
+    private final int about;
     private final Runnable then, listener = this::refresh;
 
-    /** @param then when the voice has come while the window was open */
-    static AlertDialog show(Activity a, AloudVoice.Download download, Runnable then) { return new AloudVoiceDialog(a, download, then).dialog; }
+    /** @param about why the voice is needed
+     *  @param then when the voice has come while the window was open */
+    static AlertDialog show(Activity a, AloudVoice.Download download, int about, Runnable then) { return new AloudVoiceDialog(a, download, about, then).dialog; }
 
-    private AloudVoiceDialog(Activity a, AloudVoice.Download download, Runnable then) {
+    private AloudVoiceDialog(Activity a, AloudVoice.Download download, int about, Runnable then) {
         activity = a;
+        this.about = about;
         this.download = download;
         this.then = then;
-        dialog = new AlertDialog.Builder(a).setTitle(R.string.aloud_voice).setMessage(R.string.aloud_voice_about)
+        dialog = new AlertDialog.Builder(a).setTitle(R.string.aloud_voice).setMessage(about)
                 .setPositiveButton(R.string.speech_download, null)
                 .setNegativeButton(android.R.string.cancel, (d, which) -> download.cancel()).create();
         dialog.setOnDismissListener(d -> download.unlisten(listener));
@@ -35,7 +38,7 @@ final class AloudVoiceDialog {
             return;
         }
         boolean running = download.running(), failed = !running && !download.text().isEmpty();
-        dialog.setMessage(running || failed ? download.text() : activity.getString(R.string.aloud_voice_about));
+        dialog.setMessage(running || failed ? download.text() : activity.getString(about));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!running);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(failed ? R.string.speech_retry : R.string.speech_download);
     }

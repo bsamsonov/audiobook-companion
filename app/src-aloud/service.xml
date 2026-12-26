@@ -1,3 +1,7 @@
+        <activity
+            android:name=".AloudSettingsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
         <service
             android:name="io.github.bsamsonov.listenreadspeech.service.SpeechService"
             android:exported="false"

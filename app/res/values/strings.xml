@@ -55,6 +55,15 @@
     <string name="speed_reset">Reset speed to 1.0×</string>
     <string name="toc_text_only">Text only</string>
     <string name="speed_multiplier">%s×</string>
+    <string name="settings_extras">Extras</string>
+    <string name="aloud_on">On · books without audio</string>
+    <string name="aloud_off">Off · books without audio</string>
+    <string name="aloud_switch">Read books without audio</string>
+    <string name="aloud_switch_about">English EPUB and FB2 files from your folder appear in Books and are read by a voice on the phone.</string>
+    <string name="aloud_files">Voice files</string>
+    <string name="aloud_files_missing">Not downloaded, 65 MB. Asked at the first Play</string>
+    <string name="aloud_files_ready">Downloaded, 65 MB</string>
+    <string name="aloud_files_about">The voice reads books without audio, also without the internet. It is downloaded once, 65 MB.</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_continue">After Continue</string>
     <string name="continue_from_sentence">From the start of the sentence</string>

@@ -55,6 +55,15 @@
     <string name="speed_reset">Вернуть скорость 1.0×</string>
     <string name="toc_text_only">Только текст</string>
     <string name="speed_multiplier">%s×</string>
+    <string name="settings_extras">Дополнительно</string>
+    <string name="aloud_on">Включено · книги без аудио</string>
+    <string name="aloud_off">Выключено · книги без аудио</string>
+    <string name="aloud_switch">Читать книги без аудио</string>
+    <string name="aloud_switch_about">Английские файлы EPUB и FB2 из вашей папки появятся в списке книг, их прочитает голос на телефоне.</string>
+    <string name="aloud_files">Файлы голоса</string>
+    <string name="aloud_files_missing">Не скачаны, 65 МБ. Телефон спросит при первом запуске чтения</string>
+    <string name="aloud_files_ready">Скачаны, 65 МБ</string>
+    <string name="aloud_files_about">Голос читает книги без аудио, в том числе без интернета. Он скачивается один раз, 65 МБ.</string>
     <string name="settings_playback">Воспроизведение</string>
     <string name="settings_continue">После «Дальше»</string>
     <string name="continue_from_sentence">С начала предложения</string>

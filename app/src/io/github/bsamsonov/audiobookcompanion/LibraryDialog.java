@@ -108,7 +108,7 @@ final class LibraryDialog {
         current = BookDocuments.identity(selected.get());
         Map<String, Object> all = new HashMap<>(prefs.getAll());
         // The dates of the books without audio are under the same names, so the order of the list takes them as they are.
-        if (Aloud.available()) all.putAll(AloudShelf.prefs(activity).getAll());
+        if (Aloud.available(activity)) all.putAll(AloudShelf.prefs(activity).getAll());
         saved = all;
         render();
     }
@@ -139,7 +139,7 @@ final class LibraryDialog {
                         failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint));
                 warning = !result.rootEmpty() ? ""
-                        : activity.getString(Aloud.available() ? R.string.library_empty_root_aloud : R.string.library_empty_root);
+                        : activity.getString(Aloud.available(activity) ? R.string.library_empty_root_aloud : R.string.library_empty_root);
                 if (result.partial()) {
                     if (!warning.isEmpty()) warning += "\n";
                     warning += activity.getString(R.string.library_partial);

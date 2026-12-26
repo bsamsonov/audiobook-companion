@@ -575,7 +575,10 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The colors are set when the screen is built: day and night build it anew. */
     private void redrawFor(boolean wanted) {
-        if (wanted == night && !themeOverrideChanged()) return;
+        if (wanted != night || themeOverrideChanged()) buildAnew();
+    }
+
+    private void buildAnew() {
         cancelSelection();
         card.close();   // so that the book goes on
         recreate();
@@ -583,6 +586,11 @@ public class ReadAlongActivity extends ThemedActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (AloudShelf.leaves(Aloud.available(this), AloudShelf.prefs(this), requestedAccess)) {
+            buildAnew();
+            Aloud.only(this, null);   // the closed card may have let the voice go on
+            return;
+        }
         showStartLanguage();   // chosen on its screen meanwhile
         Boolean chosen = chosenNight(this);   // changed in the settings while this screen was behind them
         redrawFor(chosen != null ? chosen : isNight(getResources().getConfiguration()));
@@ -695,7 +703,7 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private String lastBook() {
-        return AloudShelf.last(Aloud.available(), AloudShelf.prefs(this).getString(AloudShelf.OPEN, null), prefs.getString(PREF_TREE, ""));
+        return AloudShelf.last(Aloud.available(this), AloudShelf.prefs(this).getString(AloudShelf.OPEN, null), prefs.getString(PREF_TREE, ""));
     }
 
     private void showLibrary() {
@@ -813,7 +821,7 @@ public class ReadAlongActivity extends ThemedActivity {
         LoadGeneration request = generation = new LoadGeneration(requestedAccess);
         showEmpty(loaded == null);
         showStatus(getString(R.string.book_loading));
-        String parent = Aloud.available() ? AloudShelf.parent(AloudShelf.prefs(this), requestedAccess) : null;
+        String parent = Aloud.available(this) ? AloudShelf.parent(AloudShelf.prefs(this), requestedAccess) : null;
         String met = parent == null ? null : AloudKeeper.get(this).met(AloudShelf.key(BookDocuments.identity(requestedAccess)));
         WORKER.execute(queue(requestedAccess), () -> {
             if (request != generation) return;   // another choice was made while this one waited
@@ -897,7 +905,7 @@ public class ReadAlongActivity extends ThemedActivity {
             if (FolderAnswers.missing(e)) throw new BookDocuments.MissingFolderException(e);
             throw e;
         }
-        if (checkLibrary && BookDocuments.folderKind(cr, tree, documents) == BookDocuments.FolderKind.LIBRARY) return null;
+        if (checkLibrary && BookDocuments.folderKind(cr, tree, documents, Aloud.available(getApplicationContext())) == BookDocuments.FolderKind.LIBRARY) return null;
         BookDocuments.Folder folder = BookDocuments.folder(documents);
         List<BookDocuments.Document> audio = folder.audio();
         if (audio.isEmpty()) throw new BookDocuments.NoAudioException(l.folder);
@@ -1958,7 +1966,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void askForVoice() {
         if (voiceDialog != null && voiceDialog.isShowing()) return;
         Loaded l = loaded;
-        voiceDialog = AloudVoiceDialog.show(this, l.voice.download(), () -> { if (started && loaded == l) playSound(); });
+        voiceDialog = AloudVoiceDialog.show(this, l.voice.download(), R.string.aloud_voice_about, () -> { if (started && loaded == l) playSound(); });
     }
 
     private void toggle() {

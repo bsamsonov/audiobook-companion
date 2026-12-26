@@ -173,7 +173,7 @@ final class BookDocuments {
         return FolderKind.EMPTY;
     }
 
-    static FolderKind folderKind(ContentResolver cr, Uri tree, List<Document> files) throws IOException {
+    static FolderKind folderKind(ContentResolver cr, Uri tree, List<Document> files, boolean texts) throws IOException {
         IOException[] unread = {null};
         FolderKind kind = folderKind(files, d -> {
             try {
@@ -184,7 +184,7 @@ final class BookDocuments {
                 unread[0] = e instanceof FolderCalls.NoAnswerException ? new FolderLoadingException() : e instanceof IOException io ? io : new IOException(e);
                 return List.of();
             }
-        }, Aloud.available());
+        }, texts);
         if (kind == FolderKind.EMPTY && unread[0] != null) throw unread[0];   // not known to be without audio
         return kind;
     }

@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import android.app.Activity;
 import android.content.Context;
 
 import java.util.List;
@@ -8,7 +9,11 @@ import java.util.List;
 final class Aloud {
     private Aloud() {}
 
-    static boolean available() { return false; }
+    static boolean possible() { return false; }
+
+    static boolean available(Context c) { return false; }
+
+    static void settings(Activity a) {}
 
     static AloudVoice voice(Context c, String key, String title, AloudBook book) { return null; }
 

@@ -69,7 +69,7 @@ final class LibraryScanner {
         boolean rootFailed = false, rootEmpty = false, partial = false;
         long now = System.currentTimeMillis();
         SharedPreferences.Editor discovered = prefs.edit();
-        AloudScan aloud = Aloud.available() ? new AloudScan(this, context, refreshMetadata, now) : null;
+        AloudScan aloud = Aloud.available(context) ? new AloudScan(this, context, refreshMetadata, now) : null;
         if (!root.isEmpty()) {
             Uri tree = Uri.parse(root);
             try {

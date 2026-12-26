@@ -25,7 +25,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
     private static final String PREF_FONT = "font_sp";
     private static final String PREF_CONTINUE_FROM_SENTENCE = "continue_from_sentence";
     private final Runnable speechListener = this::updateSpeech;
-    private TextView speechValue;
+    private TextView speechValue, aloudValue;   // the last one is null where nothing can be read aloud
 
     @Override protected SettingsSections sections() {
         return SettingsSections.of(SettingsSections.Section.APPEARANCE, SettingsSections.Section.CUSTOM,
@@ -50,6 +50,13 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
         speechRow.setEnabled(SpeechModel.supported(this));
         content.addView(speechRow);
         updateSpeech();
+
+        if (!Aloud.possible()) return;
+        sectionHeading(content, R.string.settings_extras);
+        aloudValue = new TextView(this);
+        aloudValue.setTextSize(16);
+        aloudValue.setTextColor(getColor(R.color.kit_muted));
+        content.addView(settingRow(R.string.library_aloud, aloudValue, () -> Aloud.settings(this)));
     }
 
     @Override protected void addFooter(LinearLayout content) {
@@ -71,6 +78,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
         super.onStart();
         SpeechModel.get(this).addListener(speechListener);
         updateSpeech();
+        if (aloudValue != null) aloudValue.setText(Aloud.available(this) ? R.string.aloud_on : R.string.aloud_off);
     }
 
     @Override protected void onStop() {

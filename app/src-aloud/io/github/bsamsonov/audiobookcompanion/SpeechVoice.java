@@ -141,7 +141,9 @@ final class SpeechVoice implements AloudVoice {
 
     private int percent() { return prefs.getInt(SPEED, USUAL); }
 
-    @Override public Download download() {
+    @Override public Download download() { return download(app); }
+
+    static Download download(Context app) {
         return new Download() {
             @Override public boolean ready() { return ENGLISH.ready(app); }
             @Override public boolean running() { return ENGLISH.download().state().kind() == VoiceState.Kind.RUNNING; }
