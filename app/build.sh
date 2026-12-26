@@ -161,7 +161,7 @@ if [ "${1:-}" = "test" ]; then
     python3 -B ../kit/tools/check_app.py src ../heard/src ../folder/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
     ../kit/test.sh
     # The Android code compiles against android.jar, the tests run without it.
-    rm -rf build/test && mkdir -p build/test/gen
+    rm -rf build/test build/test-sound build/test-heard build/test-folder && mkdir -p build/test/gen
     link_resources build/test build/test/r.apk
     find "${SOURCES[@]}" "${TESTS[@]}" build/test/gen -name '*.java' -print0 > build/test/sources.list
     mapfile -d '' java_sources < build/test/sources.list

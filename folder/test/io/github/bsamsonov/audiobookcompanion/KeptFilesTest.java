@@ -36,6 +36,13 @@ final class KeptFilesTest {
         File root = Files.createTempDirectory("kept").toFile(), file = KeptFiles.heard(root, KEY), noBackup = new File(root, "no-backup");
         KeptFiles.write(heard(), file, noBackup);   // the folders are made
         try (InputStream in = Files.newInputStream(file.toPath())) { eq(true, heard().read(in)); }
+        byte[] before = Files.readAllBytes(file.toPath());
+        File noRoom = new File(root, "no-room");
+        eq(true, noRoom.createNewFile());   // a file where the folder of the unfinished ones should be
+        boolean refused = false;
+        try { KeptFiles.write(new HeardText("Other", List.of("2.mp3"), new long[]{5}), file, noRoom); } catch (IOException e) { refused = true; }
+        eq(true, refused);
+        eq(true, java.util.Arrays.equals(before, Files.readAllBytes(file.toPath())));   // the one before stays
         File taken = new File(root, "taken");
         eq(true, new File(taken, "inside").mkdirs());   // cannot be replaced
         boolean failed = false;
