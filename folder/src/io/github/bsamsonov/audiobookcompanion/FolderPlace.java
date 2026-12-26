@@ -31,16 +31,16 @@ final class FolderPlace {
      * how many times each phone had written, and still read it so. time: when it was written.
      */
     record Copy(Map<String, Long> seen, long time, int file, int count, long ms, String name) {
-        static Copy of(String phone, long now, BookPlaces.Place place, List<String> names) {
+        static Copy of(String phone, long now, SavedPlaces.Place place, List<String> names) {
             return new Copy(Map.of(phone, now), now, place.file(), names.size(), place.ms(), names.get(place.file()));
         }
 
         private boolean by(String phone) { return phone != null && seen.keySet().equals(Set.of(phone)); }
 
         /** The place among these files; null if they are others, or not all of them have arrived yet. */
-        BookPlaces.Place in(List<String> names) {
+        SavedPlaces.Place in(List<String> names) {
             if (!names.contains(name) && (count != names.size() || file >= count)) return null;
-            return BookPlaces.resolve(file, ms, name, count, names);
+            return SavedPlaces.resolve(file, ms, name, count, names);
         }
 
         byte[] bytes() {
@@ -59,7 +59,7 @@ final class FolderPlace {
      * What the phone knows: its place (null while its file is missing) and the last file of it (null if there was none, or it was deleted).
      * met: the number of the installation that has met the file in this folder, or {@link #NOT_MET}; null if a version before 0.4.1 has left nothing about it.
      */
-    record Local(boolean saved, BookPlaces.Place place, Shared shared, String met) {
+    record Local(boolean saved, SavedPlaces.Place place, Shared shared, String met) {
         /** Whether there is a place worth writing: a book only opened, or forgotten and not listened to since, must not hide the one of another phone. */
         private boolean here() { return saved && (shared != null || place.file() > 0 || place.ms() >= SAME_MS); }
 
@@ -106,7 +106,7 @@ final class FolderPlace {
         Copy copy = look.found.copy;
         if (late && copy != null) return Choice.NOTHING;
         if (copy == null) return here ? Choice.WRITE : Choice.NOTHING;
-        BookPlaces.Place there = copy.in(names);
+        SavedPlaces.Place there = copy.in(names);
         if (there != null && same(local.place, there)) return Choice.TAKE;
         // The end of the app may have come before this phone noted its own writing
         if (here && (copy.seen.equals(known) || copy.by(phone))) return Choice.WRITE;
@@ -129,7 +129,7 @@ final class FolderPlace {
         return seen;
     }
 
-    static boolean same(BookPlaces.Place a, BookPlaces.Place b) {
+    static boolean same(SavedPlaces.Place a, SavedPlaces.Place b) {
         return a.file() == b.file() && Math.abs(a.ms() - b.ms()) < SAME_MS;
     }
 

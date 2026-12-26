@@ -2,7 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import java.util.List;
 
-import static io.github.bsamsonov.audiobookcompanion.BookDocuments.FolderKind.*;
+import static io.github.bsamsonov.audiobookcompanion.BookFiles.FolderKind.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 final class FolderKindTest {

@@ -212,7 +212,7 @@ public class ReadAlongService extends Service {
 
     private Notification notification() {
         boolean playing = player.playing();
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, ReadAlongActivity.class)
+        PendingIntent open = PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName())
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.play)

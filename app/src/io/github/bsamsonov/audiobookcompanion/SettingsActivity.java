@@ -91,7 +91,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
                 .setSingleChoiceItems(options, continueFromSentence(this) ? 0 : 1, (dialog, which) -> {
                     dialog.dismiss();
                     boolean sentence = which == 0;
-                    getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE).edit()
+                    getSharedPreferences(SavedPlaces.PREFS, MODE_PRIVATE).edit()
                             .putBoolean(PREF_CONTINUE_FROM_SENTENCE, sentence).apply();
                     value.setText(continueLabel(sentence));
                 }).setNegativeButton(android.R.string.cancel, null).show();
@@ -103,7 +103,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
 
     /** Continue after a word card: from the start of the sentence (the default) or from the word where the voice stopped. */
     static boolean continueFromSentence(Context context) {
-        return context.getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE).getBoolean(PREF_CONTINUE_FROM_SENTENCE, true);
+        return context.getSharedPreferences(SavedPlaces.PREFS, MODE_PRIVATE).getBoolean(PREF_CONTINUE_FROM_SENTENCE, true);
     }
 
     @Override protected WordCard.Config wordCardConfig() { return WORD_CARD_CONFIG; }
@@ -111,12 +111,12 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
     @Override protected float textSizeSp() { return readTextSize(this); }
 
     @Override protected void setTextSizeSp(float sp) {
-        getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE).edit().putFloat(PREF_FONT, sp).apply();
+        getSharedPreferences(SavedPlaces.PREFS, MODE_PRIVATE).edit().putFloat(PREF_FONT, sp).apply();
     }
 
     /** The first reading saves the size: 22 sp, or once converted what an earlier version saved in pixels. */
     static float readTextSize(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
+        SharedPreferences prefs = context.getSharedPreferences(SavedPlaces.PREFS, MODE_PRIVATE);
         if (prefs.contains(PREF_FONT)) return prefs.getFloat(PREF_FONT, 20f);
         Integer pixels = prefs.contains("font_px") ? prefs.getInt("font_px", 0) : null;
         float sp = FontSize.first(pixels, px -> Ui.pixelsToSp(context, px));

@@ -15,15 +15,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
 /** The text of a book chosen later for a folder with audio only: a copy inside the app, one folder for each book. */
-final class AddedText {
-    /** With so many words heard it is seen whether the text is the right one, and so many of a hundred must be found in it. */
-    private static final int ENOUGH_WORDS = 300, FOUND_PERCENT = 20;
-    private static final String UNFINISHED = ".new.tmp";
+final class AddedText extends AddedFile {
 
     /** The message is for the reader. */
     static final class Refused extends IOException {
@@ -33,17 +29,12 @@ final class AddedText {
     private AddedText() {}
 
     private static File dir(Context c, String key) {
-        return new File(new File(c.getFilesDir(), "texts"), ReadAlongPlayer.hash(key));
+        return KeptFiles.texts(c.getFilesDir(), key);
     }
 
     /** The text added to this book; null if there is none. */
     static File of(Context c, String key) {
         return of(dir(c, key));
-    }
-
-    static File of(File dir) {
-        File[] files = dir.listFiles((d, name) -> !name.endsWith(".tmp"));
-        return files == null || files.length == 0 ? null : files[0];
     }
 
     /** The text of the book under its earlier key comes to the new one. False if it is there but could not be copied. */
@@ -56,39 +47,6 @@ final class AddedText {
             return false;
         }
     }
-
-    static synchronized void copy(File source, File destination, File noBackup) throws IOException {
-        File text = of(source);
-        if (text == null) return;
-        if (!destination.isDirectory() && !destination.mkdirs()) throw new IOException("no folder");
-        File tmp = FolderCopy.privateFile(noBackup, destination, ".moved.tmp");
-        if (!tmp.getParentFile().isDirectory() && !tmp.getParentFile().mkdirs()) throw new IOException("no folder");
-        try {
-            Files.copy(text.toPath(), tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            // The copy in the folder moves with it, so the mark does too, before the text is there. Without one, a mark of the
-            // new place stays only if it was made of this same text
-            if (!TextCopy.carryMark(source, destination, noBackup)) TextCopy.forgetOther(destination, noBackup, tmp);
-            if (!tmp.renameTo(new File(destination, text.getName()))) throw new IOException("rename");
-            // A folder that came back may have the text it had before
-            File[] others = destination.listFiles((d, name) -> !name.equals(text.getName()));
-            if (others != null) for (File old : others) old.delete();
-        } finally {
-            tmp.delete();
-        }
-    }
-
-    /** By the name: the files that are taken for the text in the folder of a book too. */
-    static boolean isBook(String name) {
-        return BookDocuments.textRank(new BookDocuments.Document("", name, "", 0, -1)) != 99;
-    }
-
-    /** Whether the text may be the one that is read aloud. While little has been heard, any text may be. */
-    static boolean belongs(HeardText heard, LiveMap live) {
-        return belong(heard.wordCount(), live.snapshot().size());
-    }
-
-    /** The same for so many words heard, of which so many are found in the text. */
-    static boolean belong(int said, int found) { return said <= ENOUGH_WORDS || found * 100L >= said * (long) FOUND_PERCENT; }
 
     /**
      * The map of a text that is being added. file: where the map of the book is kept. If the book had this text before, what was
@@ -117,19 +75,13 @@ final class AddedText {
     }
 
     /** Leaves a sign that a text is being added to this book; it goes away when {@link #add} ends, in whatever way. */
-    static void begin(Context c, String key) { begin(c.getNoBackupFilesDir(), dir(c, key)); }
-
-    static void begin(File noBackup, File dir) {
-        File copy = unfinished(noBackup, dir);
-        copy.getParentFile().mkdirs();
+    static void begin(Context c, String key) {
         try {
-            copy.createNewFile();
+            begin(c.getNoBackupFilesDir(), dir(c, key));
         } catch (IOException e) {
             android.util.Log.w("AudiobookCompanion", "text to add: " + Trace.of(e));   // add() meets the same trouble and tells it
         }
     }
-
-    private static File unfinished(File noBackup, File dir) { return FolderCopy.privateFile(noBackup, dir, UNFINISHED); }
 
     /**
      * True if the app was closed while a text was being added, and the text is lost. Tells it once. Only while nothing is being added.
@@ -137,16 +89,6 @@ final class AddedText {
      */
     static boolean interrupted(Context c, String again) {
         return interrupted(c.getNoBackupFilesDir(), again == null ? null : dir(c, again));
-    }
-
-    static boolean interrupted(File noBackup, File again) {
-        File[] left = new File(noBackup, "texts").listFiles((d, name) -> name.endsWith(UNFINISHED));
-        boolean lost = false;
-        if (left != null) for (File copy : left) {
-            copy.delete();
-            if (again == null || !copy.equals(unfinished(noBackup, again))) lost = true;
-        }
-        return lost;
     }
 
     /**
@@ -175,31 +117,17 @@ final class AddedText {
                 throw new Refused(c.getString(R.string.add_broken));
             }
             if (!words.english()) throw new Refused(c.getString(R.string.add_not_english));
-            File map = MapMaker.file(c, key);
+            File map = KeptFiles.map(c.getFilesDir(), key);
             LiveMap live = map(heard, words, map);
             if (live == null) throw new Refused(c.getString(R.string.add_mismatch));
             android.util.Log.d("AudiobookCompanion", "added text: " + live.snapshot().size() + " of " + heard.wordCount() + " words found");
             synchronized (FolderCopy.lock(map)) {
                 FolderCopy.clearMark(map, c.getNoBackupFilesDir());   // of an earlier map: the new one would pass for deleted from the folder
-                MapMaker.write(live, map, c.getNoBackupFilesDir());
+                KeptFiles.write(live, map, c.getNoBackupFilesDir());
             }
             replace(copy, dir, name, c.getNoBackupFilesDir(), chosen);
         } finally {
             copy.delete();
-        }
-    }
-
-    /** The new text takes the place of the one the book had; the copy of that one in the folder is not looked after any more. */
-    static void replace(File copy, File dir, String name, File noBackup, Runnable chosen) throws IOException {
-        File mark = TextCopy.mark(dir, noBackup);
-        synchronized (FolderCopy.lock(mark)) {   // before the class: who holds this one may be waiting for the folder
-            synchronized (AddedText.class) {
-                chosen.run();
-                mark.delete();
-                File old = of(dir);
-                if (old != null) old.delete();
-                if (!copy.renameTo(new File(dir, name))) throw new IOException("rename");
-            }
         }
     }
 
@@ -219,7 +147,7 @@ final class AddedText {
 
     /** The added text is gone already, see {@link TextCopy#remove}; its map goes too. */
     static void removeMap(Context c, String key) {
-        FolderCopy.drop(MapMaker.file(c, key), c.getNoBackupFilesDir());
+        FolderCopy.drop(KeptFiles.map(c.getFilesDir(), key), c.getNoBackupFilesDir());
     }
 
     private static String name(ContentResolver cr, Uri uri) {

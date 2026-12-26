@@ -7,16 +7,13 @@ import java.util.List;
 import java.util.Map;
 
 /** The saved places and visit dates, in the original preference namespace. */
-final class BookPlaces {
-    static final String FILE = ".file", MS = ".ms", OPENED = ".opened", MOVED = ".moved", NAME = ".name", COUNT = ".count";
+final class BookPlaces extends SavedPlaces {
     /** See {@link FolderPlace.Shared}. */
     private static final String SHARED_SEEN = ".sharedSeen", SHARED_FILE = ".sharedFile",
             SHARED_COUNT = ".sharedCount", SHARED_NAME = ".sharedName", SHARED_MS = ".sharedMs";
     /** See {@link FolderPlace.Local#met}. */
     private static final String MET = ".met";
     private static final String DISCOVERED = ".discovered", TEXT_FROM = ".textFrom";
-
-    record Place(int file, long ms) {}
 
     private BookPlaces() {}
 
@@ -34,26 +31,6 @@ final class BookPlaces {
     static boolean startsAnew(SharedPreferences prefs, String key) {
         return shared(prefs, key).isEmpty()
                 && prefs.getInt(key + FILE, 0) == 0 && prefs.getLong(key + MS, 0) < FolderPlace.SAME_MS;
-    }
-
-    static Place resolve(int savedFile, long ms, int count) {
-        int file = savedFile >= 0 && savedFile < count ? savedFile : 0;
-        return new Place(file, savedFile == file ? Math.max(0, ms) : 0);
-    }
-
-    /** As many files as before and none of this name: the file was renamed. */
-    static Place resolve(int savedFile, long ms, String name, int count, List<String> names) {
-        if (name != null) {
-            int index = names.indexOf(name);
-            if (index >= 0) return new Place(index, Math.max(0, ms));
-            if (count != names.size()) ms = 0;
-        }
-        return resolve(savedFile, ms, names.size());
-    }
-
-    /** The folder has other files now, and not the one of the place: it may still be on its way. */
-    static boolean missing(String name, int count, List<String> names) {
-        return name != null && !names.contains(name) && count != names.size();
     }
 
     private static boolean missing(SharedPreferences prefs, String key, List<String> names) {
@@ -128,22 +105,6 @@ final class BookPlaces {
         synchronized (prefs) {
             edit.apply();
         }
-    }
-
-    static boolean hasPosition(Map<String, ?> prefs, String key) {
-        return prefs.containsKey(key + FILE) || prefs.containsKey(key + MS) || prefs.containsKey(key + NAME);
-    }
-
-    static LibraryCatalog.Progress progress(Map<String, ?> prefs, String key) {
-        Number file = number(prefs.get(key + FILE));
-        Number ms = number(prefs.get(key + MS));
-        Number opened = number(prefs.get(key + OPENED));
-        return new LibraryCatalog.Progress(Math.max(0, file.intValue()), Math.max(0, ms.longValue()),
-                hasPosition(prefs, key), opened.longValue());
-    }
-
-    private static Number number(Object value) {
-        return value instanceof Number n ? n : 0;
     }
 
     static void move(Context context, SharedPreferences prefs, Map<String, ?> saved, String key, String source, List<String> copies) {

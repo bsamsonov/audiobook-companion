@@ -24,15 +24,15 @@ final class TextChange {
      * the folder now; audio: the names of the audio of the book. If some of it is missing, the folder is still being filled or was
      * not read as a whole, and nothing is known.
      */
-    static boolean changed(BookDocuments.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
+    static boolean changed(BookFiles.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
         Set<String> names = new HashSet<>();
         for (var d : listed) names.add(d.name());
         if (!names.containsAll(audio)) return false;
         boolean there = opened == null;
-        int rank = opened == null ? 99 : BookDocuments.textRank(opened);
+        int rank = opened == null ? 99 : BookFiles.textRank(opened);
         for (var d : listed) {
-            BookDocuments.Document file = d.file();
-            if (BookDocuments.textRank(file) < rank) return true;
+            BookFiles.Document file = d.file();
+            if (BookFiles.textRank(file) < rank) return true;
             // Not the first text in the list: with two of them the order may be another one each time
             there |= opened != null && same(opened, file);
         }
@@ -49,22 +49,22 @@ final class TextChange {
      * For a book read with the added text, which has its copy in the folder (opened): another text put beside the copy does not
      * take its place, so it is no change.
      */
-    static List<FolderCopy.Document> withoutOtherTexts(BookDocuments.Document opened, List<FolderCopy.Document> listed) {
-        return listed.stream().filter(d -> BookDocuments.textRank(d.file()) == 99 || opened != null && d.name().equals(opened.name())).collect(Collectors.toList());
+    static List<FolderCopy.Document> withoutOtherTexts(BookFiles.Document opened, List<FolderCopy.Document> listed) {
+        return listed.stream().filter(d -> BookFiles.textRank(d.file()) == 99 || opened != null && d.name().equals(opened.name())).collect(Collectors.toList());
     }
 
     /**
      * Whether a file missing in this list of the folder is one the reader has deleted. Not if some audio is missing too, nor if the
      * text is another one now: another phone with this folder has read the book again and taken the map of the earlier text away.
      */
-    static boolean whole(BookDocuments.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
+    static boolean whole(BookFiles.Document opened, List<FolderCopy.Document> listed, List<String> audio) {
         Set<String> names = new HashSet<>();
         for (var d : listed) names.add(d.name());
         return names.containsAll(audio) && !changed(opened, listed, audio);
     }
 
     /** What the provider does not tell, a size below 0 or a date of 0, is not a difference. */
-    private static boolean same(BookDocuments.Document a, BookDocuments.Document b) {
+    private static boolean same(BookFiles.Document a, BookFiles.Document b) {
         return a.name().equals(b.name()) && (a.size() < 0 || b.size() < 0 || a.size() == b.size())
                 && (a.modified() <= 0 || b.modified() <= 0 || a.modified() == b.modified());
     }
@@ -81,9 +81,9 @@ final class TextChange {
      * the size is another one. The date is not looked at any more then: a provider that tells a new one each time would have the
      * book read again without end.
      */
-    static BookDocuments.Document settled(BookDocuments.Document before, BookDocuments.Document now, boolean same) {
+    static BookFiles.Document settled(BookFiles.Document before, BookFiles.Document now, boolean same) {
         if (before == null || now == null || !same || !before.name().equals(now.name()) || before.modified() == now.modified()) return now;
-        return new BookDocuments.Document(now.id(), now.name(), now.mime(), 0, now.size());
+        return new BookFiles.Document(now.id(), now.name(), now.mime(), 0, now.size());
     }
 
     /**
@@ -96,6 +96,6 @@ final class TextChange {
         empty.read(new ByteArrayInputStream(copy.toByteArray()));
         for (int f = 0; f < heard.files(); f++) if (empty.duration(f) == 0) empty.setDuration(f, heard.duration(f));
         int before = empty.snapshot().size(), taken = heard.fill(empty), found = empty.snapshot().size() - before;
-        return found > 0 && AddedText.belong(taken, found) ? empty : kept;
+        return found > 0 && AddedFile.belong(taken, found) ? empty : kept;
     }
 }

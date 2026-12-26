@@ -3,6 +3,7 @@ package io.github.bsamsonov.audiobookcompanion;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 
 /**
@@ -83,6 +84,12 @@ record AloudPlace(String stamp, int block, int offset, int place, int length, St
 
     /** Without the head, for the settings of the phone. */
     String line() { return stamp + "\t" + block + "\t" + offset + "\t" + place + "\t" + length + "\t" + words; }
+
+    /** After the key of the book: its {@link #line} among what is saved. */
+    static final String SAVED = ".place";
+
+    /** Null if the book was not read yet. */
+    static AloudPlace saved(Map<String, ?> saved, String key) { return saved.get(key + SAVED) instanceof String line ? ofLine(line) : null; }
 
     /** Null if it is not one. */
     static AloudPlace ofLine(String line) {

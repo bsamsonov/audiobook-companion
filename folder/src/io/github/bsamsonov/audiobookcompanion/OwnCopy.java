@@ -8,7 +8,7 @@ import java.util.List;
  */
 final class OwnCopy {
     /** The text file to compare with and the files to compare it with, see {@link TextChange}. */
-    record View(BookDocuments.Document opened, List<FolderCopy.Document> files) {}
+    record View(BookFiles.Document opened, List<FolderCopy.Document> files) {}
 
     private enum State {
         NONE,
@@ -18,8 +18,8 @@ final class OwnCopy {
     }
 
     /** The text file the book was read from, as it was then, or our copy of the added text; and how far that copy is, since when. */
-    private record Now(State state, BookDocuments.Document text, long since) {
-        Now(State state, BookDocuments.Document text) { this(state, text, System.nanoTime()); }
+    private record Now(State state, BookFiles.Document text, long since) {
+        Now(State state, BookFiles.Document text) { this(state, text, System.nanoTime()); }
     }
 
     /** Changed by one assignment only, under the lock. */
@@ -31,9 +31,9 @@ final class OwnCopy {
     OwnCopy() { this(null); }
 
     /** text: the text file the book was read from; null if there was none. */
-    OwnCopy(BookDocuments.Document text) { now = new Now(State.NONE, text); }
+    OwnCopy(BookFiles.Document text) { now = new Now(State.NONE, text); }
 
-    BookDocuments.Document text() { return now.text; }
+    BookFiles.Document text() { return now.text; }
 
     /** False if a removal is under way already. */
     synchronized boolean removing() {
@@ -45,7 +45,7 @@ final class OwnCopy {
     synchronized void removed() { removing = false; }
 
     /** The same file, told in another way. */
-    synchronized void text(BookDocuments.Document text) { now = new Now(now.state, text, now.since); }
+    synchronized void text(BookFiles.Document text) { now = new Now(now.state, text, now.since); }
 
     /** The book is read with the added text, and this is its copy in the folder; null if it is not there. */
     synchronized void own(FolderCopy.Document copy) {
@@ -70,9 +70,9 @@ final class OwnCopy {
     synchronized View listed(List<FolderCopy.Document> files, long asked) { return removing ? null : listed(now.text, files, asked); }
 
     /** For the maps and the place kept in the folder. */
-    synchronized View check(BookDocuments.Document opened, List<FolderCopy.Document> files) {
+    synchronized View check(BookFiles.Document opened, List<FolderCopy.Document> files) {
         if (now.state == State.NONE) return new View(opened, files);
-        BookDocuments.Document text = now.state == State.COPYING ? null : opened;
+        BookFiles.Document text = now.state == State.COPYING ? null : opened;
         return new View(text, TextChange.withoutOtherTexts(text, files));
     }
 
@@ -81,7 +81,7 @@ final class OwnCopy {
      * asked: System.nanoTime() before the folder was asked for the list. In a list asked for before the copy was known its absence
      * is not a deletion.
      */
-    synchronized View listed(BookDocuments.Document opened, List<FolderCopy.Document> files, long asked) {
+    synchronized View listed(BookFiles.Document opened, List<FolderCopy.Document> files, long asked) {
         if (now.state == State.MADE) {
             boolean there = opened != null && files.stream().anyMatch(d -> d.name().equals(opened.name()));
             if (!there && asked - now.since < 0) return new View(null, TextChange.withoutOtherTexts(null, files));

@@ -247,13 +247,13 @@ public class ReadAlongActivity extends ThemedActivity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         player = ReadAlongPlayer.get(this);
         search = new VoiceSearch(player);
-        maker = MapMaker.get(this);
-        places = PlaceKeeper.get(this);
+        maker = MapMaker.get(this, player);
+        places = PlaceKeeper.get(this, player);
         aloudPlaces = AloudKeeper.get(this);
         if (!Aloud.available(this)) aloudPlaces.leave();   // turned off while this screen was gone
         speech = SpeechModel.get(this);
         speech.addListener(speechListener);
-        prefs = getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
+        prefs = getSharedPreferences(SavedPlaces.PREFS, MODE_PRIVATE);
         if (saved != null) {
             textFor = saved.getString(STATE_TEXT_FOR);
             String text = saved.getString(STATE_TEXT);
@@ -953,7 +953,7 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         l.names = folder.names();
         l.sizes = folder.sizes();
-        l.audio = folder.uris(tree);
+        l.audio = BookDocuments.uris(tree, audio);
         l.documents = new DocumentFolder(cr, tree, l.names, folder.text());
         if (l.added && found.look() == TextCopy.Look.OWN) l.documents.own(found.copy());
         l.toCopy = l.added && found.look() == TextCopy.Look.INSIDE;
@@ -965,7 +965,7 @@ public class ReadAlongActivity extends ThemedActivity {
             else {
                 l.live = new LiveMap(words, l.folder, l.names, folder.sizes());
                 l.chapters = Chapters.words(words, l.book.toc);
-                l.liveFile = MapMaker.file(this, l.key);
+                l.liveFile = KeptFiles.map(getFilesDir(), l.key);
                 LiveMap live = l.live;
                 l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
                         () -> new LiveMap(words, l.folder, l.names, live.sizes));
@@ -979,7 +979,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (folder.text() == null && added == null) leaveOtherText(l, new BookWords(List.of()));
         if (l.book == null && (l.folderText == null || l.folderText.writesDown()) && SpeechModel.supported(this)) {
             l.heard = new HeardText(l.folder, l.names, folder.sizes());
-            l.liveFile = MapMaker.heardFile(this, l.key);
+            l.liveFile = KeptFiles.heard(getFilesDir(), l.key);
             HeardText heard = l.heard;
             l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
                     () -> new HeardText(l.folder, l.names, heard.sizes));
@@ -1017,7 +1017,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void leaveOtherText(Loaded l, BookWords words) {
         long[] sizes = l.sizes;
         Context app = getApplicationContext();
-        leaveOtherText(new FolderCopy(l.documents, MapMaker.file(app, l.key), app.getNoBackupFilesDir(),
+        leaveOtherText(new FolderCopy(l.documents, KeptFiles.map(app.getFilesDir(), l.key), app.getNoBackupFilesDir(),
                 () -> new LiveMap(words, l.folder, l.names, sizes)));
     }
 
@@ -1029,14 +1029,14 @@ public class ReadAlongActivity extends ThemedActivity {
     /** What was heard before the text came is found in it at once. */
     private void addHeard(Loaded l, BookWords words) {
         HeardText heard = new HeardText(l.folder, l.names, l.sizes);
-        File file = MapMaker.heardFile(this, l.key);
+        File file = KeptFiles.heard(getFilesDir(), l.key);
         try {
             MapMaker.restore(new FolderCopy(l.documents, file, getNoBackupFilesDir(), () -> new HeardText(l.folder, l.names, l.sizes)), heard);
             LiveMap map = TextChange.withHeard(l.live, heard, new LiveMap(words, l.folder, l.names, l.sizes));
             if (map != l.live) {
                 Log.d(TAG, "words heard before: " + map.snapshot().size() + " of " + heard.wordCount() + " found in the text");
                 l.live = map;
-                synchronized (FolderCopy.lock(l.liveFile)) { MapMaker.write(map, l.liveFile, getNoBackupFilesDir()); }
+                synchronized (FolderCopy.lock(l.liveFile)) { KeptFiles.write(map, l.liveFile, getNoBackupFilesDir()); }
             }
             l.folderCopy.heardTaken();
         } catch (IOException e) { Log.w(TAG, "words heard before: " + Trace.of(e)); }

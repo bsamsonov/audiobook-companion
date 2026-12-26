@@ -22,6 +22,8 @@ final class ChapterSearch {
     private static final long SOON_MS = 60_000;
     /** So many probes without a word of the text for each chapter between the same words found tell that they are not read aloud. */
     private static final int HOPELESS = 3;
+    /** So many pieces in a row without a word of the text, and a probe is over. */
+    static final int PROBE_PIECES = 3;
     private static final long PROBE_MS = 60_000;
     /** The word is further than a probe can reach: the next guess will be nearer. */
     private static final int WALK_WORDS = 150;
@@ -99,7 +101,7 @@ final class ChapterSearch {
     /**
      * While not a word of the text is found for certain: the next place to look for any; null if all are listened to, now or when the book
      * was open before. After it {@link #next} knows what to go by. A probe broken off early is given again from where it stopped;
-     * one that left no trace, its sound could not be read, only for other moves ({@link ReadAlongPlayer#moves}), as everywhere.
+     * one that left no trace, its sound could not be read, only for other moves ({@link PlayerPlace#moves}), as everywhere.
      * Reads no files.
      */
     Target first(int moves, IntPredicate broken) {
@@ -170,6 +172,6 @@ final class ChapterSearch {
 
     /** Whether the probe has told all it can. last: the last word found in it, -1 if none; lost: pieces without a word of the text. */
     static boolean over(int word, int last, int lost, long heardMs) {
-        return last >= word || last >= 0 && word - last > WALK_WORDS || lost >= MapMaker.PROBE_PIECES || heardMs >= PROBE_MS;
+        return last >= word || last >= 0 && word - last > WALK_WORDS || lost >= PROBE_PIECES || heardMs >= PROBE_MS;
     }
 }

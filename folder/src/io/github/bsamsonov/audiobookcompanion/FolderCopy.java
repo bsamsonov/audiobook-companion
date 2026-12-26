@@ -48,7 +48,7 @@ final class FolderCopy {
     record Document(String id, String name, String mime, long modified, long size) {
         Document(String id, String name) { this(id, name, null, 0, -1); }
 
-        BookDocuments.Document file() { return new BookDocuments.Document(id, name, mime, modified, size); }
+        BookFiles.Document file() { return new BookFiles.Document(id, name, mime, modified, size); }
     }
     enum Kind { ABSENT, VALID, FOREIGN, OTHER_TEXT, DAMAGED, UNREADABLE }
     enum Result { SAVED, NOTHING, GONE }

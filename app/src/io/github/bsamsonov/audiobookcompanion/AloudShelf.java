@@ -4,8 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.DocumentsContract;
 
-import java.util.Map;
-
 /**
  * What the phone keeps about the books without audio. Apart from the books with audio: a build without the voice finds its own
  * settings as it left them, and no folder takes the place of a file. The dates of a book are under the names of {@link BookPlaces}.
@@ -15,7 +13,7 @@ final class AloudShelf {
     /** The access of the book on the screen; absent while it is a book with audio. */
     static final String OPEN = "open";
     /** After the key of the book: {@link AloudPlace#line}, the stamp of the file met last, the access of the folder the book lies in. */
-    static final String PLACE = ".place", MET = ".met", PARENT = ".parent";
+    static final String PLACE = AloudPlace.SAVED, MET = ".met", PARENT = ".parent";
     /** After the key of the book: the number of the phone that has met the file. */
     static final String MET_BY = ".metby";
     /** After the key of the book: what its file told about it, so that the list does not read every book again. */
@@ -59,7 +57,4 @@ final class AloudShelf {
 
     /** A book with audio is on the screen now. */
     static void closed(SharedPreferences prefs) { if (prefs.contains(OPEN)) prefs.edit().remove(OPEN).apply(); }
-
-    /** Null if the book was not read yet. */
-    static AloudPlace place(Map<String, ?> saved, String key) { return saved.get(key + PLACE) instanceof String line ? AloudPlace.ofLine(line) : null; }
 }
