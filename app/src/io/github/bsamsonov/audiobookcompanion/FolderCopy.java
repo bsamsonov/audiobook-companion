@@ -210,7 +210,7 @@ final class FolderCopy {
         String id = id(documents, name), tmp = id(documents, temp);
         Copy copy = remote(id, known);
         if (tmp == null) return new Main(id, copy, false);
-        Copy spare = remote(tmp, copy);
+        Copy spare = remote(tmp, copy.kind == Kind.VALID ? copy : known);
         // A read error cannot tell us that a copy is incomplete; one of other audio is not ours.
         if (spare.kind == Kind.UNREADABLE || spare.kind == Kind.FOREIGN) return id == null ? new Main(tmp, spare, true) : new Main(id, copy, true);
         if (copy.kind == Kind.UNREADABLE || copy.kind == Kind.FOREIGN) return new Main(id, copy, true);

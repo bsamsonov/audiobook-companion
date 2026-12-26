@@ -18,7 +18,8 @@ final class SameCopyTest {
 
     private static final class OneFile implements FolderCopy.Folder {
         byte[] bytes;
-        @Override public List<FolderCopy.Document> list() { return List.of(new FolderCopy.Document("1", "readalong.heard.tsv")); }
+        String name = "readalong.heard.tsv";
+        @Override public List<FolderCopy.Document> list() { return List.of(new FolderCopy.Document("1", name)); }
         @Override public byte[] read(String id) { return bytes.clone(); }
         @Override public String create(String name, String mime) throws IOException { throw new IOException("create"); }
         @Override public void write(String id, byte[] bytes) throws IOException { throw new IOException("write"); }
@@ -79,6 +80,14 @@ final class SameCopyTest {
         sound = heard();
         copy.restore(sound);
         eq(0, sound.wordCount());
+        folder.name = "readalong.heard.tmp.tsv";   // a save was interrupted before the last rename
+        folder.bytes = saved(5);
+        Files.write(file.toPath(), folder.bytes);
+        sound = heard();
+        made = 0;
+        copy.restore(sound);
+        eq(1, made);
+        eq(5, sound.wordCount());
         System.out.println("SameCopyTest ok");
     }
 }
