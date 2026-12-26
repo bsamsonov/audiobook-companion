@@ -28,12 +28,21 @@ final class AloudScan {
         this.now = now;
     }
 
+    /** Whether the list can tell about it without reading the file. */
+    boolean known(Uri tree, BookDocuments.Document file) {
+        return remembered(AloudShelf.key(BookDocuments.identity(BookDocuments.document(tree, file.id()).toString())), file) != null;
+    }
+
+    private AloudAbout remembered(String key, BookDocuments.Document file) {
+        return AloudAbout.remembered(saved.get(key + AloudShelf.ABOUT), file.modified(), file.size(), refresh);
+    }
+
     /** Null for a book the voice does not read. @param parent the folder the file lies in */
     LibraryCatalog.Entry book(Uri tree, Uri parent, BookDocuments.Document file) throws IOException {
         Uri access = BookDocuments.document(tree, file.id());
         LibraryCatalog.Identity id = BookDocuments.identity(access.toString());
         String key = AloudShelf.key(id);
-        AloudAbout about = AloudAbout.remembered(saved.get(key + AloudShelf.ABOUT), file.modified(), file.size(), refresh);
+        AloudAbout about = remembered(key, file);
         if (about == null) about = scanner.ask("text", access, () -> read(access, key, file));
         if (!about.english()) return null;
         String name = AloudPlace.baseName(file.name());

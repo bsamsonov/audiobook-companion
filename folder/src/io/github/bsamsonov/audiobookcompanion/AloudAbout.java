@@ -46,14 +46,14 @@ record AloudAbout(long modified, long size, boolean english, String title, Strin
 
     /**
      * What the beginning of the file tells, many times faster than all of it. Null if all of it is to be read: the beginning is no
-     * answer, or cannot be read, or is not English in a book that says it is.
+     * answer, or cannot be read, or its words and the language the book names do not agree.
      */
     static AloudAbout quick(FolderText.Source source, String name, long modified, long size) {
         try (InputStream in = source.open()) {
             if (in == null) return null;
             Book book = Books.beginning(in, name, BEGINNING);
             Boolean english = AloudText.surelyEnglish(book);
-            if (english == null || !english && Words.isEnglish(book.lang)) return null;
+            if (english == null || english != Words.isEnglish(book.lang)) return null;
             return new AloudAbout(modified, size, english, book.title, book.author);
         } catch (IOException | RuntimeException e) {
             return null;
