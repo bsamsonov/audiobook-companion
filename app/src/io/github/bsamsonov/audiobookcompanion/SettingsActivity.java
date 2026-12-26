@@ -18,7 +18,6 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
             .defaultDeck("English::Audiobooks")
             .modelName("English Audiobooks (audiobook_companion)")
             .tags("english audiobooks")
-            .exportName("audiobook_companion_words.tsv")
             .ownExportName("audiobook_companion_own_translations.tsv")
             .closeLabel(R.string.close)
             .build();

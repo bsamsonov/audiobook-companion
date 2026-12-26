@@ -21,7 +21,7 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
 - **Easy to read along.** The sentence is highlighted and the word is underlined. A tap on a word pauses the voice,
   and **Continue** goes back to the start of the sentence.
 - **Words and translations.** The offline dictionary finds base forms and expressions, such as *gave up* → *give up*.
-  Save words to a file or AnkiDroid. Correct any translation, or type your own for what the dictionary lacks.
+  Save words to AnkiDroid. Correct any translation, or type your own for what the dictionary lacks.
 - **A book without audio is read aloud.** Turn this on in Settings, and the English EPUB and FB2 books of your folder that have no audio
   appear in the list too. A voice on the phone reads them on the same screen, also without a network.
 - **Offline at heart.** On a run, on a plane or in the metro, everything you need works on the phone itself: the voice, the text that
@@ -89,8 +89,8 @@ apart from that of the recordings.
 
 - Speed from 0.5× to 2.5×. Playback continues with the screen off, with controls in the notification.
 - Select a phrase with a long press to look it up.
-- Saved words go to a local TSV file, with a copy in Downloads as `audiobook_companion_words.tsv` when possible.
-  Your own translations are copied to `audiobook_companion_own_translations.tsv` and shown first next time.
+- Save a word to [AnkiDroid](https://github.com/ankidroid/Anki-Android), a free flashcard app, with its translation and sentence. Without AnkiDroid the card has no such button.
+- Your own translations are shown first next time, with a copy in Downloads as `audiobook_companion_own_translations.tsv` when possible.
 - A searchable and sortable library, font size, day and night themes. The interface is in English and Russian.
 - The table of contents shows when each chapter starts, also for chapters not listened to yet, once the phone has found them in the sound.
 
@@ -137,9 +137,9 @@ Maps are made on the phone only. A `*.sync.tsv` map made with the PC tool of ver
   The build for Google Play (`app/build.sh bundle`) has no such choice.
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
-- AnkiDroid database access is requested when saving or transferring cards. Saved words are stored in the app's `words.tsv` and
-  exported to Downloads when possible, and so are your own translations (`own_translations.tsv`). The default Anki deck
-  for Russian is `English::Audiobooks`. You can change the deck in Settings.
+- AnkiDroid database access is requested when you save a word. Saved words are kept only there. Your own translations are stored in
+  the app's `own_translations.tsv` and copied to Downloads when possible. The default Anki deck for Russian is
+  `English::Audiobooks`. You can change the deck in Settings.
 
 There is no account, advertising or analytics. The app reads local books and stores listening progress locally. It does not upload them.
 Android may back up app data. External apps have their own privacy policies.

@@ -3,7 +3,7 @@
 Audiobook Companion looks up tapped words and selected phrases in offline dictionaries. The Russian dictionary is shipped with the APK.
 A tap on a word in the text of the book opens the translation card in the
 lower half of the screen. The card shows translations in the selected language, English glosses and part-of-speech labels when available.
-Selected senses can be saved to a TSV file and AnkiDroid with the matched headword and the sentence from the book.
+Selected senses can be saved to AnkiDroid with the matched headword and the sentence from the book.
 
 ## Source and build
 
@@ -27,7 +27,7 @@ Russian is in the APK. The dictionaries of the other languages are listed in [di
 too, with the size and the SHA-256 of every file. The files are in the
 [`dicts` release of the kit](https://github.com/bsamsonov/listen-read-kit/releases/tag/dicts); they are built by Reader Companion.
 A downloaded file is checked before it takes the place of the old one. It has the same TSV format and stays in the private storage of the app.
-Every language has its own Anki deck and note type. In `words.tsv` the rows of these languages have an eighth column with the code of the language. The app exports a copy to Downloads when possible as `audiobook_companion_words.tsv`.
+Every language has its own Anki deck and note type.
 
 ## TSV format
 
