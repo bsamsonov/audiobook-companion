@@ -98,7 +98,7 @@ record AloudPlace(String stamp, int block, int offset, int place, int length, St
     static Found parse(byte[] bytes) {
         String text = new String(bytes, StandardCharsets.UTF_8);
         // A write that was cut off has left the beginning of the head, or zeros in its place
-        if (!text.startsWith(HEAD)) return new Found(null, !HEAD.startsWith(text.replace("\0", "")));
+        if (!text.startsWith(HEAD)) return new Found(null, !HEAD.startsWith(text.replaceAll("\\x00+", "")));
         boolean whole = text.endsWith("\n" + END) && text.length() > HEAD.length() + END.length();
         return new Found(whole ? ofLine(text.substring(HEAD.length(), text.length() - END.length() - 1)) : null, false);
     }
