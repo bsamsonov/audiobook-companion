@@ -80,8 +80,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final int KEEP = Integer.MIN_VALUE;
     /** In dp: how far from a word a tap still means it. */
     private static final int REACH_X = 40, REACH_Y = 8;
-    /** Continue after a card goes back to the sentence start no further than this: more is a gap in the sync map. */
-    private static final long CARD_RESTART_MAX_MS = 60_000;
 
     /** The book as the screen needs it. */
     private static final class Loaded {
@@ -213,9 +211,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private int place = -1;
     /** The text follows the voice until the owner scrolls it away. */
     private boolean autoScroll = true;
-    private boolean resumeAfterCard;
-    /** {file, ms, moves} where the voice stopped when the card opened; null: the card must not move the voice back. */
-    private long[] cardStop;
+    private final CardPause cardPause = new CardPause();
     private boolean touching;
     /** The anchor remains until release, even if Back has cancelled the selection. */
     private Hit selectionAnchor, selection;
@@ -354,8 +350,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 selectionAnchor = selection = hit;
                 updateBack();
                 if (!card.isOpen()) {
-                    resumeAfterCard = wantedBeforeCard();
-                    cardStop = stopPlace();
+                    cardPause.opened(wantedBeforeCard(), stopPlace());
                 }
                 pauseSound();
                 updateControls();
@@ -1057,8 +1052,7 @@ public class ReadAlongActivity extends ThemedActivity {
         cancelSelection();
         selectionAnchor = null;
         touching = false;
-        resumeAfterCard = false;
-        cardStop = null;
+        cardPause.forget();
         card.close();
         updateBack();
     }
@@ -1293,7 +1287,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The voice stays where it was; it plays on only if it played before the search. */
     private void searchedInVain(boolean resume) {
-        if (!search.inVain(resume)) resumeAfterCard = false;
+        if (!search.inVain(resume)) cardPause.stayStopped();
         updateControls();
     }
 
@@ -1602,9 +1596,8 @@ public class ReadAlongActivity extends ThemedActivity {
                         return;
                     }
                     // The card paused the voice: it plays on only after the jump, not for a moment at the old place
-                    boolean resume = resumeAfterCard;
-                    resumeAfterCard = false;
-                    cardStop = null;   // the jump decides where the voice is
+                    boolean resume = cardPause.resumes();
+                    cardPause.forget();   // the jump decides where the voice is
                     autoScroll = false;   // or the new size would scroll after the voice over the place of the jump
                     card.close();
                     afterLayoutForBook(() -> {   // after the text has got its full height back
@@ -2267,8 +2260,7 @@ public class ReadAlongActivity extends ThemedActivity {
         selection = null;
         if (card.isOpen()) mark(shown, shownBlock);
         else {
-            resumeAfterCard = false;
-            cardStop = null;
+            cardPause.forget();
             mark(null, -1);
             setAutoScroll(autoScroll);
         }
@@ -2301,8 +2293,7 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         if (!selected && !card.isOpen()) {
-            resumeAfterCard = wantedBeforeCard();
-            cardStop = stopPlace();
+            cardPause.opened(wantedBeforeCard(), stopPlace());
             pauseSound();
             updateControls();
         }
@@ -2363,9 +2354,8 @@ public class ReadAlongActivity extends ThemedActivity {
         navigation.setVisibility(View.VISIBLE);
         tape.notifyDataSetChanged();
         setAutoScroll(autoScroll);
-        long[] stop = cardStop;
-        cardStop = null;
-        if (maker.finding()) search.cardClosed(resumeAfterCard);
+        CardPause.Stop stop = cardPause.takeStop();
+        if (maker.finding()) search.cardClosed(cardPause.resumes());
         else {
             if (!destroyed) places.ready();
             if (!destroyed) aloudPlaces.ready();
@@ -2373,30 +2363,24 @@ public class ReadAlongActivity extends ThemedActivity {
                 if (loaded != null && loaded.voice != null) loaded.voice.move(aloudPlaces.place());
                 else backToSentenceStart(stop);
             }
-            if (resumeAfterCard && !destroyed) playSound();
+            if (cardPause.resumes() && !destroyed) playSound();
         }
-        resumeAfterCard = false;
+        cardPause.stayStopped();
         updateControls();
     }
 
-    private long[] stopPlace() {
+    private CardPause.Stop stopPlace() {
         // After the end of the book Play starts it over: the card must not turn that into the last sentence once more.
         // Nor may it put the end of a file not all copied in the place of the kept one
-        return bookReady() && !player.ended() && !player.unreached() ? new long[]{player.file(), player.ms(), player.moves()} : null;
+        return bookReady() && !player.ended() && !player.unreached() ? new CardPause.Stop(player.file(), player.ms(), player.moves()) : null;
     }
 
     /** The voice goes back to the start of the sentence it stopped in, if nothing has moved it while the card was open. */
-    private void backToSentenceStart(long[] stop) {
-        if (stop == null || !bookReady() || loaded.map == null || loaded.sentences == null) return;
-        // Played on or moved with the card open (headset, notification): the reader has already chosen the place
-        // (a failed jump puts the place back without a move; the end may come just after the card opened)
-        if (player.moves() != stop[2] || player.ended() || player.file() != stop[0] || Math.abs(player.ms() - stop[1]) > 1000) return;
-        Position p = loaded.map.heardAt((int) stop[0], stop[1]);   // in a gap of the map nobody knows the sentence
-        if (p != null && !loaded.map.complete() && !loaded.sound().follows(loaded.map.timeOf(p), (int) stop[0], stop[1])) return;
-        int s = p == null ? -1 : loaded.sentences.indexOf(p);
-        if (s < 0) return;
-        long[] start = Sentences.restart(stop, loaded.timeOf(loaded.sentences.start(s)), CARD_RESTART_MAX_MS);
-        if (start == null || start[1] == stop[1]) return;
+    private void backToSentenceStart(CardPause.Stop stop) {
+        if (stop == null || !bookReady() || loaded.map == null || loaded.sentences == null
+                || !stop.holds(player.file(), player.ms(), player.moves(), player.ended())) return;
+        long[] start = stop.sentenceStart(loaded.map, loaded.sentences, loaded.sound(), loaded::timeOf);
+        if (start == null) return;
         player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
         tick();
     }
