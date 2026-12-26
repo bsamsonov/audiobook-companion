@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Log;
 
 
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.function.BiConsumer;
 
 /**
  * Scans the selected library: its immediate subfolders and, where the phone can read aloud, the books without audio in them and
@@ -45,6 +47,9 @@ final class LibraryScanner {
         static final Look NOTHING = new Look(null, List.of());
     }
 
+    /** A book without audio whose file is yet to be read. */
+    private record Late(Uri parent, BookDocuments.Document file) {}
+
     record Result(String rootName, boolean rootEmpty, boolean rootFailed, boolean partial,
                   List<LibraryCatalog.Entry> books) {}
 
@@ -60,7 +65,10 @@ final class LibraryScanner {
         this.prefs = prefs;
     }
 
-    Result scan(String root, String current, boolean refreshMetadata) {
+    /** @param known gets the name of the library and the books known at once, if there are others whose files are yet to be read */
+    Result scan(String root, String current, boolean refreshMetadata, BiConsumer<String, List<LibraryCatalog.Entry>> known) {
+        long started = SystemClock.elapsedRealtime(), first = 0;
+        List<Late> late = new ArrayList<>();
         if (refreshMetadata) {
             METADATA.clear();
         }
@@ -82,13 +90,20 @@ final class LibraryScanner {
                     Uri access = BookDocuments.document(tree, child.id());
                     try {
                         List<BookDocuments.Document> texts = add(books, access, child.name(), saved, now, discovered);
-                        if (aloud != null) partial |= !add(books, aloud, tree, access, texts);
+                        if (aloud != null) partial |= !add(books, aloud, tree, access, texts, late);
                     } catch (IOException | RuntimeException e) {
                         Log.w(TAG, "cannot scan book folder: " + Trace.of(e));
                         partial = true;
                     }
                 }
-                if (aloud != null) partial |= !add(books, aloud, tree, tree, AloudBooks.of(found.children, true));
+                if (aloud != null) partial |= !add(books, aloud, tree, tree, AloudBooks.of(found.children, true), late);
+                first = SystemClock.elapsedRealtime() - started;
+                if (!late.isEmpty() && !books.isEmpty() && !Thread.currentThread().isInterrupted()) {
+                    // A book chosen there ends the scan, and the dates of these are to stay
+                    saveDiscoveries(discovered, aloud);
+                    known.accept(rootName, new ArrayList<>(books.values()));
+                }
+                for (Late text : late) partial |= !add(books, aloud, tree, text.parent, List.of(text.file), null);
                 rootEmpty = !partial && books.isEmpty();
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "cannot scan library folder: " + Trace.of(e));
@@ -120,10 +135,16 @@ final class LibraryScanner {
             }
         }
         if (!Thread.currentThread().isInterrupted()) {
-            BookPlaces.applyDiscoveries(prefs, discovered);
-            if (aloud != null) aloud.saveDiscoveries();
+            saveDiscoveries(discovered, aloud);
         }
+        Log.i(TAG, "library: " + books.size() + " books in " + (SystemClock.elapsedRealtime() - started) + " ms, the known ones in " + first
+                + " ms, files read for the language: " + late.size());
         return new Result(rootName, rootEmpty, rootFailed, partial, new ArrayList<>(books.values()));
+    }
+
+    private void saveDiscoveries(SharedPreferences.Editor discovered, AloudScan aloud) {
+        BookPlaces.applyDiscoveries(prefs, discovered);
+        if (aloud != null) aloud.saveDiscoveries();
     }
 
     <T> T ask(String what, Uri access, Callable<T> call) throws IOException {
@@ -136,12 +157,19 @@ final class LibraryScanner {
         }
     }
 
-    /** False if some of the files could not be read. */
+    /**
+     * @param late gets the files that are yet to be read; null to read them now
+     * @return false if some of the files could not be read
+     */
     private static boolean add(Map<LibraryCatalog.Identity, LibraryCatalog.Entry> books, AloudScan aloud, Uri tree, Uri parent,
-                               List<BookDocuments.Document> texts) {
+                               List<BookDocuments.Document> texts, List<Late> late) {
         boolean all = true;
         for (BookDocuments.Document text : texts) {
             if (Thread.currentThread().isInterrupted()) break;
+            if (late != null && !aloud.known(tree, text)) {
+                late.add(new Late(parent, text));
+                continue;
+            }
             try {
                 LibraryCatalog.Entry book = aloud.book(tree, parent, text);
                 if (book != null) books.put(book.identity(), book);

@@ -53,9 +53,14 @@ final class AloudText {
     }
 
     /** Whether the voice can read it. Only the words tell: some files name a wrong language, and those that name none pass for English. */
-    static boolean english(Book book) {
+    static boolean english(Book book) { return BookWords.english(texts(book)); }
+
+    /** The same by the beginning of the book; null if all of it is to be read. */
+    static Boolean surelyEnglish(Book beginning) { return BookWords.surelyEnglish(texts(beginning)); }
+
+    private static List<String> texts(Book book) {
         List<String> texts = new ArrayList<>();
         for (Block block : book.blocks) texts.add(block.kind == Block.EMPTY ? null : block.text);
-        return new BookWords(texts).english();
+        return texts;
     }
 }

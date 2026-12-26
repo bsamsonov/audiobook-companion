@@ -34,6 +34,8 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 final class LibraryDialog {
     private static final ExecutorService SCANNER = Executors.newSingleThreadExecutor();
     private static final String SORT = "library_sort", FILTER = "filter";   // the filter is among the settings of reading aloud
+    /** Outlives the dialog: the next visit begins with the books of this one. Of the main thread. */
+    private static final LibraryList LIST = new LibraryList();
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -48,14 +50,12 @@ final class LibraryDialog {
     private LibraryFilter filter;
     private String folderText = "", folderNote = "";
     private BookList.Sort sort;
-    private List<LibraryCatalog.Entry> books = List.of();
-    private LibraryCatalog.Repeated repeated = LibraryCatalog.Repeated.of(books);
+    private LibraryCatalog.Repeated repeated = LibraryCatalog.Repeated.of(List.of());
     private List<LibraryCatalog.Entry> visible = List.of();
     private Map<String, ?> saved = Map.of();
     private LibraryCatalog.Identity current;
     private Future<?> scan;
     private int generation;
-    private boolean loading;
 
     LibraryDialog(Activity activity, SharedPreferences prefs, Supplier<String> selected, Runnable chooseFolder,
                   Consumer<LibraryCatalog.Entry> open, Runnable closed) {
@@ -142,39 +142,43 @@ final class LibraryDialog {
         int request = ++generation;
         String tree = prefs.getString(LibraryScanner.PREF_ROOT, "");
         String access = selected.get();
-        loading = true;
-        books = List.of();
+        // With reading aloud on the same folder has more books
+        LIST.start(tree.isEmpty() ? "" : tree + "\n" + Aloud.available(activity), refreshMetadata);
         offerFolder(tree.isEmpty());
-        folderText = "";
-        folderNote = tree.isEmpty() ? "" : activity.getString(R.string.library_loading);
-        showFolder();
-        render();
+        folderNote = !tree.isEmpty() && LIST.saysReading() ? activity.getString(R.string.library_loading) : "";
+        showList();
         scan = SCANNER.submit(() -> {
-            LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata);
+            LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata, (name, known) ->
+                    activity.runOnUiThread(() -> {
+                        if (dialog.isShowing() && request == generation && LIST.part(name, known)) showList();
+                    }));
             boolean write = tree.isEmpty() || DocumentFolder.writeGrant(activity.getContentResolver(), android.net.Uri.parse(tree));
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || request != generation) return;
-                loading = false;
-                books = result.books();
-                repeated = LibraryCatalog.Repeated.of(books);
                 boolean failed = result.rootFailed();
+                LIST.done(result.rootName(), result.books(), failed);
                 offerFolder(tree.isEmpty() || failed);
-                folderText = tree.isEmpty() || failed ? "" : activity.getString(R.string.library_root_path, result.rootName());
                 folderNote = failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint);
-                showFolder();
                 warning = !result.rootEmpty() ? ""
                         : activity.getString(Aloud.available(activity) ? R.string.library_empty_root_aloud : R.string.library_empty_root);
                 if (result.partial()) {
                     if (!warning.isEmpty()) warning += "\n";
                     warning += activity.getString(R.string.library_partial);
                 }
-                showSelection();
+                showList();
             });
         });
     }
 
     private String warning = "";
+
+    private void showList() {
+        repeated = LibraryCatalog.Repeated.of(LIST.books());
+        folderText = LIST.name().isEmpty() ? "" : activity.getString(R.string.library_root_path, LIST.name());
+        showFolder();
+        showSelection();
+    }
 
     private void showFolder() {
         String shown = filter.all() ? "" : activity.getString(LibraryFilterButton.label(filter));
@@ -206,6 +210,7 @@ final class LibraryDialog {
     }
 
     private void render() {
+        List<LibraryCatalog.Entry> books = LIST.books();
         visible = LibraryCatalog.visible(filter.of(books), current, view.query(), saved, sort);
         List<BookListView.Row> rows = new ArrayList<>();
         for (LibraryCatalog.Entry book : visible) {
@@ -213,10 +218,12 @@ final class LibraryDialog {
         }
         view.setRows(rows);
         // While the folder is read the search stays, so that the screen does not jump.
-        view.setSearchable(loading || !books.isEmpty());
-        if (filterIcon != null) filterIcon.setVisibility(loading || !books.isEmpty() ? View.VISIBLE : View.GONE);
-        String info = loading ? activity.getString(R.string.library_loading) : warning;
-        if (!loading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
+        view.setSearchable(LIST.reading() || !books.isEmpty());
+        if (filterIcon != null) filterIcon.setVisibility(LIST.reading() || !books.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean reading = LIST.saysReading();
+        // Over the rows it is said once, under the name of the folder.
+        String info = !reading ? warning : visible.isEmpty() ? activity.getString(R.string.library_loading) : "";
+        if (!reading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
             String empty = activity.getString(books.isEmpty() ? R.string.library_empty
                     : filter.of(books).isEmpty() ? R.string.filter_nothing : R.string.library_no_matches);
             info = info.isEmpty() ? empty : info + "\n" + empty;
