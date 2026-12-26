@@ -56,7 +56,8 @@ final class AloudScan {
 
     /** Remembers here: a book that takes longer than the scan waits is not read in vain. The text of the book is let go. */
     private AloudAbout read(Uri access, String key, BookDocuments.Document file) throws IOException {
-        AloudAbout about = AloudAbout.of(FolderText.read(() -> cr.openInputStream(access), file.name()), file.modified(), file.size());
+        AloudAbout about = AloudAbout.quick(() -> cr.openInputStream(access), file.name(), file.modified(), file.size());
+        if (about == null) about = AloudAbout.of(FolderText.read(() -> cr.openInputStream(access), file.name()), file.modified(), file.size());
         prefs.edit().putString(key + AloudShelf.ABOUT, about.line()).apply();
         return about;
     }

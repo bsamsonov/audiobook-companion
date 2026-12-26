@@ -1,8 +1,11 @@
 package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.core.Words;
+import io.github.bsamsonov.listenreadkit.text.Book;
+import io.github.bsamsonov.listenreadkit.text.Books;
 
 import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * What the file of a book without audio told when it was read, as the phone remembers it. A file that is no book at all is
@@ -36,6 +39,25 @@ record AloudAbout(long modified, long size, boolean english, String title, Strin
     static AloudAbout remembered(Object saved, long modified, long size, boolean refresh) {
         AloudAbout about = refresh || !(saved instanceof String line) ? null : ofLine(line);
         return about != null && about.modified == modified && about.size == size ? about : null;
+    }
+
+    /** The words of so many characters, some ten pages, tell the language of nearly every book. */
+    private static final int BEGINNING = 30_000;
+
+    /**
+     * What the beginning of the file tells, many times faster than all of it. Null if all of it is to be read: the beginning is no
+     * answer, or cannot be read, or is not English in a book that says it is.
+     */
+    static AloudAbout quick(FolderText.Source source, String name, long modified, long size) {
+        try (InputStream in = source.open()) {
+            if (in == null) return null;
+            Book book = Books.beginning(in, name, BEGINNING);
+            Boolean english = AloudText.surelyEnglish(book);
+            if (english == null || !english && Words.isEnglish(book.lang)) return null;
+            return new AloudAbout(modified, size, english, book.title, book.author);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** @throws IOException if there is nothing to remember: the file was not given, or it is a damaged book */

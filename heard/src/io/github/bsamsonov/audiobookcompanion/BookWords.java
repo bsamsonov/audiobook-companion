@@ -120,7 +120,9 @@ final class BookWords {
     }
 
     /** The same as new BookWords(texts).english(), many times faster: a scan of the library asks it of every book. */
-    static boolean english(List<String> texts) {
+    static boolean english(List<String> texts) { return english(texts, false); }
+
+    private static Boolean english(List<String> texts, boolean sure) {
         String[] common = {"the", "and", "of", "to"};
         long[] times = new long[common.length];
         long all = 0;
@@ -148,8 +150,12 @@ final class BookWords {
             n += t;
             if (t > 0) different++;
         }
+        if (sure && (all < 500 || n * 10 <= all && n * 100 >= all)) return null;
         return n * 20 > all && (different > 1 || times[0] > 0);
     }
+
+    /** The same of a book by the beginning of its text; null if that does not tell: too short, or near the limit. */
+    static Boolean surelyEnglish(List<String> beginning) { return english(beginning, true); }
 
     int size() { return words.length; }
     int word(int j) { return words[j]; }
