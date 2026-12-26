@@ -176,6 +176,12 @@ final class VoiceSearchTest {
         s.cardClosed(false);
         eq(false, s.plays());
 
+        v = new Voice(true);   // chosen while the card is open: the search began after it and has its own wish
+        s = new VoiceSearch(v);
+        s.begin(false, false);
+        s.cardClosed(false);
+        eq(true, s.plays());
+
         v = new Voice(false);   // the card has stopped it, then a chapter was chosen
         s = new VoiceSearch(v);
         s.begin(false, false);
