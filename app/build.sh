@@ -238,6 +238,11 @@ for abi in arm64-v8a armeabi-v7a x86 x86_64; do
     # The voice needs the instructions of newer arm64 processors, so other CPUs go without it.
     if [ -n "${SPEECH_DIR:-}" ] && [ "$abi" = arm64-v8a ]; then
         cp "$SPEECH_LIBS/libptts_ffi.so" "$SPEECH_LIBS/libphononspeech.so" "build/apk/lib/$abi/"
+        # Rust writes the folders of the one who built it into the library.
+        if grep -aqE '/(home|Users)/' "build/apk/lib/$abi/libptts_ffi.so" "build/apk/lib/$abi/libphononspeech.so"; then
+            echo "Error: the speech libraries carry the paths of a home folder; build them again without." >&2
+            exit 1
+        fi
     fi
 done
 if [ "${1:-}" = "bundle" ]; then
