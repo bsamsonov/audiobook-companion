@@ -104,7 +104,7 @@ final class HeardBytes {
     /** Whether the word is a byte. */
     private static boolean opens(List<Word> words, int i) {
         Word w = words.get(i);
-        return KEPT.matcher(w.text()).matches() && w.after().startsWith(">")
+        return w.after().startsWith(">") && KEPT.matcher(w.text()).matches()   // in this order: hardly any word needs the pattern
                 && (w.before().endsWith("<") || w.before().isEmpty() && i > 0 && words.get(i - 1).after().endsWith("<"));
     }
 

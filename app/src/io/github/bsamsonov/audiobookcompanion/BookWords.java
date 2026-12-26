@@ -13,6 +13,37 @@ final class BookWords {
     /** Length of the sequences that tie the heard words to the book. */
     static final int N = 4;
     static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}_]+(?:['’][\\p{L}\\p{N}_]+)*");
+
+    /** The same as WORD.matcher(s).matches(). A saved book has a hundred thousand words, and a matcher for each takes seconds on a phone. */
+    static boolean isWord(String s) {
+        boolean open = true;   // a letter must come next
+        for (int i = 0; i < s.length(); ) {
+            int c = s.codePointAt(i);
+            if (letter(c)) open = false;
+            else if (!open && (c == '\'' || c == '’')) open = true;
+            else return false;
+            i += Character.charCount(c);
+        }
+        return !open;
+    }
+
+    /** The same as WORD.matcher(s).find(). */
+    static boolean hasWord(String s) {
+        for (int i = 0; i < s.length(); ) {
+            int c = s.codePointAt(i);
+            if (letter(c)) return true;
+            i += Character.charCount(c);
+        }
+        return false;
+    }
+
+    private static boolean letter(int c) {
+        if (c < 128) return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_';
+        if (Character.isLetterOrDigit(c)) return true;
+        int type = Character.getType(c);
+        return type == Character.LETTER_NUMBER || type == Character.OTHER_NUMBER;
+    }
+
     /** Recognisers write titles in full and numbers in digits, novels do the opposite. */
     private static final Map<String, String> SPELLING = new HashMap<>();
     static {
