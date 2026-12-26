@@ -118,6 +118,8 @@ A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it li
   The build for Google Play (`app/build.sh bundle`) has no such choice.
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
+- After you tap ChatGPT, and only then, the app looks at the clipboard when you come back to the same card: a short translation you copied
+  there is put on the card. The text goes nowhere else.
 - AnkiDroid database access is requested when saving or transferring cards. Saved words are stored in the app's `words.tsv` and
   exported to Downloads when possible, and so are your own translations (`own_translations.tsv`). The default Anki deck
   for Russian is `English::Audiobooks`. You can change the deck in Settings.
