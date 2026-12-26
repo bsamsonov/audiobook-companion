@@ -98,7 +98,11 @@ final class LibraryScanner {
         // A folder of books is listed as it is. With no books in it, or no such folder yet, the open book is the list.
         if (books.isEmpty() && !current.isEmpty() && !Thread.currentThread().isInterrupted()) {
             try {
-                add(books, Uri.parse(current), null, saved, now, discovered);
+                if (aloud == null || !aloud.has(current)) add(books, Uri.parse(current), null, saved, now, discovered);
+                else {
+                    LibraryCatalog.Entry open = aloud.open(current);
+                    if (open != null) books.put(open.identity(), open);
+                }
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "cannot scan the open book: " + Trace.of(e));
                 partial = true;

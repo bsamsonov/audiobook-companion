@@ -68,10 +68,9 @@ final class SpeechVoice implements AloudVoice {
     }
 
     private static void changed() {
-        if (last == null) return;
-        boolean idle = SpeechService.state() == SpeechService.State.IDLE;
-        ORDERS.changed(idle, last.reads(), SpeechService.paused(), SpeechService.error() != null);
-        AloudKeeper.get(last.app).sounding(!idle && !SpeechService.paused());
+        boolean idle = SpeechService.state() == SpeechService.State.IDLE, reads = last != null && last.reads();
+        ORDERS.changed(idle, reads, SpeechService.paused(), SpeechService.error() != null);   // the end of a stopped one too: the next must not take it for its own
+        if (last != null) AloudKeeper.get(last.app).sounding(reads && !SpeechService.paused());
     }
 
     private static void keep(Reading text, int sentence) {
@@ -130,7 +129,7 @@ final class SpeechVoice implements AloudVoice {
 
     private int at(Position p) { return Math.max(0, reading.script.at(text.place(p))); }
 
-    @Override public String error() { return last == this && SpeechService.error() != null ? SpeechService.error() : ""; }
+    @Override public String error() { return last == this && !waits() && SpeechService.error() != null ? SpeechService.error() : ""; }
 
     @Override public float speed() { return percent() / 100f; }
     @Override public void previewSpeed(float speed) { SpeechService.speed(Math.round(speed * 100)); }

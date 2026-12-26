@@ -16,6 +16,8 @@ final class AloudShelf {
     static final String OPEN = "open";
     /** After the key of the book: {@link AloudPlace#line}, the stamp of the file met last, the access of the folder the book lies in. */
     static final String PLACE = ".place", MET = ".met", PARENT = ".parent";
+    /** After the key of the book: the number of the phone that has met the file. */
+    static final String MET_BY = ".metby";
     /** After the key of the book: what its file told about it, so that the list does not read every book again. */
     static final String ABOUT = ".about";
 

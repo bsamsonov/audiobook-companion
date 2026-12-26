@@ -55,6 +55,14 @@ final class AloudProgressAndroidTest {
         eq(first, one.place());   // starts the book anew
         eq(true, a.isEmpty());   // and leaves nothing behind
 
+        one.move(last, 6);
+        one.written(one.local());
+        AloudProgress restored = new AloudProgress(prefs(a), KEY, text, B);   // from the backup of the phone, the file of the place was not copied
+        eq(AloudPlace.Choice.WRITE, restored.look(null, true));   // it was not deleted
+        eq(last, restored.place());
+        restored.written(restored.local());
+        eq(AloudPlace.Choice.FORGET, restored.look(null, true));   // now it is
+
         eq("file", AloudShelf.last(true, "file", "folder"));   // the last book was a file
         eq("folder", AloudShelf.last(false, "file", "folder"));   // a build without the voice opens the folder
         eq("folder", AloudShelf.last(true, null, "folder"));   // no file

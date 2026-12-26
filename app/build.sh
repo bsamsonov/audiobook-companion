@@ -16,6 +16,7 @@ fi
 if [[ -n "${SPEECH_DIR:-}" ]]; then
     [ -d "$SPEECH_DIR/service/src" ] || { echo "SPEECH_DIR has no speech library: $SPEECH_DIR" >&2; exit 1; }
     SPEECH_DIR="$(realpath "$SPEECH_DIR")"
+    [ -z "${SPEECH_LIBS:-}" ] || SPEECH_LIBS="$(realpath "$SPEECH_LIBS")"
 fi
 cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"

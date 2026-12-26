@@ -24,7 +24,8 @@ final class AloudProgress {
 
     AloudPlace local() { return AloudPlace.ofLine(prefs.getString(key + AloudShelf.PLACE, null)); }
 
-    String met() { return prefs.getString(key + AloudShelf.MET, null); }
+    /** Null on a phone restored from a backup: it has not met the file, and must not take a missing one for deleted. */
+    String met() { return phone.equals(prefs.getString(key + AloudShelf.MET_BY, null)) ? prefs.getString(key + AloudShelf.MET, null) : null; }
 
     boolean read() { return read; }
 
@@ -48,9 +49,10 @@ final class AloudProgress {
     AloudPlace.Choice look(AloudPlace.Found found, boolean listed) {
         AloudPlace.Choice choice = AloudPlace.choose(local(), met(), found, listed, read);
         if (choice == AloudPlace.Choice.TAKE) {
-            prefs.edit().putString(key + AloudShelf.PLACE, found.copy().line()).putString(key + AloudShelf.MET, found.copy().stamp()).apply();
+            prefs.edit().putString(key + AloudShelf.PLACE, found.copy().line()).putString(key + AloudShelf.MET, found.copy().stamp())
+                    .putString(key + AloudShelf.MET_BY, phone).apply();
         } else if (choice == AloudPlace.Choice.FORGET) {
-            prefs.edit().remove(key + AloudShelf.PLACE).remove(key + AloudShelf.MET).apply();
+            prefs.edit().remove(key + AloudShelf.PLACE).remove(key + AloudShelf.MET).remove(key + AloudShelf.MET_BY).apply();
         } else return choice;
         read = false;
         place = placeOf(local());
@@ -59,7 +61,7 @@ final class AloudProgress {
 
     /** The file has this place now. It may have moved on here meanwhile. */
     void written(AloudPlace written) {
-        prefs.edit().putString(key + AloudShelf.MET, written.stamp()).apply();
+        prefs.edit().putString(key + AloudShelf.MET, written.stamp()).putString(key + AloudShelf.MET_BY, phone).apply();
         AloudPlace local = local();
         if (local != null && local.stamp().equals(written.stamp())) read = false;
     }

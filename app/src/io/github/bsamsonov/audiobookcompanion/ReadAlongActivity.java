@@ -776,7 +776,7 @@ public class ReadAlongActivity extends ThemedActivity {
         notOpened = null;
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
-        boolean wanted = player.wanted() || maker.finding() && playWhenFound.get(player.pauses());   // paused only for the search
+        boolean wanted = soundWanted() || maker.finding() && playWhenFound.get(player.pauses());   // paused only for the search
         if (bookReady() && new SameBook(loaded.access.equals(access.toString()),
                 BookDocuments.sameFolder(loaded.access, access.toString()),
                 asFolder && DocumentFolder.writeGrant(getContentResolver(), access)

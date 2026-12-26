@@ -44,6 +44,15 @@ public class AloudOrdersTest {
         o.play();
         o.changed(true, false, false, true);
         check(!o.asked(), "refused after a quiet end");
+
+        o = new AloudOrders();
+        o.changed(false, true, false, false);
+        o.stop(false);
+        o.play();
+        o.changed(false, false, false, false);   // the book before still sounds
+        o.changed(true, false, false, false);
+        o.changed(true, false, false, false);
+        check(o.from(9, 10) == 9, "the sound of the book before is not the end of this one");
     }
 
     /** The word card opened and closed before the service has paused. */

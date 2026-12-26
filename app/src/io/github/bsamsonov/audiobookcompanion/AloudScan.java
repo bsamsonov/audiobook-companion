@@ -41,6 +41,19 @@ final class AloudScan {
                 BookPlaces.discovered(saved, discovered, key, now), file.modified(), LibraryCatalog.Kind.TEXT, parent.toString());
     }
 
+    /** Whether it is a book without audio chosen from a folder. */
+    boolean has(String access) { return AloudShelf.parent(prefs, access) != null; }
+
+    /** The open book, when there is no other. Null if its file is gone. */
+    LibraryCatalog.Entry open(String access) throws IOException {
+        Uri parent = Uri.parse(AloudShelf.parent(prefs, access));
+        String id = BookDocuments.documentId(Uri.parse(access));
+        for (BookDocuments.Document file : scanner.ask("folder of a text", parent, () -> BookDocuments.children(cr, parent))) {
+            if (file.id().equals(id)) return book(parent, parent, file);
+        }
+        return null;
+    }
+
     /** Remembers here: a book that takes longer than the scan waits is not read in vain. The text of the book is let go. */
     private AloudAbout read(Uri access, String key, BookDocuments.Document file) throws IOException {
         AloudAbout about = AloudAbout.of(FolderText.read(() -> cr.openInputStream(access), file.name()), file.modified(), file.size());

@@ -57,7 +57,7 @@ final class AloudOrders {
             aimed = -1;
             if (sounded) finished = !failed;   // a pause that ends after a while was silent before
         }
-        sounded = !idle && !paused;
+        sounded = reads && !idle && !paused;
     }
 
     /** Where to begin: a book that was read to its end begins anew, as one with audio does. */
