@@ -8,21 +8,14 @@ import io.github.bsamsonov.listenreadkit.text.TocEntry;
 import io.github.bsamsonov.listenreadspeech.core.Language;
 import io.github.bsamsonov.listenreadspeech.core.Script;
 import io.github.bsamsonov.listenreadspeech.core.Span;
-import io.github.bsamsonov.listenreadspeech.english.PhononEngine;
-import io.github.bsamsonov.listenreadspeech.english.PhononModel;
 import io.github.bsamsonov.listenreadspeech.service.Reading;
 import io.github.bsamsonov.listenreadspeech.service.SpeechService;
-import io.github.bsamsonov.listenreadspeech.service.Voice;
-import io.github.bsamsonov.listenreadspeech.service.VoiceState;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
 /** One book read by {@link SpeechService}, whose orders are obeyed a moment later. */
 final class SpeechVoice implements AloudVoice {
-    private static final Voice ENGLISH = new Voice(Language.ENGLISH, PhononModel.MODEL, 24000,
-            model -> new PhononEngine(model, new File(model, PhononModel.VOICE), 1));
     private static final String SPEED = "speed";
     private static final int USUAL = 90;
     private static final Runnable CHANGED = SpeechVoice::changed;
@@ -100,7 +93,7 @@ final class SpeechVoice implements AloudVoice {
             // Also when it was paused before it began: the service leaves out the earlier order and its pause
             SpeechService.keeper((k, t, sentence) -> keep(t, sentence));
             SpeechService.listen(CHANGED);
-            SpeechService.play(app, ENGLISH, reading, key, from == null ? 0 : ORDERS.from(at(from), reading.script.size()), percent());
+            SpeechService.play(app, SpeechVoices.get(app).chosen(), reading, key, from == null ? 0 : ORDERS.from(at(from), reading.script.size()), percent());
             last = this;
             ORDERS.play();
         } catch (RuntimeException e) {   // Android lets nobody start it from the background
@@ -141,17 +134,5 @@ final class SpeechVoice implements AloudVoice {
 
     private int percent() { return prefs.getInt(SPEED, USUAL); }
 
-    @Override public Download download() { return download(app); }
-
-    static Download download(Context app) {
-        return new Download() {
-            @Override public boolean ready() { return ENGLISH.ready(app); }
-            @Override public boolean running() { return ENGLISH.download().state().kind() == VoiceState.Kind.RUNNING; }
-            @Override public String text() { return ENGLISH.download().state().text(app::getString); }
-            @Override public void start() { ENGLISH.download().start(app); }
-            @Override public void cancel() { ENGLISH.download().cancel(); }
-            @Override public void listen(Runnable changed) { ENGLISH.download().listen(changed); }
-            @Override public void unlisten(Runnable changed) { ENGLISH.download().unlisten(changed); }
-        };
-    }
+    @Override public Download download() { return SpeechVoices.get(app).download(); }
 }

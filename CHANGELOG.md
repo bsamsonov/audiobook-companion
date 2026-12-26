@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Four voices to read aloud.** **Settings**, "Read aloud", "Voice": two American and two British, a woman and a man each, with a sample to hear. A voice is 0.3 MB more, and the one you had reads until the new one is here. It takes over from the sentence you hear.
+- The files of the voices can be deleted there.
+
 ## 0.11.0 (2026-12-26)
 
 - **Books without audio are read aloud.** Turn it on in **Settings**, "Read aloud": English EPUB and FB2 files of your folder that have no audio appear in **Books**, and a voice on the phone reads them on the same screen, with the sentence highlighted, the word underlined and the card one tap away. The voice (65 MB) is downloaded once and then works without a network. Your place is kept on the phone and in a small file beside the book. It is off at first, and then the app is as before.

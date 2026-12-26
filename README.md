@@ -36,7 +36,7 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
 - Books and speech recognition: English only. Recognized text has some mistakes.
 - Translations: Russian is built in. Ukrainian, German, French, Spanish and Polish are downloaded once.
 - The speech model (71 MB) is downloaded once. It is needed for matching text with voice and for audio without text.
-- Reading aloud: English only, one voice (65 MB, downloaded once). It needs a 64-bit ARM processor of about 2018 or newer; on others
+- Reading aloud: English only, four voices (65 MB, downloaded once). It needs a 64-bit ARM processor of about 2018 or newer; on others
   the setting is not shown.
 - Offline translation covers words and expressions from the dictionary. For sentences,
   the translation buttons open Google Translate or ChatGPT, which need a network.
@@ -79,6 +79,8 @@ If something does not work, open a bug report on GitHub and add the text from Se
 2. Put English EPUB or FB2 files (also zipped FB2) right into your folder of books, or into a subfolder without audio. They appear in
    **Books** with the words "Read aloud". The funnel beside the order hides the books with audio or those without.
 3. Open one and press Play. The first time, the app offers to download the voice (65 MB).
+4. Settings → **Read aloud** → **Voice** has four voices, American and British, each with a sample to hear. Another voice adds 0.3 MB
+   and takes over at once, also in the middle of a book. **Voice files** there deletes them all.
 
 A tap on a word, the card, the speed and the controls in the notification work as with an audiobook. The speed of the voice is kept
 apart from that of the recordings.
@@ -126,8 +128,8 @@ Maps are made on the phone only. A `*.sync.tsv` map made with the PC tool of ver
 - Notification permission on Android 13 and later allows playback controls in the notification. Foreground service permissions
   allow background audio playback. The wake lock permission keeps the processor on during playback with the screen off and while
   the app searches the audio for a place in the text.
-- Internet access is used for dictionary downloads from GitHub and for downloads of the speech model and of the voice
-  for books without audio from Hugging Face when requested. The voice works on the phone: the text of the book is not sent anywhere.
+- Internet access is used for dictionary downloads from GitHub and for downloads of the speech model and of the voices
+  for books without audio, with their samples, from Hugging Face when requested. The voice works on the phone: the text of the book is not sent anywhere.
 - When you tap a word or select a phrase the dictionary lacks, the app sends this text and the translation language to
   [MyMemory](https://mymemory.translated.net), a free translation service. The sentence around it and the book are not sent, and a tapped
   name inside a sentence is not asked. A selected phrase is sent as it is. MyMemory keeps the texts it gets. You can turn this off in Settings, **Words not in the dictionary**,
