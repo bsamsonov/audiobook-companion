@@ -80,8 +80,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final int KEEP = Integer.MIN_VALUE;
     /** In dp: how far from a word a tap still means it. */
     private static final int REACH_X = 40, REACH_Y = 8;
-    /** Continue after a card goes back to the sentence start no further than this: more is a gap in the sync map. */
-    private static final long CARD_RESTART_MAX_MS = 60_000;
 
     /** The book as the screen needs it. */
     private static final class Loaded {
@@ -190,11 +188,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private static ReadAlongActivity screen;
     /** The block of a heading the text is sent to, until the list is laid out there; -1: none. */
     private int headingAsked = -1;
-    /** The voice was sent to this place and its first word is not heard yet: the text waits here, not at the last word before. */
-    private Position awaited;
-    private int awaitedJumps;
-    /** The wait has just ended: the voice may be at a place far below the one shown. */
-    private boolean arrived;
+    private final AwaitedPlace awaited = new AwaitedPlace();
     private boolean night;
     private boolean destroyed;
     private boolean started;
@@ -217,9 +211,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private int place = -1;
     /** The text follows the voice until the owner scrolls it away. */
     private boolean autoScroll = true;
-    private boolean resumeAfterCard;
-    /** {file, ms, moves} where the voice stopped when the card opened; null: the card must not move the voice back. */
-    private long[] cardStop;
+    private final CardPause cardPause = new CardPause();
     private boolean touching;
     /** The anchor remains until release, even if Back has cancelled the selection. */
     private Hit selectionAnchor, selection;
@@ -254,6 +246,7 @@ public class ReadAlongActivity extends ThemedActivity {
         super.onCreate(saved);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         player = ReadAlongPlayer.get(this);
+        search = new VoiceSearch(player);
         maker = MapMaker.get(this);
         places = PlaceKeeper.get(this);
         aloudPlaces = AloudKeeper.get(this);
@@ -357,8 +350,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 selectionAnchor = selection = hit;
                 updateBack();
                 if (!card.isOpen()) {
-                    resumeAfterCard = wantedBeforeCard();
-                    cardStop = stopPlace();
+                    cardPause.opened(wantedBeforeCard(), stopPlace());
                 }
                 pauseSound();
                 updateControls();
@@ -793,7 +785,7 @@ public class ReadAlongActivity extends ThemedActivity {
         notOpened = null;
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
-        boolean wanted = soundWanted() || maker.finding() && playWhenFound.get(player.pauses());   // paused only for the search
+        boolean wanted = soundWanted() || maker.finding() && search.plays();   // paused only for the search
         if (bookReady() && new SameBook(loaded.access.equals(access.toString()),
                 BookDocuments.sameFolder(loaded.access, access.toString()),
                 asFolder && DocumentFolder.writeGrant(getContentResolver(), access)
@@ -1060,8 +1052,7 @@ public class ReadAlongActivity extends ThemedActivity {
         cancelSelection();
         selectionAnchor = null;
         touching = false;
-        resumeAfterCard = false;
-        cardStop = null;
+        cardPause.forget();
         card.close();
         updateBack();
     }
@@ -1078,7 +1069,7 @@ public class ReadAlongActivity extends ThemedActivity {
             l.documents.text(TextChange.settled(loaded.documents.text(), l.documents.text(), loaded.textPrint == l.textPrint));
         }
         loaded = l;
-        awaited = null;
+        awaited.forget();
         next = null;
         grown = true;
         coverMoves = -1;
@@ -1183,12 +1174,8 @@ public class ReadAlongActivity extends ThemedActivity {
     /** When the voice came to a place that has not been listened to, 0 when it is not at one. */
     private long unknownSince;
     private long troubleUntil;
-    /** The word looked for in the sound was asked for while the book played. */
-    private final PlayWhenFound playWhenFound = new PlayWhenFound();
-    /** The book played when the search began: it plays on where it was if the search comes to nothing. */
-    private boolean playedBefore;
-    /** {@link ReadAlongPlayer#moves} at that moment. */
-    private int movesWhenAsked;
+    /** The voice while a place is looked for in the sound. */
+    private VoiceSearch search;
 
     private boolean offered() { return loaded != null && loaded.live != null && !speech.installed() && SpeechModel.supported(this); }
 
@@ -1268,20 +1255,13 @@ public class ReadAlongActivity extends ThemedActivity {
     /** then: what to do after the search, found or not, with whether the voice is to play; again: right after another search. */
     private void findInSound(Position p, boolean play, boolean again, Consumer<Boolean> then) {
         Loaded l = loaded;
-        if (again) playWhenFound.set(play, player.pauses());
-        else if (!maker.finding()) {
-            playedBefore = player.wanted();
-            playWhenFound.set(play || playedBefore, player.pauses());
-        } else {
-            playWhenFound.set(play || playWhenFound.get(player.pauses()), player.pauses());
-        }
-        player.pause();
-        movesWhenAsked = player.moves();
+        if (again) search.beginNext(play);
+        else search.begin(play, maker.finding());
         setAutoScroll(false);
         overlay.setVisibility(View.GONE);
         boolean asked = maker.find(l.live.book().indexFrom(p.block, p.offset), at -> {
-            boolean resume = playWhenFound.take(player.pauses());
-            if (destroyed || loaded != l || player.moves() != movesWhenAsked) return;
+            boolean resume = search.take();
+            if (destroyed || loaded != l || search.moved()) return;
             if (then != null) {   // what was found is in the map now
                 liveChanged();
                 if (loaded != l || l.outdated) searchLost(resume);   // the map was deleted meanwhile: the book is read again
@@ -1298,7 +1278,7 @@ public class ReadAlongActivity extends ThemedActivity {
             seekTo(new long[]{at.file(), at.ms()}, resume, p);
         });
         if (!asked) {   // the map has just been deleted
-            boolean resume = playWhenFound.take(player.pauses());
+            boolean resume = search.take();
             setAutoScroll(false);   // shows the way back again
             searchLost(resume);
         }
@@ -1307,8 +1287,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The voice stays where it was; it plays on only if it played before the search. */
     private void searchedInVain(boolean resume) {
-        if (resume && playedBefore) player.play();
-        if (!playedBefore) resumeAfterCard = false;
+        if (!search.inVain(resume)) cardPause.stayStopped();
         updateControls();
     }
 
@@ -1322,7 +1301,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void stopFinding(boolean resume) {
         if (!maker.finding()) return;
         maker.cancelFind();
-        if (playWhenFound.take(player.pauses()) && resume && playedBefore && player.moves() == movesWhenAsked) player.play();
+        search.givenUp(resume);
     }
 
     /** The book is read again and the search ends without an answer: the voice plays on where it was, or the reader is told. */
@@ -1334,8 +1313,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** Whether Continue in the card starts the voice; a search that goes on behind the card does not start it before that. */
     private boolean wantedBeforeCard() {
-        if (!maker.finding()) return soundWanted();
-        return playWhenFound.take(player.pauses());
+        return maker.finding() ? search.take() : soundWanted();
     }
 
     // ---------------------------------------------------------------- the text made of the sound
@@ -1445,7 +1423,7 @@ public class ReadAlongActivity extends ThemedActivity {
         int top = row == null ? 0 : row.getTop() - list.getListPaddingTop();
         Position moved = text.move(old, new Position(anchor, 0));
         int block = moved.block;
-        if (awaited != null) awaited = text.move(old, awaited);
+        awaited.move(p -> text.move(old, p));
         if (current >= 0) current = made.sentences.indexOf(text.move(old, l.sentences.start(current)));
         if (place >= 0) place = made.sentences.indexOf(text.move(old, l.sentences.start(place)));
         if (heardBlock >= 0) {
@@ -1618,18 +1596,15 @@ public class ReadAlongActivity extends ThemedActivity {
                         return;
                     }
                     // The card paused the voice: it plays on only after the jump, not for a moment at the old place
-                    boolean resume = resumeAfterCard;
-                    resumeAfterCard = false;
-                    cardStop = null;   // the jump decides where the voice is
+                    boolean resume = cardPause.resumes();
+                    cardPause.forget();   // the jump decides where the voice is
                     autoScroll = false;   // or the new size would scroll after the voice over the place of the jump
                     card.close();
                     afterLayoutForBook(() -> {   // after the text has got its full height back
                         jump.run();
                         if (resume) {
-                            if (maker.finding()) {
-                                playedBefore = true;
-                                playWhenFound.set(true, player.pauses());
-                            } else playSound();
+                            if (maker.finding()) search.playInAnyCase();
+                            else playSound();
                             updateControls();
                         }
                     });
@@ -1758,7 +1733,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The heading goes to the top; the player, playing or paused, to the start of the chapter or of the nearest one that is heard. */
     private void goToChapter(TocEntry chapter) {
         list.smoothScrollBy(0, 0);   // a scroll still going on would carry the text past the heading
-        voiceTo(chapter, new ArrayList<>(), maker.finding() && playWhenFound.get(player.pauses()) && player.moves() == movesWhenAsked);   // paused only for the search
+        voiceTo(chapter, new ArrayList<>(), maker.finding() && search.plays() && !search.moved());   // paused only for the search
         showHeading(chapter.block);
     }
 
@@ -1944,7 +1919,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void toggle() {
         if (!bookReady()) return;
         if (maker.finding()) {   // Play or Pause while the place is looked for: only whether it plays then
-            playWhenFound.set(!playWhenFound.get(player.pauses()), player.pauses());
+            search.toggle();
             updateControls();
             return;
         }
@@ -1961,8 +1936,8 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void updateControls() {
-        if (maker.finding() && player.moves() != movesWhenAsked) stopFinding(false);   // moved by a headset or the notification
-        boolean playing = maker.finding() ? playWhenFound.get(player.pauses()) : soundWanted();
+        if (maker.finding() && search.moved()) stopFinding(false);   // moved by a headset or the notification
+        boolean playing = maker.finding() ? search.plays() : soundWanted();
         boolean ready = bookReady();
         // Called every tick: touch the buttons only when something about them changed
         boolean sync = canSeek();
@@ -2005,8 +1980,7 @@ public class ReadAlongActivity extends ThemedActivity {
         updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), list.getFirstVisiblePosition()));
         // A jump from one gap of the map into another changes only the place
         int now = s >= 0 ? s : lastSentence();
-        boolean check = arrived;
-        arrived = false;
+        boolean check = awaited.arrived();
         if (s == current && now == place) {
             if (check && autoScroll && !card.isOpen()) follow(false);
             return;
@@ -2130,8 +2104,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The player goes to {file, ms}, where the goal in the text is heard, and the text follows the voice again; where to scroll it now is the caller's business. */
     private void seekTo(long[] at, boolean play, Position goal) {
         player.seek((int) at[0], at[1]);
-        awaited = goal;
-        awaitedJumps = player.jumps();
+        awaited.send(goal, player.jumps());
         if (play && !player.wanted()) player.play();
         autoScroll = false;   // the tick finds the new sentence without scrolling to it
         tick();
@@ -2156,14 +2129,8 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The place the voice was sent to, until its first word is heard or the place is changed again; else null. */
     private Position awaited() {
-        if (awaited == null) return null;
-        Position heard = bookReady() && loaded.map != null ? loaded.map.at(player.file(), player.ms()) : null;
-        // On the way there the player already tells the time asked for, but it may land a little before it
-        if (player.jumps() != awaitedJumps || (player.settled() || player.ended()) && heard != null && heard.compareTo(awaited) >= 0) {
-            awaited = null;
-            arrived = true;
-        }
-        return awaited;
+        return awaited.get(player.jumps(), player.settled() || player.ended(),
+                () -> bookReady() && loaded.map != null ? loaded.map.at(player.file(), player.ms()) : null);
     }
 
     /** The paragraph the voice is in, in a gap of the map the one of the last word before; -1 when there is none yet. */
@@ -2293,8 +2260,7 @@ public class ReadAlongActivity extends ThemedActivity {
         selection = null;
         if (card.isOpen()) mark(shown, shownBlock);
         else {
-            resumeAfterCard = false;
-            cardStop = null;
+            cardPause.forget();
             mark(null, -1);
             setAutoScroll(autoScroll);
         }
@@ -2327,8 +2293,7 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         if (!selected && !card.isOpen()) {
-            resumeAfterCard = wantedBeforeCard();
-            cardStop = stopPlace();
+            cardPause.opened(wantedBeforeCard(), stopPlace());
             pauseSound();
             updateControls();
         }
@@ -2389,9 +2354,8 @@ public class ReadAlongActivity extends ThemedActivity {
         navigation.setVisibility(View.VISIBLE);
         tape.notifyDataSetChanged();
         setAutoScroll(autoScroll);
-        long[] stop = cardStop;
-        cardStop = null;
-        if (maker.finding()) playWhenFound.set(resumeAfterCard || playWhenFound.get(player.pauses()), player.pauses());
+        CardPause.Stop stop = cardPause.takeStop();
+        if (maker.finding()) search.cardClosed(cardPause.resumes());
         else {
             if (!destroyed) places.ready();
             if (!destroyed) aloudPlaces.ready();
@@ -2399,30 +2363,24 @@ public class ReadAlongActivity extends ThemedActivity {
                 if (loaded != null && loaded.voice != null) loaded.voice.move(aloudPlaces.place());
                 else backToSentenceStart(stop);
             }
-            if (resumeAfterCard && !destroyed) playSound();
+            if (cardPause.resumes() && !destroyed) playSound();
         }
-        resumeAfterCard = false;
+        cardPause.stayStopped();
         updateControls();
     }
 
-    private long[] stopPlace() {
+    private CardPause.Stop stopPlace() {
         // After the end of the book Play starts it over: the card must not turn that into the last sentence once more.
         // Nor may it put the end of a file not all copied in the place of the kept one
-        return bookReady() && !player.ended() && !player.unreached() ? new long[]{player.file(), player.ms(), player.moves()} : null;
+        return bookReady() && !player.ended() && !player.unreached() ? new CardPause.Stop(player.file(), player.ms(), player.moves()) : null;
     }
 
     /** The voice goes back to the start of the sentence it stopped in, if nothing has moved it while the card was open. */
-    private void backToSentenceStart(long[] stop) {
-        if (stop == null || !bookReady() || loaded.map == null || loaded.sentences == null) return;
-        // Played on or moved with the card open (headset, notification): the reader has already chosen the place
-        // (a failed jump puts the place back without a move; the end may come just after the card opened)
-        if (player.moves() != stop[2] || player.ended() || player.file() != stop[0] || Math.abs(player.ms() - stop[1]) > 1000) return;
-        Position p = loaded.map.heardAt((int) stop[0], stop[1]);   // in a gap of the map nobody knows the sentence
-        if (p != null && !loaded.map.complete() && !loaded.sound().follows(loaded.map.timeOf(p), (int) stop[0], stop[1])) return;
-        int s = p == null ? -1 : loaded.sentences.indexOf(p);
-        if (s < 0) return;
-        long[] start = Sentences.restart(stop, loaded.timeOf(loaded.sentences.start(s)), CARD_RESTART_MAX_MS);
-        if (start == null || start[1] == stop[1]) return;
+    private void backToSentenceStart(CardPause.Stop stop) {
+        if (stop == null || !bookReady() || loaded.map == null || loaded.sentences == null
+                || !stop.holds(player.file(), player.ms(), player.moves(), player.ended())) return;
+        long[] start = stop.sentenceStart(loaded.map, loaded.sentences, loaded.sound(), loaded::timeOf);
+        if (start == null) return;
         player.seek((int) start[0], start[1]);   // not seekTo(): it would turn on auto-scroll for a reader who has scrolled away
         tick();
     }
