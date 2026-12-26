@@ -119,6 +119,12 @@ final class Sentences {
         return from[0] > file ? 0 : from[0] == file ? passed : Math.max(passed, ms);
     }
 
+    /** The sentence after this one or before it; -1 beyond the ends of the book. */
+    int step(int from, int direction) {
+        int to = from + direction;
+        return to < 0 || to >= size ? -1 : to;
+    }
+
     /** The last sentence that starts at or before the requested position. */
     int indexOf(Position p) {
         int low = 0, high = size;
