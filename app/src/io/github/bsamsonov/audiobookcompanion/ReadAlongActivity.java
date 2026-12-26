@@ -251,6 +251,7 @@ public class ReadAlongActivity extends ThemedActivity {
         maker = MapMaker.get(this);
         places = PlaceKeeper.get(this);
         aloudPlaces = AloudKeeper.get(this);
+        if (!Aloud.available(this)) aloudPlaces.leave();   // turned off while this screen was gone
         speech = SpeechModel.get(this);
         speech.addListener(speechListener);
         prefs = getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
@@ -586,11 +587,13 @@ public class ReadAlongActivity extends ThemedActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (AloudShelf.leaves(Aloud.available(this), AloudShelf.prefs(this), requestedAccess)) {
-            buildAnew();
+        boolean aloud = Aloud.available(this), leaves = AloudShelf.leaves(aloud, AloudShelf.prefs(this), requestedAccess);
+        if (leaves) buildAnew();
+        if (leaves || !aloud && loaded != null && loaded.aloud != null) {   // it may still be shown while another book is being opened
             Aloud.only(this, null);   // the closed card may have let the voice go on
-            return;
+            aloudPlaces.leave();
         }
+        if (leaves) return;
         showStartLanguage();   // chosen on its screen meanwhile
         Boolean chosen = chosenNight(this);   // changed in the settings while this screen was behind them
         redrawFor(chosen != null ? chosen : isNight(getResources().getConfiguration()));
@@ -843,6 +846,11 @@ public class ReadAlongActivity extends ThemedActivity {
                 if (!isCurrent(request)) return;
                 loadingBook = false;
                 if (result == null) {
+                    boolean left = loaded != null && loaded.aloud != null && aloudPlaces.place() == null;   // reading aloud was turned off meanwhile
+                    if (left) {
+                        loaded = null;
+                        tape.notifyDataSetChanged();
+                    }
                     if (loaded != null && maker.retired(loaded.sound())) dropSearch();   // nobody looks any more
                     requestedAccess = loaded == null ? lastBook() : loaded.access;
                     generation = new LoadGeneration(requestedAccess);
@@ -853,7 +861,7 @@ public class ReadAlongActivity extends ThemedActivity {
                         if (loaded.outdated) open(Uri.parse(loaded.access));
                         else liveChanged();   // its copy may have been deleted meanwhile
                     }
-                    if (first && !requestedAccess.isEmpty() && !requestedAccess.equals(request.key)) {
+                    if ((first || left) && !requestedAccess.isEmpty() && !requestedAccess.equals(request.key)) {
                         if (!checkLibrary && listed == null) Toast.makeText(this, getString(R.string.book_failed, failed), Toast.LENGTH_LONG).show();
                         open(Uri.parse(requestedAccess));
                     }

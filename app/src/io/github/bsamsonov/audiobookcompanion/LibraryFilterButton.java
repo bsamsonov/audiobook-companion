@@ -30,6 +30,7 @@ final class LibraryFilterButton {
     private final Drawable plain;
     private final Consumer<LibraryFilter> changed;
     private LibraryFilter filter;
+    private AlertDialog window;
 
     LibraryFilterButton(Activity a, ImageButton button, LibraryFilter filter, Consumer<LibraryFilter> changed) {
         activity = a;
@@ -44,13 +45,16 @@ final class LibraryFilterButton {
     /** What the list is said to show; 0 when it shows everything. */
     static int label(LibraryFilter filter) { return filter.all() ? 0 : filter.audio() ? R.string.filter_audio : R.string.filter_text; }
 
+    void dismiss() { if (window != null) window.dismiss(); }
+
     private void open() {
+        if (window != null && window.isShowing()) return;
         LinearLayout kinds = new LinearLayout(activity);
         kinds.setOrientation(LinearLayout.VERTICAL);
         kinds.setPadding(Ui.dp(activity, 20), Ui.dp(activity, 8), Ui.dp(activity, 20), 0);
         kinds.addView(box(LibraryCatalog.Kind.AUDIO, R.string.filter_audio, R.string.filter_audio_about), MATCH_PARENT, WRAP_CONTENT);
         kinds.addView(box(LibraryCatalog.Kind.TEXT, R.string.filter_text, R.string.filter_text_about), MATCH_PARENT, WRAP_CONTENT);
-        new AlertDialog.Builder(activity).setTitle(R.string.filter_title).setView(kinds).setPositiveButton(R.string.filter_done, null).show();
+        window = new AlertDialog.Builder(activity).setTitle(R.string.filter_title).setView(kinds).setPositiveButton(R.string.filter_done, null).show();
     }
 
     private View box(LibraryCatalog.Kind kind, int name, int about) {

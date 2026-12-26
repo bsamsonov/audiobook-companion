@@ -44,6 +44,7 @@ final class LibraryDialog {
     private final View choose, folderIcon;
     /** Null without reading aloud: all the books have audio. */
     private final View filterIcon;
+    private LibraryFilterButton filterButton;
     private LibraryFilter filter;
     private String folderText = "", folderNote = "";
     private BookList.Sort sort;
@@ -75,7 +76,7 @@ final class LibraryDialog {
         SharedPreferences extras = AloudShelf.prefs(activity);
         filter = LibraryFilter.of(Aloud.available(activity), extras.getString(FILTER, null));
         filterIcon = !Aloud.available(activity) ? null : view.addAction(R.drawable.filter, R.string.filter_title, () -> {});
-        if (filterIcon != null) new LibraryFilterButton(activity, (ImageButton) filterIcon, filter, chosen -> {
+        if (filterIcon != null) filterButton = new LibraryFilterButton(activity, (ImageButton) filterIcon, filter, chosen -> {
             filter = chosen;
             extras.edit().putString(FILTER, chosen.saved()).apply();
             showFolder();
@@ -95,6 +96,7 @@ final class LibraryDialog {
         });
 
         dialog.setOnDismissListener(d -> {
+            if (filterButton != null) filterButton.dismiss();
             generation++;
             if (scan != null) scan.cancel(true);
             closed.run();

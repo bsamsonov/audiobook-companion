@@ -85,6 +85,10 @@ public class AloudOrdersTest {
         o.wish(false);
         o.play();
         check(o.sounds(true, false, false), "Continue before it began");
+        o.play();
+        o.wish(false);
+        o.changed(false, false, true, false);
+        check(!o.sounds(true, false, true), "the pause of the book before is not the one sent to this");
     }
 
     private static void moved() {

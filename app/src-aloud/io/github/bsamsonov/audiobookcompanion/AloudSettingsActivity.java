@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -22,6 +23,7 @@ public final class AloudSettingsActivity extends ThemedActivity {
     private AloudVoice.Download download;
     private View files;
     private TextView filesValue;
+    private AlertDialog voice;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -51,7 +53,7 @@ public final class AloudSettingsActivity extends ThemedActivity {
         filesValue = value(R.string.aloud_files_missing);
         files = row(R.string.aloud_files, filesValue, null);
         files.setOnClickListener(v -> {
-            if (!download.ready()) AloudVoiceDialog.show(this, download, R.string.aloud_files_about, () -> {});
+            if (!download.ready() && (voice == null || !voice.isShowing())) voice = AloudVoiceDialog.show(this, download, R.string.aloud_files_about, () -> {});
         });
         content.addView(files);
 
@@ -86,6 +88,11 @@ public final class AloudSettingsActivity extends ThemedActivity {
     @Override protected void onStop() {
         download.unlisten(listener);
         super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        if (voice != null) voice.dismiss();   // the download goes on
+        super.onDestroy();
     }
 
     @Override protected void onResume() {

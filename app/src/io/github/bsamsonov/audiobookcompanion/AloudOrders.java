@@ -60,7 +60,7 @@ final class AloudOrders {
             return;
         }
         if (idle || reads) asked = false;
-        if (idle || failed || wish != null && wish != paused) wish = null;
+        if (idle || failed || reads && wish != null && wish != paused) wish = null;
         if (idle) {
             aimed = -1;
             if (sounded) finished = !failed;   // a pause that ends after a while was silent before
