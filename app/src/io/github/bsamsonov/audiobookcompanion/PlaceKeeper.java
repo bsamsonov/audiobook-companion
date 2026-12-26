@@ -87,6 +87,18 @@ final class PlaceKeeper {
         }
     }
 
+    /** A book without audio comes to the screen, and the player is going to be emptied. */
+    void leave() {
+        if (book == null) return;
+        publish(book);
+        main.removeCallbacks(whilePlaying);
+        main.removeCallbacks(paused);
+        playing = false;
+        listened.reset();
+        skipped = null;
+        book = null;
+    }
+
     void show(Screen screen) {
         this.screen = screen;
         check();
@@ -217,7 +229,7 @@ final class PlaceKeeper {
     }
 
     /** Outside the backup: a phone restored from it is another one. A few bytes, read once. */
-    private synchronized String phone() throws IOException {
+    synchronized String phone() throws IOException {
         if (phone == null) {
             File file = new File(noBackup, "phone");
             String saved = file.isFile() ? new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8) : "";

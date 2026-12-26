@@ -26,6 +26,27 @@ final class AloudShelf {
     /** Of the form the books with audio have; it never grants access to the document. */
     static String key(LibraryCatalog.Identity id) { return DocumentsContract.buildTreeDocumentUri(id.authority(), id.documentId()).toString(); }
 
+    /** The access of the book that was open last: a file in a build that can read it aloud, else the folder of {@code lastFolder}. */
+    static String last(boolean aloud, String file, String lastFolder) { return aloud && file != null && !file.isEmpty() ? file : lastFolder; }
+
+    /** A book of the list is going to be opened: the folder it lies in is known only there. */
+    static void chosen(SharedPreferences prefs, LibraryCatalog.Entry book) {
+        if (book.kind() == LibraryCatalog.Kind.TEXT) prefs.edit().putString(book.key() + PARENT, book.parent()).apply();
+    }
+
+    /** Null if it is not a book without audio. */
+    static String parent(SharedPreferences prefs, String access) {
+        LibraryCatalog.Identity id = BookDocuments.identity(access);
+        return id == null ? null : prefs.getString(key(id) + PARENT, null);
+    }
+
+    static void opened(SharedPreferences prefs, String access, String key, long now) {
+        prefs.edit().putString(OPEN, access).putLong(key + BookPlaces.OPENED, now).apply();
+    }
+
+    /** A book with audio is on the screen now. */
+    static void closed(SharedPreferences prefs) { if (prefs.contains(OPEN)) prefs.edit().remove(OPEN).apply(); }
+
     /** Null if the book was not read yet. */
     static AloudPlace place(Map<String, ?> saved, String key) { return saved.get(key + PLACE) instanceof String line ? AloudPlace.ofLine(line) : null; }
 }

@@ -23,6 +23,9 @@
     <string name="book_folder_missing">its folder was moved, renamed or deleted. Choose the book again in Books.</string>
     <string name="book_no_access">no access to the folder. Choose it again.</string>
     <string name="book_unread">its folder could not be read. Try again.</string>
+    <string name="book_file_missing">the file was moved, renamed or deleted. Choose the book again in Books.</string>
+    <string name="book_file_unread">the file could not be read. Try again.</string>
+    <string name="book_file_broken">the file is damaged or is not a book.</string>
     <string name="no_audio">no audio in this folder. Choose the folder of one book or a folder of books.</string>
     <string name="no_text">No EPUB or FB2 in the folder, and this phone cannot write the text down from the voice: only the audio plays</string>
     <string name="text_broken">The text file in the folder is damaged or is not a book</string>

@@ -111,6 +111,8 @@ public class ReadAlongActivity extends ThemedActivity {
         FolderPlace.Look place;
         /** Set if the map has come with the book. */
         ReadyMap ready;
+        /** A book without audio: the fields of the sound are empty then. */
+        AloudBook aloud;
         DocumentFolder documents;
         /** See {@link TextChange#print}. */
         long textPrint;
@@ -153,6 +155,13 @@ public class ReadAlongActivity extends ThemedActivity {
             OwnCopy.View view = loaded.documents.listedView(files, asked);
             if (view != null && TextChange.readAgain(loaded.ready, player.wanted(), view.opened(), view.files(), loaded.names)) readAgain();
         }
+    };
+    private AloudKeeper aloudPlaces;
+    private final AloudKeeper.Screen aloudScreen = new AloudKeeper.Screen() {
+        @Override public boolean ready() { return placeScreen.ready(); }
+        @Override public void taken(int percent) { Toast.makeText(ReadAlongActivity.this, getString(R.string.place_taken, percent + "%"), Toast.LENGTH_LONG).show(); }
+        @Override public void forgotten() { placeScreen.forgotten(); }
+        @Override public void replaced() { readAgain(); }
     };
     private SpeechModel speech;
     private final Runnable liveListener = this::liveChanged, speechListener = this::startLive;
@@ -238,6 +247,7 @@ public class ReadAlongActivity extends ThemedActivity {
         player = ReadAlongPlayer.get(this);
         maker = MapMaker.get(this);
         places = PlaceKeeper.get(this);
+        aloudPlaces = AloudKeeper.get(this);
         speech = SpeechModel.get(this);
         speech.addListener(speechListener);
         prefs = getSharedPreferences(ReadAlongPlayer.PREFS, MODE_PRIVATE);
@@ -530,7 +540,7 @@ public class ReadAlongActivity extends ThemedActivity {
         WordCard.prepare(getApplicationContext());
         player.setSkipper(this::skip);
 
-        String tree = requestedAccess = prefs.getString(PREF_TREE, "");
+        String tree = requestedAccess = lastBook();
         if (kept != null && !kept.outdated && kept.access.equals(tree)) {
             generation = new LoadGeneration(tree);
             show(kept);
@@ -590,6 +600,7 @@ public class ReadAlongActivity extends ThemedActivity {
         started = true;
         maker.show(liveListener);
         places.show(placeScreen);
+        aloudPlaces.show(aloudScreen);
         if (loaded != null && loaded.outdated && !loadingBook) open(Uri.parse(loaded.access));   // the last try failed
         else liveChanged();   // it may have grown behind a dark screen
         card.onStart();
@@ -609,6 +620,7 @@ public class ReadAlongActivity extends ThemedActivity {
         main.removeCallbacks(ticker);
         player.save();
         places.hide(placeScreen);
+        aloudPlaces.hide(aloudScreen);
         super.onStop();
     }
 
@@ -678,11 +690,17 @@ public class ReadAlongActivity extends ThemedActivity {
         content.addView(button, width);
     }
 
+    private String lastBook() {
+        return AloudShelf.last(Aloud.available(), AloudShelf.prefs(this).getString(AloudShelf.OPEN, null), prefs.getString(PREF_TREE, ""));
+    }
+
     private void showLibrary() {
         if (library != null) return;
         player.save();
-        library = new LibraryDialog(this, prefs, () -> prefs.getString(PREF_TREE, ""),
-                this::chooseFolder, book -> selectBook(Uri.parse(book.access()), false, book.title()), () -> library = null);
+        library = new LibraryDialog(this, prefs, this::lastBook, this::chooseFolder, book -> {
+            AloudShelf.chosen(AloudShelf.prefs(this), book);
+            selectBook(Uri.parse(book.access()), false, book.title());
+        }, () -> library = null);
     }
 
     /**
@@ -768,6 +786,7 @@ public class ReadAlongActivity extends ThemedActivity {
             liveChanged();
             addChosenText();
             places.check();   // its text may be another one now
+            aloudPlaces.check();
             return;
         }
         open(access, asFolder, listed);
@@ -790,17 +809,18 @@ public class ReadAlongActivity extends ThemedActivity {
         LoadGeneration request = generation = new LoadGeneration(requestedAccess);
         showEmpty(loaded == null);
         showStatus(getString(R.string.book_loading));
+        String parent = Aloud.available() ? AloudShelf.parent(AloudShelf.prefs(this), requestedAccess) : null;
         WORKER.execute(queue(requestedAccess), () -> {
             if (request != generation) return;   // another choice was made while this one waited
             Loaded l = null;
             String error = null, empty = null;
             boolean libraryFolder = false;
             try {
-                l = read(tree, checkLibrary);
+                l = parent != null ? readAloud(tree, Uri.parse(parent)) : read(tree, checkLibrary);
                 libraryFolder = l == null;
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "load: " + Trace.of(e));
-                error = getString(checkLibrary ? OpenTrouble.whyChosen(e) : OpenTrouble.why(e));
+                error = getString(parent != null ? OpenTrouble.whyFile(e) : checkLibrary ? OpenTrouble.whyChosen(e) : OpenTrouble.why(e));
                 if (e instanceof BookDocuments.NoAudioException none) empty = none.folder;
             }
             Loaded result = l;
@@ -811,7 +831,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 loadingBook = false;
                 if (result == null) {
                     if (loaded != null && maker.retired(loaded.sound())) dropSearch();   // nobody looks any more
-                    requestedAccess = loaded == null ? prefs.getString(PREF_TREE, "") : loaded.access;
+                    requestedAccess = loaded == null ? lastBook() : loaded.access;
                     generation = new LoadGeneration(requestedAccess);
                     if (loaded == null) showEmpty(true);
                     if (checkLibrary || listed != null) showStatus(loaded == null ? "" : loaded.note);
@@ -830,7 +850,11 @@ public class ReadAlongActivity extends ThemedActivity {
                     addChosenText();
                     return;
                 }
-                BookPlaces.opened(prefs, PREF_TREE, result.access, result.key, System.currentTimeMillis());
+                if (result.aloud != null) AloudShelf.opened(AloudShelf.prefs(this), result.access, result.key, System.currentTimeMillis());
+                else {
+                    BookPlaces.opened(prefs, PREF_TREE, result.access, result.key, System.currentTimeMillis());
+                    AloudShelf.closed(AloudShelf.prefs(this));
+                }
                 kept = result;
                 show(result);
                 if (result.toCopy) copyText(result);
@@ -838,6 +862,19 @@ public class ReadAlongActivity extends ThemedActivity {
                 addChosenText();
             });
         });
+    }
+
+    /** Off the main thread: a book without audio. */
+    private Loaded readAloud(Uri file, Uri parent) throws IOException {
+        Loaded l = new Loaded();
+        l.access = file.toString();
+        l.key = AloudShelf.key(BookDocuments.identity(l.access));
+        l.aloud = AloudBook.read(getApplicationContext().getContentResolver(), file, parent);
+        l.folder = AloudPlace.baseName(l.aloud.name());
+        l.book = l.aloud.book();
+        l.sentences = l.aloud.sentences();
+        l.title = l.book.title == null || l.book.title.isBlank() ? l.folder : l.book.title;
+        return l;
     }
 
     /** Off the main thread: the audio in order, one book, the sync map. Null for a newly chosen library folder. */
@@ -1050,7 +1087,7 @@ public class ReadAlongActivity extends ThemedActivity {
         restoringPosition = true;
         attach(null);
         if (l.key.equals(player.key())) dropSearch();
-        if (loaded != null && loaded != l && loaded.key.equals(l.key)) {
+        if (l.aloud == null && loaded != null && loaded != l && loaded.key.equals(l.key)) {
             l.documents.text(TextChange.settled(loaded.documents.text(), l.documents.text(), loaded.textPrint == l.textPrint));
         }
         loaded = l;
@@ -1067,10 +1104,18 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!l.syncWarning.isEmpty()) Toast.makeText(this, l.syncWarning, Toast.LENGTH_LONG).show();
         l.syncWarning = "";   // once, not after every turn of the phone
         showEmpty(false);
-        places.open(l.key, l.names, l.documents, l.place);
-        l.place = null;   // the same book is shown again after a turn of the phone
-        player.load(l.key, l.title, l.audio, l.names);
-        places.check();
+        if (l.aloud == null) {
+            aloudPlaces.leave();
+            places.open(l.key, l.names, l.documents, l.place);
+            l.place = null;   // the same book is shown again after a turn of the phone
+            player.load(l.key, l.title, l.audio, l.names);
+            places.check();
+        } else {
+            places.leave();
+            if (player.key() != null) player.unload();
+            try { aloudPlaces.open(l.access, l.key, l.aloud); }
+            catch (IOException e) { Log.w(TAG, "number of the phone: " + Trace.of(e)); }   // no room on the phone: the place is not kept
+        }
         startLive();
         if (started) maker.show(liveListener);
         marked = shown = null;
@@ -1524,8 +1569,9 @@ public class ReadAlongActivity extends ThemedActivity {
             chooseSpeed();
         });
         speed.setContentDescription(getString(R.string.speed_value, value));
-        speed.setEnabled(bookReady());
-        speed.setAlpha(bookReady() ? 1f : 0.4f);
+        boolean sound = bookReady() && loaded.aloud == null;
+        speed.setEnabled(sound);
+        speed.setAlpha(sound ? 1f : 0.4f);
         addMenuRow(panel, getString(R.string.kit_settings), () -> {
             dialog.dismiss();
             startActivity(new Intent(this, SettingsActivity.class));
@@ -1732,6 +1778,10 @@ public class ReadAlongActivity extends ThemedActivity {
     /** searched: the chapters looked for in the sound since this one was chosen. */
     private void voiceTo(TocEntry chosen, List<TocEntry> searched, boolean play) {
         Loaded l = loaded;
+        if (l.aloud != null) {
+            moveAloud(new Position(chosen.block, 0));
+            return;
+        }
         ChapterVoice.Goal goal = ChapterVoice.of(l.map, l.live, l.book.toc, chosen, l.live != null && speech.installed(), searched);
         if (goal != null && goal.at() == null) {
             findInSound(new Position(goal.chapter().block, 0), play, !searched.isEmpty(), resume -> {
@@ -1854,11 +1904,25 @@ public class ReadAlongActivity extends ThemedActivity {
     // ---------------------------------------------------------------- playing
 
     private boolean bookReady() {
+        if (loaded != null && loaded.aloud != null) return aloudPlaces.place() != null;
         return loaded != null && player.loaded() && loaded.key.equals(player.key());
     }
 
+    /** Whether the text can be sent to a sentence. */
+    private boolean canSeek() {
+        return loaded != null && (loaded.aloud != null ? aloudPlaces.place() != null : Sentences.canSeek(loaded.map, loaded.sentences));
+    }
+
+    /** A book without audio goes there, and the text follows it; where to scroll it now is the caller's business. */
+    private void moveAloud(Position to) {
+        aloudPlaces.move(to);
+        autoScroll = false;   // the tick finds the new sentence without scrolling to it
+        tick();
+        setAutoScroll(true);
+    }
+
     private void toggle() {
-        if (!bookReady()) return;
+        if (!bookReady() || loaded.aloud != null) return;
         if (maker.finding()) {   // Play or Pause while the place is looked for: only whether it plays then
             playWhenFound.set(!playWhenFound.get(player.pauses()), player.pauses());
             updateControls();
@@ -1879,7 +1943,7 @@ public class ReadAlongActivity extends ThemedActivity {
         boolean playing = maker.finding() ? playWhenFound.get(player.pauses()) : player.wanted();
         boolean ready = bookReady();
         // Called every tick: touch the buttons only when something about them changed
-        boolean sync = loaded != null && Sentences.canSeek(loaded.map, loaded.sentences);
+        boolean sync = canSeek();
         boolean hasContents = loaded != null && loaded.book != null && (loaded.added || !loaded.book.toc.isEmpty());
         int state = (playing ? 1 : 0) | (ready ? 2 : 0) | (sync ? 4 : 0) | (hasContents ? 8 : 0);
         if (state != controlsState) {
@@ -1890,7 +1954,7 @@ public class ReadAlongActivity extends ThemedActivity {
             forward.setContentDescription(getString(sync ? R.string.sentence_forward : R.string.skip_forward_15));
             play.setText(Ui.withIcon(this, playing ? R.drawable.pause : R.drawable.play,
                     getString(playing ? R.string.pause : R.string.play)));
-            play.setEnabled(ready);
+            play.setEnabled(ready && loaded.aloud == null);   // the voice is not there yet
         // Without a map the buttons jump by 15 seconds instead of a sentence, so they are live whenever a book is
             back.setEnabled(ready);
             forward.setEnabled(ready);
@@ -1911,9 +1975,9 @@ public class ReadAlongActivity extends ThemedActivity {
         growText();
         updateCover();
         updateWasHere();
-        if (!bookReady() || loaded.map == null || loaded.sentences == null) return;
-        Position p = loaded.map.heardAt(player.file(), player.ms());
-        int s = p == null ? -1 : loaded.sentences.indexOf(p);
+        if (!bookReady() || loaded.map == null && loaded.aloud == null || loaded.sentences == null) return;
+        Position p = loaded.aloud != null ? null : loaded.map.heardAt(player.file(), player.ms());
+        int s = loaded.aloud != null ? lastSentence() : p == null ? -1 : loaded.sentences.indexOf(p);
         hear(p);
         int audio = audioBlock();
         updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), list.getFirstVisiblePosition()));
@@ -1967,6 +2031,13 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The headset's and the buttons' skip over sentences. */
     private void skip(int direction) {
+        if (loaded != null && loaded.aloud != null) {
+            int to = loaded.sentences.step(lastSentence(), direction);
+            if (to < 0) return;
+            moveAloud(loaded.sentences.start(to));
+            if (!card.isOpen()) follow(false);
+            return;
+        }
         refreshMap();   // the headset works behind a dark screen too, and nobody tells the screen of the changes then
         if (!bookReady() || !Sentences.canSeek(loaded.map, loaded.sentences) || player.unreached()) {
             player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
@@ -1989,7 +2060,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** From the first sentence that begins on the screen. */
     private void playFromHere() {
-        if (loaded == null || !Sentences.canSeek(loaded.map, loaded.sentences)) return;
+        if (!canSeek()) return;
         int block = list.getFirstVisiblePosition();
         View row = list.getChildAt(0);
         int offset = 0;
@@ -2007,6 +2078,11 @@ public class ReadAlongActivity extends ThemedActivity {
         if (cut && sentences.start(s).compareTo(at) < 0 && s + 1 < sentences.size()) s++;
         // Nothing begins in this block (an empty one): the sentence found is above the screen, the next one is the first on it
         if (!cut && sentences.start(s).block < block && s + 1 < sentences.size()) s++;
+        if (loaded.aloud != null) {
+            moveAloud(sentences.start(s));
+            follow(true);
+            return;
+        }
         if (loaded.heardBook != null) {
             jump(loaded.heardBook.timeOf(sentences.start(s)), true);
             return;
@@ -2037,7 +2113,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     private void setAutoScroll(boolean on) {
         autoScroll = on;
-        boolean sync = loaded != null && Sentences.canSeek(loaded.map, loaded.sentences);
+        boolean sync = canSeek();
         overlay.setVisibility(!on && sync && !card.isOpen() ? View.VISIBLE : View.GONE);
     }
 
@@ -2045,8 +2121,8 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The sentence of the last word before now, also in a gap of the map: the place of the text while nothing is highlighted. */
     private int lastSentence() {
-        if (!bookReady() || loaded.map == null || loaded.sentences == null) return -1;
-        Position p = loaded.map.at(player.file(), player.ms());
+        if (!bookReady() || loaded.map == null && loaded.aloud == null || loaded.sentences == null) return -1;
+        Position p = loaded.aloud != null ? aloudPlaces.place() : loaded.map.at(player.file(), player.ms());
         return p == null ? -1 : loaded.sentences.indexOf(p);
     }
 
@@ -2290,6 +2366,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (maker.finding()) playWhenFound.set(resumeAfterCard || playWhenFound.get(player.pauses()), player.pauses());
         else {
             if (!destroyed) places.ready();
+            if (!destroyed) aloudPlaces.ready();
             if (!destroyed && !player.wanted() && SettingsActivity.continueFromSentence(this)) backToSentenceStart(stop);
             if (resumeAfterCard && !destroyed) player.play();
         }

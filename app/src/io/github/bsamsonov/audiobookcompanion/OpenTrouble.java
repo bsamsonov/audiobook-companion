@@ -16,6 +16,15 @@ final class OpenTrouble {
         return R.string.book_unread;
     }
 
+    /** The same about a book without audio, which is a file. */
+    static int whyFile(Throwable e) {
+        if (e instanceof AloudBook.UnreadException unread && unread.broken) return R.string.book_file_broken;
+        Throwable cause = e instanceof AloudBook.UnreadException ? e.getCause() : e;
+        if (cause instanceof BookDocuments.MissingFolderException || cause instanceof java.io.FileNotFoundException) return R.string.book_file_missing;
+        int why = cause == null ? R.string.book_unread : why(cause);
+        return why == R.string.book_no_access || why == R.string.library_folder_loading ? why : R.string.book_file_unread;
+    }
+
     /** The same about a folder just chosen, which may be no book: a sentence of its own. */
     static int whyChosen(Throwable e) {
         int why = why(e);

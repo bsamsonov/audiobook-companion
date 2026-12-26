@@ -23,6 +23,9 @@
     <string name="book_folder_missing">её папку перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
     <string name="book_no_access">нет доступа к папке. Выберите её заново.</string>
     <string name="book_unread">не удалось прочитать её папку. Повторите попытку.</string>
+    <string name="book_file_missing">файл перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
+    <string name="book_file_unread">файл не удалось прочитать. Повторите попытку.</string>
+    <string name="book_file_broken">файл повреждён или это не книга.</string>
     <string name="no_audio">в этой папке нет аудио. Выберите папку одной книги или папку с книгами.</string>
     <string name="no_text">В папке нет EPUB или FB2, а этот телефон не может записать текст с голоса: играет только звук</string>
     <string name="text_broken">Текстовый файл в папке повреждён или это не книга</string>
