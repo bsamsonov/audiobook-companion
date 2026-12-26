@@ -729,11 +729,12 @@ public class ReadAlongActivity extends ThemedActivity {
      */
     private void showNotOpened(String silent, String why) {
         if (loaded != null || loadingBook || !prefs.getString(LibraryScanner.PREF_ROOT, "").isEmpty()) showLibrary();
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(silent == null ? getString(R.string.folder_not_opened) : getString(R.string.folder_no_audio, silent))
                 .setMessage(why)
                 .setPositiveButton(R.string.choose_other_folder, (d, w) -> chooseFolder())
                 .setNegativeButton(android.R.string.cancel, null).show();
+        dialog.getWindow().setGravity(Gravity.CENTER);   // Samsung puts it at the bottom, far from the list
     }
 
     private void selectBook(Uri access) { selectBook(access, false); }

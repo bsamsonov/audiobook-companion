@@ -4,6 +4,7 @@
 
 - The header of **Books** is as it was before 0.9.0: icons for the order, a refresh and the folder, and one small line with the folder and the order. The folder icon is the one button for a book or a folder of books.
 - If the chosen folder has no audio or cannot be read, a window over **Books** says so and offers to choose another. The books you had stay. Before, the earlier book came back with a line of text that was easy to miss.
+- **Books** lists only the books of the chosen folder. A book chosen from elsewhere stays open and keeps its place, but is no longer added to the list.
 
 ## 0.9.0 (2026-12-26)
 

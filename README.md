@@ -52,7 +52,7 @@ Android 10 or newer is required.
 1. Copy the audio files of a book into a folder on your phone. Put an EPUB or FB2 (also zipped FB2) of the same book there if you have it.
    For several books, use one subfolder per book inside a folder of books.
 2. Open the app and tap **Choose folder**: the folder of one book, which opens at once, or a folder of books, which the app
-   remembers. Later, use **Books** to switch books or choose another folder. A book from elsewhere is in the list while it is open.
+   remembers. Later, use **Books** to switch books or choose another folder. The list has only the books of that folder.
    Android restricts access to some locations, including the Downloads root. A subfolder of Downloads works.
 3. Select a book and press Play. To create a map or recognized text on the phone, download the speech model (71 MB) when offered,
    or through Settings → **Speech model**.

@@ -22,7 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
-/** Scans only the selected library's immediate subfolders and the open book. */
+/** Scans only the immediate subfolders of the selected library; without one there is the open book. */
 final class LibraryScanner {
     static final String PREF_ROOT = "library_tree";
     private static final String TAG = "AudiobookCompanion";
@@ -85,9 +85,8 @@ final class LibraryScanner {
             }
         }
 
-        // The open book is in the list wherever it is; other folders chosen earlier are not remembered.
-        LibraryCatalog.Identity currentId = BookDocuments.identity(current);
-        if (currentId != null && !books.containsKey(currentId) && !Thread.currentThread().isInterrupted()) {
+        // A folder of books is listed as it is. With no books in it, or no such folder yet, the open book is the list.
+        if (books.isEmpty() && !current.isEmpty() && !Thread.currentThread().isInterrupted()) {
             try {
                 add(books, Uri.parse(current), null, saved, now, discovered);
             } catch (IOException | RuntimeException e) {

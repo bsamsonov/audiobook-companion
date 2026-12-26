@@ -165,20 +165,19 @@ final class BookDocuments {
         return FolderKind.EMPTY;
     }
 
-    static FolderKind folderKind(ContentResolver cr, Uri tree, List<Document> files) throws FolderLoadingException {
-        FolderLoadingException[] loading = {null};
+    static FolderKind folderKind(ContentResolver cr, Uri tree, List<Document> files) throws IOException {
+        IOException[] unread = {null};
         FolderKind kind = folderKind(files, d -> {
             try {
                 Uri folder = document(tree, d.id());
                 return LibraryScanner.CALLS.ask(List.of("kind", folder.toString()), LibraryScanner.PATIENCE_MS, () -> children(cr, folder));
             } catch (IOException | RuntimeException e) {
                 Log.w("AudiobookCompanion", "cannot scan book folder: " + Trace.of(e));
-                if (e instanceof FolderLoadingException l) loading[0] = l;
-                if (e instanceof FolderCalls.NoAnswerException) loading[0] = new FolderLoadingException();
+                unread[0] = e instanceof FolderCalls.NoAnswerException ? new FolderLoadingException() : e instanceof IOException io ? io : new IOException(e);
                 return List.of();
             }
         });
-        if (kind == FolderKind.EMPTY && loading[0] != null) throw loading[0];   // not known to be without audio
+        if (kind == FolderKind.EMPTY && unread[0] != null) throw unread[0];   // not known to be without audio
         return kind;
     }
 

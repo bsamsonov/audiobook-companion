@@ -49,8 +49,6 @@ final class LibraryDialog {
     private Future<?> scan;
     private int generation;
     private boolean loading;
-    /** The open book when the folder was read last. */
-    private String scanned = "";
 
     LibraryDialog(Activity activity, SharedPreferences prefs, Supplier<String> selected, Runnable chooseFolder,
                   Consumer<LibraryCatalog.Entry> open, Runnable closed) {
@@ -99,10 +97,10 @@ final class LibraryDialog {
 
     void dismiss() { dialog.dismiss(); }
 
-    /** The book before it leaves the list, unless it is in the folder of books. */
+    /** Without a folder of books the list is the open book. */
     void opened() {
-        if (scanned.equals(selected.get())) showSelection();
-        else refresh(false);
+        if (prefs.getString(LibraryScanner.PREF_ROOT, "").isEmpty()) refresh(false);
+        else showSelection();
     }
 
     private void showSelection() {
@@ -117,7 +115,7 @@ final class LibraryDialog {
         if (scan != null) scan.cancel(true);
         int request = ++generation;
         String tree = prefs.getString(LibraryScanner.PREF_ROOT, "");
-        String access = scanned = selected.get();
+        String access = selected.get();
         loading = true;
         books = List.of();
         offerFolder(tree.isEmpty());

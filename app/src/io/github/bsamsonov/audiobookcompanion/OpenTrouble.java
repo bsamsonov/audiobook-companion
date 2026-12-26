@@ -19,7 +19,6 @@ final class OpenTrouble {
         int why = why(e);
         return why == R.string.no_audio ? R.string.folder_no_audio_hint
                 : why == R.string.library_folder_loading ? why
-                : why == R.string.book_no_access ? R.string.library_permission_failed
                 : R.string.folder_unread;
     }
 }
