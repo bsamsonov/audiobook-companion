@@ -158,9 +158,17 @@ final class BookDocuments {
     enum FolderKind { BOOK, LIBRARY, EMPTY }
 
     static FolderKind folderKind(List<Document> files, Function<Document, List<Document>> children) {
+        return folderKind(files, children, false);
+    }
+
+    /** @param texts whether books without audio count: they make a library of a folder that has no audio itself */
+    static FolderKind folderKind(List<Document> files, Function<Document, List<Document>> children, boolean texts) {
         if (files.stream().anyMatch(BookDocuments::audio)) return FolderKind.BOOK;
+        if (texts && !AloudBooks.of(files, true).isEmpty()) return FolderKind.LIBRARY;
         for (Document d : files) {
-            if (d.directory() && children.apply(d).stream().anyMatch(BookDocuments::audio)) return FolderKind.LIBRARY;
+            if (!d.directory()) continue;
+            List<Document> inside = children.apply(d);
+            if (inside.stream().anyMatch(BookDocuments::audio) || texts && !AloudBooks.of(inside, false).isEmpty()) return FolderKind.LIBRARY;
         }
         return FolderKind.EMPTY;
     }
@@ -176,7 +184,7 @@ final class BookDocuments {
                 unread[0] = e instanceof FolderCalls.NoAnswerException ? new FolderLoadingException() : e instanceof IOException io ? io : new IOException(e);
                 return List.of();
             }
-        });
+        }, Aloud.available());
         if (kind == FolderKind.EMPTY && unread[0] != null) throw unread[0];   // not known to be without audio
         return kind;
     }

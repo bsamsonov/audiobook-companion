@@ -96,6 +96,7 @@
     <string name="library_root_failed">Cannot access the library folder. Choose it again.</string>
     <string name="library_partial">Some folders could not be read.</string>
     <string name="library_empty_root">No folders with audio in this folder.</string>
+    <string name="library_empty_root_aloud">No folders with audio and no English books (EPUB, FB2) in this folder.</string>
     <string name="library_empty">A book appears here when its folder has audio files. An EPUB or FB2 of the same book is best kept there too.</string>
     <string name="library_no_matches">No books match your search.</string>
     <string name="library_permission_failed">Could not keep read access to this folder.</string>
@@ -103,6 +104,8 @@
     <string name="library_recent">Opened before</string>
     <string name="library_new">New</string>
     <string name="library_position">Audio file %1$d · %2$s</string>
+    <string name="library_aloud">Read aloud</string>
+    <string name="library_percent">%1$d%%</string>
     <string name="place_taken">Place from the book folder: %s</string>
     <string name="place_forgotten">Place file deleted: the book starts from the beginning</string>
     <string name="library_folder_loading">The folder is still loading. Try again.</string>

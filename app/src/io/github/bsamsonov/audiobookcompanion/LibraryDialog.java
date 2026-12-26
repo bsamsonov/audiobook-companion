@@ -16,6 +16,7 @@ import io.github.bsamsonov.listenreadkit.ui.BookListView;
 import io.github.bsamsonov.listenreadkit.ui.Ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -105,7 +106,10 @@ final class LibraryDialog {
 
     private void showSelection() {
         current = BookDocuments.identity(selected.get());
-        saved = prefs.getAll();
+        Map<String, Object> all = new HashMap<>(prefs.getAll());
+        // The dates of the books without audio are under the same names, so the order of the list takes them as they are.
+        if (Aloud.available()) all.putAll(AloudShelf.prefs(activity).getAll());
+        saved = all;
         render();
     }
 
@@ -134,7 +138,8 @@ final class LibraryDialog {
                 view.setFolder(tree.isEmpty() || failed ? "" : activity.getString(R.string.library_root_path, result.rootName()),
                         failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint));
-                warning = result.rootEmpty() ? activity.getString(R.string.library_empty_root) : "";
+                warning = !result.rootEmpty() ? ""
+                        : activity.getString(Aloud.available() ? R.string.library_empty_root_aloud : R.string.library_empty_root);
                 if (result.partial()) {
                     if (!warning.isEmpty()) warning += "\n";
                     warning += activity.getString(R.string.library_partial);
@@ -196,13 +201,15 @@ final class LibraryDialog {
     }
 
     private String state(LibraryCatalog.Entry book) {
-        LibraryCatalog.Progress progress = LibraryCatalog.progress(saved, book.key());
-        String status = book.identity().equals(current) ? activity.getString(R.string.library_current)
-                : progress.opened() != 0 || progress.saved() ? activity.getString(R.string.library_recent)
-                : activity.getString(R.string.library_new);
-        if (progress.saved()) {
-            status += " · " + position(activity, progress.file(), progress.ms());
-        }
-        return status;
+        BookState state = BookState.of(book, current, saved);
+        String text = activity.getString(switch (state.status()) {
+            case CURRENT -> R.string.library_current;
+            case OPENED -> R.string.library_recent;
+            case NEW -> R.string.library_new;
+        });
+        if (state.aloud()) text += " · " + activity.getString(R.string.library_aloud);
+        if (state.percent() >= 0) text += " · " + activity.getString(R.string.library_percent, state.percent());
+        if (state.progress() != null) text += " · " + position(activity, state.progress().file(), state.progress().ms());
+        return text;
     }
 }

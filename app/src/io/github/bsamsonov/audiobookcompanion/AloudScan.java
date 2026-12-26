@@ -1,0 +1,52 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+
+import java.io.IOException;
+import java.util.Map;
+
+/** The books without audio of one scan of the library. Nothing of them goes to the settings of the books with audio. */
+final class AloudScan {
+    private final LibraryScanner scanner;
+    private final ContentResolver cr;
+    private final SharedPreferences prefs;
+    private final Map<String, ?> saved;
+    private final SharedPreferences.Editor discovered;
+    private final boolean refresh;
+    private final long now;
+
+    AloudScan(LibraryScanner scanner, Context context, boolean refresh, long now) {
+        this.scanner = scanner;
+        cr = context.getContentResolver();
+        prefs = AloudShelf.prefs(context);
+        saved = prefs.getAll();
+        discovered = prefs.edit();
+        this.refresh = refresh;
+        this.now = now;
+    }
+
+    /** Null for a book the voice does not read. @param parent the folder the file lies in */
+    LibraryCatalog.Entry book(Uri tree, Uri parent, BookDocuments.Document file) throws IOException {
+        Uri access = BookDocuments.document(tree, file.id());
+        LibraryCatalog.Identity id = BookDocuments.identity(access.toString());
+        String key = AloudShelf.key(id);
+        AloudAbout about = AloudAbout.remembered(saved.get(key + AloudShelf.ABOUT), file.modified(), file.size(), refresh);
+        if (about == null) about = scanner.ask("text", access, () -> read(access, key, file));
+        if (!about.english()) return null;
+        String name = AloudPlace.baseName(file.name());
+        return new LibraryCatalog.Entry(id, access.toString(), key, name, about.title().isEmpty() ? name : about.title(), about.author(),
+                BookPlaces.discovered(saved, discovered, key, now), file.modified(), LibraryCatalog.Kind.TEXT, parent.toString());
+    }
+
+    /** Remembers here: a book that takes longer than the scan waits is not read in vain. The text of the book is let go. */
+    private AloudAbout read(Uri access, String key, BookDocuments.Document file) throws IOException {
+        AloudAbout about = AloudAbout.of(FolderText.read(() -> cr.openInputStream(access), file.name()), file.modified(), file.size());
+        prefs.edit().putString(key + AloudShelf.ABOUT, about.line()).apply();
+        return about;
+    }
+
+    void saveDiscoveries() { BookPlaces.applyDiscoveries(prefs, discovered); }
+}

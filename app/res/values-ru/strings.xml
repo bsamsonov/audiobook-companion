@@ -96,6 +96,7 @@
     <string name="library_root_failed">Нет доступа к папке библиотеки. Выберите её снова.</string>
     <string name="library_partial">Некоторые папки не удалось прочитать.</string>
     <string name="library_empty_root">В этой папке нет папок с аудио.</string>
+    <string name="library_empty_root_aloud">В этой папке нет папок с аудио и английских книг EPUB или FB2.</string>
     <string name="library_empty">Книга появится здесь, если в её папке есть аудио. EPUB или FB2 той же книги лучше положить туда же.</string>
     <string name="library_no_matches">Книги по запросу не найдены.</string>
     <string name="library_permission_failed">Не удалось сохранить доступ к чтению папки.</string>
@@ -103,6 +104,8 @@
     <string name="library_recent">Недавняя</string>
     <string name="library_new">Новая</string>
     <string name="library_position">Аудиофайл %1$d · %2$s</string>
+    <string name="library_aloud">Чтение вслух</string>
+    <string name="library_percent">%1$d%%</string>
     <string name="place_taken">Место взято из папки книги: %s</string>
     <string name="place_forgotten">Файл места удалён: книга начнётся сначала</string>
     <string name="library_folder_loading">Папка ещё загружается. Повторите попытку.</string>
