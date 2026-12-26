@@ -43,19 +43,44 @@ final class PlaceKeeper {
         void listed(List<FolderCopy.Document> files, long asked);
     }
 
+    interface Outside {
+        /** Runs the tasks of one book one after another, not on this thread. */
+        void queue(String key, Runnable task);
+        /** Runs the task on this thread after so much time; 0: as soon as it is free. From any thread. */
+        void later(Runnable task, long ms);
+        /** The task is not to be run if it still waits. */
+        void cancel(Runnable task);
+        void note(String what);
+        void failed(String what, Exception e);
+    }
+
+    private static final class Android implements Outside {
+        private final Handler main = new Handler(Looper.getMainLooper());
+        private final KeyedSerial worker = new KeyedSerial("book-place");
+
+        @Override public void queue(String key, Runnable task) { worker.execute(key, task); }
+        @Override public void later(Runnable task, long ms) { main.postDelayed(task, ms); }
+        @Override public void cancel(Runnable task) { main.removeCallbacks(task); }
+        @Override public void note(String what) { Log.d(TAG, what); }
+        @Override public void failed(String what, Exception e) { Log.w(TAG, what + ": " + Trace.of(e)); }
+    }
+
     private record Book(String key, List<String> names, FolderCopy.Folder folder) {}
 
     private static PlaceKeeper instance;
 
     static PlaceKeeper get(Context c, Voice voice) {
-        if (instance == null) instance = new PlaceKeeper(c.getApplicationContext(), voice);
+        if (instance == null) {
+            Context app = c.getApplicationContext();
+            instance = new PlaceKeeper(voice, app.getSharedPreferences(SavedPlaces.PREFS, Context.MODE_PRIVATE),
+                    Phone.of(app.getNoBackupFilesDir()), new Android());
+        }
         return instance;
     }
 
     private final Voice player;
     private final SharedPreferences prefs;
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private final KeyedSerial worker = new KeyedSerial("book-place");
+    private final Outside outside;
     private final Runnable whilePlaying = this::whilePlaying, paused = this::paused;
     private final Phone phone;
     private Book book;
@@ -67,10 +92,11 @@ final class PlaceKeeper {
     /** What was found in the folder while the screen could not take it: a word card was open. */
     private Runnable skipped;
 
-    private PlaceKeeper(Context app, Voice player) {
+    PlaceKeeper(Voice player, SharedPreferences prefs, Phone phone, Outside outside) {
         this.player = player;
-        phone = Phone.of(app.getNoBackupFilesDir());
-        prefs = app.getSharedPreferences(SavedPlaces.PREFS, Context.MODE_PRIVATE);
+        this.prefs = prefs;
+        this.phone = phone;
+        this.outside = outside;
         player.addListener(this::changed);
     }
 
@@ -80,11 +106,11 @@ final class PlaceKeeper {
         if (book != null && !book.key.equals(key)) {
             publish(book);
             // The player still tells of the book that goes away
-            main.removeCallbacks(whilePlaying);
+            outside.cancel(whilePlaying);
             playing = false;
             listened.reset();
         }
-        main.removeCallbacks(paused);
+        outside.cancel(paused);
         book = opened;
         if (look == null || key.equals(player.key())) return;
         switch (choose(opened, look)) {
@@ -98,8 +124,8 @@ final class PlaceKeeper {
     void leave() {
         if (book == null) return;
         publish(book);
-        main.removeCallbacks(whilePlaying);
-        main.removeCallbacks(paused);
+        outside.cancel(whilePlaying);
+        outside.cancel(paused);
         playing = false;
         listened.reset();
         skipped = null;
@@ -114,7 +140,7 @@ final class PlaceKeeper {
     void hide(Screen screen) {
         if (this.screen != screen) return;   // the next screen is there already
         this.screen = null;
-        main.removeCallbacks(paused);
+        outside.cancel(paused);
         publish(book);
     }
 
@@ -124,7 +150,7 @@ final class PlaceKeeper {
         if (b == null || screen == null) return;
         skipped = null;
         int jumps = player.jumps();
-        worker.execute(b.key, () -> {
+        outside.queue(b.key, () -> {
             List<FolderCopy.Document> files;
             FolderPlace.Look look;
             long asked = System.nanoTime();
@@ -133,10 +159,10 @@ final class PlaceKeeper {
                 files = b.folder.list();
                 look = FolderPlace.look(b.folder, files, shared);
             } catch (IOException e) {
-                Log.w(TAG, "place in the folder: " + Trace.of(e));
+                outside.failed("place in the folder", e);
                 return;
             }
-            main.post(() -> {
+            outside.later(() -> {
                 Runnable found = () -> { if (player.jumps() == jumps) check(b, look); };
                 if (screen != null && !screen.ready()) {
                     skipped = () -> {
@@ -147,7 +173,7 @@ final class PlaceKeeper {
                 }
                 found.run();
                 listed(b, files, asked);
-            });
+            }, 0);
         });
     }
 
@@ -180,7 +206,7 @@ final class PlaceKeeper {
 
     private void forget(Book b) {
         BookPlaces.Place place = BookPlaces.read(prefs, b.key, b.names);
-        Log.d(TAG, "the place was deleted from the folder: file " + place.file() + ", " + place.ms() + " ms forgotten");
+        outside.note("the place was deleted from the folder: file " + place.file() + ", " + place.ms() + " ms forgotten");
         BookPlaces.forget(prefs, b.key, b.names);
         if (FolderPlace.same(place, new BookPlaces.Place(0, 0))) return;
         listened.reset();
@@ -195,7 +221,7 @@ final class PlaceKeeper {
         if (!same || BookPlaces.startsAnew(prefs, b.key)) BookPlaces.save(prefs, b.key, place.file(), place.ms(), b.names);
         BookPlaces.share(prefs, b.key, copy, b.names, phoneOrNull());
         if (same) return;
-        Log.d(TAG, "place from the folder: file " + place.file() + ", " + place.ms() + " ms");
+        outside.note("place from the folder: file " + place.file() + ", " + place.ms() + " ms");
         listened.reset();
         if (b.key.equals(player.key())) player.moveTo(place.file(), place.ms());
         if (screen != null) screen.taken(place);
@@ -205,14 +231,14 @@ final class PlaceKeeper {
         boolean here = book != null && book.key.equals(player.key());
         boolean now = here && player.playing();
         if (now && !playing) {
-            main.removeCallbacks(paused);
-            main.postDelayed(whilePlaying, WHILE_PLAYING_MS);
+            outside.cancel(paused);
+            outside.later(whilePlaying, WHILE_PLAYING_MS);
             listened.started(player.file(), player.ms());
         } else if (!now && playing) {
-            main.removeCallbacks(whilePlaying);
+            outside.cancel(whilePlaying);
             listened.stopped(player.file(), player.ms());
             // Behind a dark screen the app may be frozen soon after the pause
-            if (here) main.postDelayed(paused, screen == null ? 0 : PAUSED_MS);
+            if (here) outside.later(paused, screen == null ? 0 : PAUSED_MS);
         } else if (now && file != player.file()) {
             publish(book);
         }
@@ -224,13 +250,13 @@ final class PlaceKeeper {
 
     private void whilePlaying() {
         publish(book);
-        main.postDelayed(whilePlaying, WHILE_PLAYING_MS);
+        outside.later(whilePlaying, WHILE_PLAYING_MS);
     }
 
     private String phoneOrNull() {
         try { return phone.number(); }
         catch (IOException e) {
-            Log.w(TAG, "number of the phone: " + Trace.of(e));
+            outside.failed("number of the phone", e);
             return null;
         }
     }
@@ -240,12 +266,12 @@ final class PlaceKeeper {
         if (b.key.equals(player.key())) player.save();
         boolean heard = b.key.equals(player.key()) && listened.since(player.file(), player.ms());
         int mark = listened.mark();
-        worker.execute(b.key, () -> {
+        outside.queue(b.key, () -> {
             try {
                 Map<String, Long> shared = BookPlaces.shared(prefs, b.key);
                 long asked = System.nanoTime();
                 List<FolderCopy.Document> files = b.folder.list();
-                main.post(() -> listed(b, files, asked));
+                outside.later(() -> listed(b, files, asked), 0);
                 FolderPlace.Look look = FolderPlace.look(b.folder, files, shared);
                 FolderPlace.Found found = look.found();
                 if (found.foreign()) return;
@@ -256,9 +282,9 @@ final class PlaceKeeper {
                 FolderPlace.write(b.folder, found, copy);
                 BookPlaces.share(prefs, b.key, copy, b.names, phone.number());
             } catch (IOException e) {
-                Log.w(TAG, "cannot keep the place in the folder: " + Trace.of(e));
+                outside.failed("cannot keep the place in the folder", e);
             } finally {
-                main.post(() -> listened.written(mark));
+                outside.later(() -> listened.written(mark), 0);
             }
         });
     }
