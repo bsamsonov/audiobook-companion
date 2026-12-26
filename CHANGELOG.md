@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.2 (unreleased)
+## 0.9.2 (2026-12-26)
 
 - If a book chosen in **Books** does not open, a window over the list names the book and the reason. Before, a line above the text of the earlier book said so.
 

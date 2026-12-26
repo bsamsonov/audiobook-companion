@@ -185,6 +185,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private Button toCurrent, fromHere, play, startLanguage;
     private Button back, forward, contents;
     private LibraryDialog library;
+    private AlertDialog notOpened;   // about a book of the list
     private LinearLayout overlay, navigation;
     private TextView cover;
     private Button wasHere;
@@ -740,15 +741,17 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The book chosen in Books did not open: back there, with the reason over the list. */
     private void showBookNotOpened(String book, String why) {
         showLibrary();
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.book_not_opened, book)).setMessage(why)
+        notOpened = new AlertDialog.Builder(this).setTitle(getString(R.string.book_not_opened, book)).setMessage(why)
                 .setPositiveButton(android.R.string.ok, null).show();
-        dialog.getWindow().setGravity(Gravity.CENTER);   // as the one about a folder
+        notOpened.getWindow().setGravity(Gravity.CENTER);   // as the one about a folder
     }
 
     private void selectBook(Uri access) { selectBook(access, false, null); }
 
     /** asFolder: chosen in the window of the system, so it may be a library. listed: the title of a book chosen in Books. */
     private void selectBook(Uri access, boolean asFolder, String listed) {
+        if (notOpened != null) notOpened.dismiss();   // it may have come under the window of the system
+        notOpened = null;
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
         boolean wanted = player.wanted() || maker.finding() && playWhenFound.get(player.pauses());   // paused only for the search

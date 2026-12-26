@@ -24,10 +24,10 @@ final class OpenTrouble {
                 : R.string.folder_unread;
     }
 
-    /** A reason of {@link #why} on its own, in a window: there it does not go on after "Cannot open the book:". */
+    /** A reason of {@link #why} on its own, in a window: there it does not go on after "Cannot open the book:". The text may be English on a Turkish phone. */
     static String alone(String why) {
         if (why.isEmpty()) return why;
         int first = why.offsetByCodePoints(0, 1);
-        return why.substring(0, first).toUpperCase(Locale.getDefault()) + why.substring(first);
+        return why.substring(0, first).toUpperCase(Locale.ROOT) + why.substring(first);
     }
 }

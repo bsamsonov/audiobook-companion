@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
@@ -31,6 +32,10 @@ final class OpenTroubleTest {
         eq("\u0415\u0451", OpenTrouble.alone("\u0435\u0451"));
         eq("The folder is still loading.", OpenTrouble.alone("The folder is still loading."));
         eq("", OpenTrouble.alone(""));
+        Locale own = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr"));   // the app has no Turkish text and shows the English one
+        eq("Its folder was moved.", OpenTrouble.alone("its folder was moved."));
+        Locale.setDefault(own);
         System.out.println("OpenTroubleTest: OK");
     }
 }
