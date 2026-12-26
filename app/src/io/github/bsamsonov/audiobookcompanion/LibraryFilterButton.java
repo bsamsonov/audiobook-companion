@@ -10,6 +10,7 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.ImageButton;
@@ -55,6 +56,7 @@ final class LibraryFilterButton {
         kinds.addView(box(LibraryCatalog.Kind.AUDIO, R.string.filter_audio, R.string.filter_audio_about), MATCH_PARENT, WRAP_CONTENT);
         kinds.addView(box(LibraryCatalog.Kind.TEXT, R.string.filter_text, R.string.filter_text_about), MATCH_PARENT, WRAP_CONTENT);
         window = new AlertDialog.Builder(activity).setTitle(R.string.filter_title).setView(kinds).setPositiveButton(R.string.filter_done, null).show();
+        window.getWindow().setGravity(Gravity.CENTER);   // Samsung puts it at the bottom, and the word about the last tick covers the tick
     }
 
     private View box(LibraryCatalog.Kind kind, int name, int about) {
