@@ -14,6 +14,12 @@ final class OpenTrouble {
         return R.string.book_unread;
     }
 
-    /** The reason without the words of R.string.book_failed before it. */
-    static String sentence(String why) { return why.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + why.substring(1); }
+    /** The same about a folder just chosen, which may be no book: a sentence of its own. */
+    static int whyChosen(Throwable e) {
+        int why = why(e);
+        return why == R.string.no_audio ? R.string.folder_no_audio_hint
+                : why == R.string.library_folder_loading ? why
+                : why == R.string.book_no_access ? R.string.library_permission_failed
+                : R.string.folder_unread;
+    }
 }

@@ -19,6 +19,13 @@ final class OpenTroubleTest {
                 new IllegalStateException("Unknown URI content://provider/tree"), new NullPointerException())) {
             eq(R.string.book_unread, OpenTrouble.why(e));
         }
+        // LIB-20: a folder just chosen is not called a book, and one without audio is named
+        eq("Books", new BookDocuments.NoAudioException("Books").folder);
+        eq(R.string.folder_no_audio_hint, OpenTrouble.whyChosen(new BookDocuments.NoAudioException("Books")));
+        eq(R.string.library_folder_loading, OpenTrouble.whyChosen(new BookDocuments.FolderLoadingException()));
+        eq(R.string.library_permission_failed, OpenTrouble.whyChosen(new SecurityException("Permission Denial")));
+        eq(R.string.folder_unread, OpenTrouble.whyChosen(new BookDocuments.MissingFolderException(null)));
+        eq(R.string.folder_unread, OpenTrouble.whyChosen(new IOException("EIO (I/O error)")));
         System.out.println("OpenTroubleTest: OK");
     }
 }

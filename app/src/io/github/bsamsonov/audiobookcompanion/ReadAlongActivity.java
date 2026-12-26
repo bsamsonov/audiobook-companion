@@ -710,7 +710,7 @@ public class ReadAlongActivity extends ThemedActivity {
             getContentResolver().takePersistableUriPermission(tree, data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
         } catch (SecurityException e) {
             Log.w(TAG, "persistable permission: " + Trace.of(e));
-            Toast.makeText(this, R.string.library_permission_failed, Toast.LENGTH_LONG).show();
+            showNotOpened(null, getString(R.string.library_permission_failed));
             return;
         }
         if (library != null) library.dismiss();   // it comes back if this is a folder of books
@@ -723,11 +723,16 @@ public class ReadAlongActivity extends ThemedActivity {
         else library.refresh();
     }
 
-    /** The reader goes back to where the folder was chosen: with the earlier book on the screen it would look like opened. */
-    private void showNotOpened(String why) {
-        if (loaded != null) showLibrary();
-        new AlertDialog.Builder(this).setTitle(R.string.folder_not_opened).setMessage(OpenTrouble.sentence(why))
-                .setPositiveButton(R.string.choose_folder, (d, w) -> chooseFolder())
+    /**
+     * silent: the folder, if it has no audio. The reader goes back to Books, unless there is nothing to list yet: with the earlier
+     * book on the screen the folder would look like opened.
+     */
+    private void showNotOpened(String silent, String why) {
+        if (loaded != null || loadingBook || !prefs.getString(LibraryScanner.PREF_ROOT, "").isEmpty()) showLibrary();
+        new AlertDialog.Builder(this)
+                .setTitle(silent == null ? getString(R.string.folder_not_opened) : getString(R.string.folder_no_audio, silent))
+                .setMessage(why)
+                .setPositiveButton(R.string.choose_other_folder, (d, w) -> chooseFolder())
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -776,17 +781,18 @@ public class ReadAlongActivity extends ThemedActivity {
         WORKER.execute(queue(requestedAccess), () -> {
             if (request != generation) return;   // another choice was made while this one waited
             Loaded l = null;
-            String error = null;
+            String error = null, empty = null;
             boolean libraryFolder = false;
             try {
                 l = read(tree, checkLibrary);
                 libraryFolder = l == null;
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "load: " + Trace.of(e));
-                error = getString(OpenTrouble.why(e));
+                error = getString(checkLibrary ? OpenTrouble.whyChosen(e) : OpenTrouble.why(e));
+                if (e instanceof BookDocuments.NoAudioException none) empty = none.folder;
             }
             Loaded result = l;
-            String failed = error;
+            String failed = error, silent = empty;
             boolean showFolder = libraryFolder;
             main.post(() -> {
                 if (!isCurrent(request)) return;
@@ -807,7 +813,7 @@ public class ReadAlongActivity extends ThemedActivity {
                         open(Uri.parse(requestedAccess));
                     }
                     if (showFolder) showLibraryFolder(tree);
-                    else if (checkLibrary) showNotOpened(failed);
+                    else if (checkLibrary) showNotOpened(silent, failed);
                     addChosenText();
                     return;
                 }
@@ -837,7 +843,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (checkLibrary && BookDocuments.folderKind(cr, tree, documents) == BookDocuments.FolderKind.LIBRARY) return null;
         BookDocuments.Folder folder = BookDocuments.folder(documents);
         List<BookDocuments.Document> audio = folder.audio();
-        if (audio.isEmpty()) throw new BookDocuments.NoAudioException();
+        if (audio.isEmpty()) throw new BookDocuments.NoAudioException(l.folder);
         List<String> byName = folder.names();
         l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, byName);
 

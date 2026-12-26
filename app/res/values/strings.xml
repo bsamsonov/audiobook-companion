@@ -15,6 +15,10 @@
     <string name="book_loading">Loading the book…</string>
     <string name="book_failed">Cannot open the book: %s</string>
     <string name="folder_not_opened">Folder not opened</string>
+    <string name="folder_no_audio">No audio in “%s”</string>
+    <string name="folder_no_audio_hint">The app looked in this folder and in the folders right inside it, but not deeper. Nothing has changed.</string>
+    <string name="folder_unread">The folder could not be read. Try again.</string>
+    <string name="choose_other_folder">Choose another</string>
     <string name="book_folder_missing">its folder was moved, renamed or deleted. Choose the book again in Books.</string>
     <string name="book_no_access">no access to the folder. Choose it again.</string>
     <string name="book_unread">its folder could not be read. Try again.</string>
