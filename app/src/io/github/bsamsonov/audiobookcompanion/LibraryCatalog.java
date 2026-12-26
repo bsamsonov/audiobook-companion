@@ -17,8 +17,16 @@ import static io.github.bsamsonov.audiobookcompanion.BookPlaces.*;
 final class LibraryCatalog {
     record Identity(String authority, String documentId) {}
 
+    enum Kind { AUDIO, TEXT }
+
+    /** parent: the access of the folder a book without audio lies in, its place is kept there; null for a book with audio. */
     record Entry(Identity identity, String access, String key, String folder, String title,
-                 String author, long discovered, long modified) {}
+                 String author, long discovered, long modified, Kind kind, String parent) {
+        /** A folder with audio. */
+        Entry(Identity identity, String access, String key, String folder, String title, String author, long discovered, long modified) {
+            this(identity, access, key, folder, title, author, discovered, modified, Kind.AUDIO, null);
+        }
+    }
 
     record Progress(int file, long ms, boolean saved, long opened) {}
 
