@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Books** has no grey band behind the clock at the top of the screen.
+
 ## 0.13.0 (2026-12-26)
 
 - **Words are saved to AnkiDroid only.** The app no longer keeps a file of words of its own: "To file" on the card and "Transfer to Anki" in the settings are gone. Without AnkiDroid the card has no save button, and **Settings** offers to install it. If AnkiDroid refuses a word, the card says why and you can tap **To Anki** again. **Before you update:** words saved only to the file go to Anki with Settings → "Transfer to Anki" of version 0.11.0 or 0.12.0. The update deletes nothing: `audiobook_companion_words.tsv` in Downloads stays, and AnkiDroid can import it (Import, "Text file"; its first line, the names of the columns, comes as a note too).

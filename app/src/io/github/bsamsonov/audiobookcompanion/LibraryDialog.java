@@ -104,6 +104,9 @@ final class LibraryDialog {
         dialog.setContentView(view);
         Window window = dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(activity.getColor(R.color.kit_background)));
+        // The window stops at the system bars, where the screen under it is seen: dimmed and shaded, it made a grey band there.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setElevation(0);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dialog.show();
