@@ -30,9 +30,11 @@ final class TextLanguageTest {
         eq("ru", read("", RUSSIAN).lang);
         eq("de", read("de", "Die Tür des Hauses war offen, und der Mann ging in den Garten. ").lang);
         eq(false, AloudText.english(read("en", RUSSIAN)));
-        // "to" is a word there too
-        eq(false, AloudText.english(read("pl", "Dom stał na skraju lasu, a za nim był stary ogród. Nikt w okolicy nie wiedział, kto to "
-                + "wszystko zbudował ani dokąd potem wyjechał. Mówiono tylko, że wróci na wiosnę. ")));
+        // "to" is a word of Polish too, and a frequent one in a talk
+        for (String lang : new String[]{"pl", "en"}) {
+            eq(false, AloudText.english(read(lang, "Co to jest? To jest mój dom. A kto to jest? To mój brat. ")));
+        }
+        eq("pl", read("pl", "Co to jest? To jest mój dom. A kto to jest? To mój brat. ").lang);
         // Two languages in turn: the voice has something to read. A few English words in a Russian book are not enough
         eq(true, AloudText.english(read("ru", ENGLISH + RUSSIAN)));
         eq(false, AloudText.english(read("ru", ENGLISH + RUSSIAN.repeat(12))));
@@ -40,11 +42,11 @@ final class TextLanguageTest {
         eq(true, AloudText.english(read("ru", "The end.")));
 
         // An English book that an earlier version has turned down is read once more; the rest of its answers are good
-        String line = "12\t34\t%d\tEmma\tJane Austen";
-        eq(null, AloudAbout.remembered(String.format(line, 0), 12, 34, false));
+        String start = "12\t34\t", end = "\tEmma\tJane Austen";
+        eq(null, AloudAbout.remembered(start + "0" + end, 12, 34, false));
         AloudAbout yes = new AloudAbout(12, 34, true, "Emma", "Jane Austen"), no = new AloudAbout(12, 34, false, "Emma", "Jane Austen");
-        eq(yes, AloudAbout.remembered(String.format(line, 1), 12, 34, false));
-        eq(String.format(line, 1), yes.line());
+        eq(yes, AloudAbout.remembered(start + "1" + end, 12, 34, false));
+        eq(start + "1" + end, yes.line());
         eq(no, AloudAbout.remembered(no.line(), 12, 34, false));   // and the new "no" is remembered
         System.out.println("TextLanguageTest: OK");
     }

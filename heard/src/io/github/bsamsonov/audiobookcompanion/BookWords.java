@@ -103,11 +103,20 @@ final class BookWords {
         return word.toLowerCase(Locale.ROOT).replace('’', '\'');
     }
 
-    /** Whether the text is English: one word in seven is one of these there, and next to none in other languages. */
+    /**
+     * Whether the text is English: one word in seven is one of these there, and next to none in other languages. One of them alone
+     * may be a word of another language, as "to" is in Polish; "the" is not.
+     */
     boolean english() {
         long n = 0;
-        for (String word : new String[]{"the", "and", "of", "to"}) if (ids.containsKey(word)) n += counts[ids.get(word)];
-        return n * 20 > words.length;
+        int different = 0;
+        for (String word : new String[]{"the", "and", "of", "to"}) {
+            Integer id = ids.get(word);
+            if (id == null) continue;
+            n += counts[id];
+            different++;
+        }
+        return n * 20 > words.length && (different > 1 || ids.containsKey("the"));
     }
 
     int size() { return words.length; }
