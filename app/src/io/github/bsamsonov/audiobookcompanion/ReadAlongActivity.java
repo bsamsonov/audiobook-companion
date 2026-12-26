@@ -122,6 +122,14 @@ public class ReadAlongActivity extends ThemedActivity {
 
         Listened<?> sound() { return live != null ? live : heard; }
 
+        /** The sound and the text go on their own. */
+        void noMap() {
+            live = null;
+            liveFile = null;
+            folderCopy = null;
+            chapters = null;
+        }
+
         /** {@link SyncMap#timeOf}; in a text made of the sound also of a sentence whose first word follows a place not heard yet. */
         long[] timeOf(Position p) {
             return heardBook == null ? map.timeOf(p) : heardBook.gapOf(p.block) != null ? null : heardBook.timeOf(p);
@@ -960,7 +968,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.toCopy = l.added && found.look() == TextCopy.Look.INSIDE;
         try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
-        if (l.book != null && SpeechModel.supported(this)) {
+        if (l.book != null) {
             BookWords words = AddedText.words(l.book);
             if (!words.english()) leaveOtherText(l, words);
             else {
@@ -973,6 +981,8 @@ public class ReadAlongActivity extends ThemedActivity {
                 restore(l);
                 leaveOtherText(l.folderCopy);
                 if (l.folderCopy.takesHeard(live)) addHeard(l, words);
+                // Nothing can be added to it here, but a map that is there already serves this phone too
+                if (!SpeechModel.supported(this) && l.live.snapshot().size() == 0) l.noMap();
             }
         }
         if (folder.text() == null && added == null) leaveOtherText(l, new BookWords(List.of()));
@@ -1181,7 +1191,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** {@link ReadAlongPlayer#moves} at that moment. */
     private int movesWhenAsked;
 
-    private boolean offered() { return loaded != null && loaded.live != null && !speech.installed(); }
+    private boolean offered() { return loaded != null && loaded.live != null && !speech.installed() && SpeechModel.supported(this); }
 
     /** For a new book, and when the speech model comes or goes. */
     private void startLive() {
@@ -1243,7 +1253,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (known) unknownSince = 0;
         else if (unknownSince == 0) unknownSince = now;
         boolean waited = unknownSince > 0 && now - unknownSince > 1500;
-        int text = !speech.installed() ? (waited ? R.string.live_offer : 0) : maker.finding() ? R.string.live_finding : maker.failed() ? R.string.live_failed
+        int text = !speech.installed() ? (waited && offered() ? R.string.live_offer : 0) : maker.finding() ? R.string.live_finding : maker.failed() ? R.string.live_failed
                 : maker.mismatch() ? R.string.live_mismatch
                 : waited ? R.string.live_matching : 0;
         if (text == liveStatus || now < troubleUntil) return;
@@ -2110,7 +2120,8 @@ public class ReadAlongActivity extends ThemedActivity {
             findInSound(sentences.start(s), true);
             return;
         }
-        if (t == null && offered() && !loaded.map.knows(sentences.start(s))) SpeechModelDialog.show(this);   // the model was deleted
+        // The model was deleted; with all of the sound listened to it would find nothing more
+        if (t == null && offered() && !loaded.map.knows(sentences.start(s)) && loaded.live.missing(0, 0) != null) SpeechModelDialog.show(this);
         if (t == null) return;
         stopFinding(false);
         seekTo(t, true, sentences.start(s));

@@ -30,6 +30,9 @@ final class AloudPlaceTest {
         eq(new AloudPlace.Found(null, false), AloudPlace.parse(new byte[0]));
         eq(new AloudPlace.Found(null, true), AloudPlace.parse(file.replace("\t1\n", "\t2\n").getBytes(StandardCharsets.UTF_8)));
         eq(new AloudPlace.Found(null, true), AloudPlace.parse("notes\n".getBytes(StandardCharsets.UTF_8)));
+        eq(new AloudPlace.Found(null, true), AloudPlace.parse("one line of notes".getBytes(StandardCharsets.UTF_8)));
+        eq(new AloudPlace.Found(null, false), AloudPlace.parse("#alo".getBytes(StandardCharsets.UTF_8)));
+        eq(new AloudPlace.Found(null, false), AloudPlace.parse(new byte[100]));
         for (String bad : new String[]{null, "", "x:1\t0\t0\t0\t1\t", A + ":1\t0\t0\t2\t1\t", A + ":1\t-1\t0\t0\t1\t", A + ":1\t0\t0\t0\tx\t", A + ":1\t0\t0\t0\t1"}) {
             eq(null, AloudPlace.ofLine(bad));
         }
@@ -93,6 +96,7 @@ final class AloudPlaceTest {
         eq(WRITE, AloudPlace.choose(moved, mine, file(there), true, false));
         // The app ended before it noted its own writing
         eq(TAKE, AloudPlace.choose(moved, null, file(moved), true, false));
+        eq(WRITE, AloudPlace.choose(moved, null, file(here), true, false));   // and has read on since
         // Deleted by the reader
         eq(FORGET, AloudPlace.choose(here, mine, null, true, false));
         eq(FORGET, AloudPlace.choose(there, other, null, true, false));

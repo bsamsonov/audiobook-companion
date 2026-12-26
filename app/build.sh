@@ -33,10 +33,13 @@ VERSION_CODE=$((BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3
 if [ "${1:-}" = "sources" ]; then
     # The archive GitHub makes for a release leaves submodules out.
     name="audiobook-companion-$VERSION"
-    rm -rf build/sources && mkdir -p "build/sources/$name/kit" "build/sources/$name/speech"
+    rm -rf build/sources && mkdir -p "build/sources/$name/kit"
     git -C .. archive HEAD | tar -x -C "build/sources/$name"
     git -C ../kit archive "$(git rev-parse HEAD:kit)" | tar -x -C "build/sources/$name/kit"
-    git -C ../speech archive "$(git rev-parse HEAD:speech)" | tar -x -C "build/sources/$name/speech"
+    if [ -n "$SPEECH_DIR" ]; then
+        mkdir -p "build/sources/$name/speech"
+        git -C ../speech archive "$(git rev-parse HEAD:speech)" | tar -x -C "build/sources/$name/speech"
+    fi
     tar -C build/sources --owner=0 --group=0 --sort=name -czf "build/$name-sources.tar.gz" "$name"
     rm -rf build/sources
     echo "Sources: $(pwd)/build/$name-sources.tar.gz"

@@ -42,7 +42,8 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
   the translation buttons open Google Translate or ChatGPT, which need a network.
 - The online translation of a word or a phrase the dictionary lacks is a machine translation or a line of a shared memory. It may be wrong,
   and the free service answers a limited number of words a day.
-- Matching and recognition need a 64-bit ARM processor. On other processors the app only plays the audio and shows the text.
+- Matching and recognition need a 64-bit ARM processor. On other processors the app plays the audio and shows
+  the text, and the text follows the voice only with a map made on another phone, or in the sample book.
 - For a book with text, the app matches the part around the place you listen to, not the whole book in advance.
 
 ## Install

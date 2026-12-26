@@ -97,7 +97,8 @@ record AloudPlace(String stamp, int block, int offset, int place, int length, St
 
     static Found parse(byte[] bytes) {
         String text = new String(bytes, StandardCharsets.UTF_8);
-        if (!text.startsWith(HEAD)) return new Found(null, text.indexOf('\n') >= 0);
+        // A write that was cut off has left the beginning of the head, or zeros in its place
+        if (!text.startsWith(HEAD)) return new Found(null, !HEAD.startsWith(text.replace("\0", "")));
         boolean whole = text.endsWith("\n" + END) && text.length() > HEAD.length() + END.length();
         return new Found(whole ? ofLine(text.substring(HEAD.length(), text.length() - END.length() - 1)) : null, false);
     }
@@ -123,6 +124,11 @@ record AloudPlace(String stamp, int block, int offset, int place, int length, St
         if (copy == null) return local == null ? Choice.NOTHING : Choice.WRITE;
         if (copy.stamp.equals(met)) return moved ? Choice.WRITE : Choice.NOTHING;
         // Met for the first time, it is of a phone that has read the book, and here it may have been only looked into
-        return moved && (met != null || read) ? Choice.WRITE : Choice.TAKE;
+        return moved && (met != null || read || local.after(copy)) ? Choice.WRITE : Choice.TAKE;
+    }
+
+    /** Of the same phone and not the same: the app ended before it noted that it had written the copy, and has read on. */
+    private boolean after(AloudPlace copy) {
+        return !stamp.equals(copy.stamp) && stamp.startsWith(copy.stamp.substring(0, copy.stamp.indexOf(':') + 1));
     }
 }
