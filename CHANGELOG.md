@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-26)
 
+- **Books without audio are read aloud.** Turn it on in **Settings**, "Read aloud": English EPUB and FB2 files of your folder that have no audio appear in **Books**, and a voice on the phone reads them on the same screen, with the sentence highlighted, the word underlined and the card one tap away. The voice (65 MB) is downloaded once and then works without a network. Your place is kept on the phone and in a small file beside the book. It is off at first, and then the app is as before.
+- With reading aloud on, a funnel in **Books** hides the books with audio or those without.
 - **Sync maps are made on the phone only.** A `*.sync.tsv` map made on a computer with the tool of version 0.1.0 is no longer read: the phone recognizes such a book itself, and your place in it stays. The file is left alone.
 - The map of the sample book is made by the app itself.
 
