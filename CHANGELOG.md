@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3 (2026-12-26)
+
+- **ChatGPT gives a short translation to copy.** After the explanation, as before, its answer ends with a small block with nothing but the translation and a **Copy** button: copy it, go back to the card, tap the pencil and paste it.
+
 ## 0.9.2 (2026-12-26)
 
 - If a book chosen in **Books** does not open, a window over the list names the book and the reason. Before, a line above the text of the earlier book said so.
