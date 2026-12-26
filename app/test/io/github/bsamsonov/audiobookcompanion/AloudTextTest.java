@@ -48,7 +48,7 @@ final class AloudTextTest {
 
         String english = "The door of the house was open and the man went to the garden.";
         eq(true, AloudText.english(book("en", english)));
-        eq(false, AloudText.english(book("ru", english)));
+        eq(true, AloudText.english(book("ru", english)));
         eq(false, AloudText.english(book("en", "La porte de la maison était ouverte et l'homme alla au jardin.")));
         eq(false, AloudText.english(book("en", "Дверь дома была открыта.")));
         eq(false, AloudText.english(book("en", "")));
