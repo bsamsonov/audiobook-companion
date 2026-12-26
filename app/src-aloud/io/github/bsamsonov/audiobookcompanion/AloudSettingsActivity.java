@@ -37,6 +37,8 @@ public final class AloudSettingsActivity extends ThemedActivity {
         Switch on = new Switch(this);
         on.setClickable(false);   // the whole row is
         on.setFocusable(false);
+        on.setThumbTintList(LibraryFilterButton.accent(this));
+        on.setTrackTintList(LibraryFilterButton.accent(this));
         on.setChecked(AloudShelf.on(AloudShelf.prefs(this)));
         on.setContentDescription(getString(R.string.aloud_switch));
         LinearLayout row = row(R.string.aloud_switch, value(R.string.aloud_switch_about), on);

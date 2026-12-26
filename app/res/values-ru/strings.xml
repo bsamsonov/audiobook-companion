@@ -118,6 +118,14 @@
     <string name="library_recent">Недавняя</string>
     <string name="library_new">Новая</string>
     <string name="library_position">Аудиофайл %1$d · %2$s</string>
+    <string name="filter_title">Какие книги показать</string>
+    <string name="filter_audio">С аудио</string>
+    <string name="filter_audio_about">Аудиокниги</string>
+    <string name="filter_text">Только текст</string>
+    <string name="filter_text_about">Их читает вслух приложение</string>
+    <string name="filter_done">Готово</string>
+    <string name="filter_last">Что-то одно должно остаться.</string>
+    <string name="filter_nothing">Фильтр скрыл все книги этой папки.</string>
     <string name="library_aloud">Чтение вслух</string>
     <string name="library_percent">%1$d%%</string>
     <string name="place_taken">Место взято из папки книги: %s</string>

@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -32,7 +33,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 /** A refreshable book picker. The player continues while the library and system picker are open. */
 final class LibraryDialog {
     private static final ExecutorService SCANNER = Executors.newSingleThreadExecutor();
-    private static final String SORT = "library_sort";
+    private static final String SORT = "library_sort", FILTER = "filter";   // the filter is among the settings of reading aloud
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -41,6 +42,10 @@ final class LibraryDialog {
     private final BookListView view;
     /** The big button and the icon that choose the folder: one of them at a time. */
     private final View choose, folderIcon;
+    /** Null without reading aloud: all the books have audio. */
+    private final View filterIcon;
+    private LibraryFilter filter;
+    private String folderText = "", folderNote = "";
     private BookList.Sort sort;
     private List<LibraryCatalog.Entry> books = List.of();
     private LibraryCatalog.Repeated repeated = LibraryCatalog.Repeated.of(books);
@@ -65,6 +70,15 @@ final class LibraryDialog {
         view.setSort(List.of(BookList.Sort.values()), sort, chosen -> {
             sort = chosen;
             prefs.edit().putString(SORT, chosen.name()).apply();
+            render();
+        });
+        SharedPreferences extras = AloudShelf.prefs(activity);
+        filter = LibraryFilter.of(Aloud.available(activity), extras.getString(FILTER, null));
+        filterIcon = !Aloud.available(activity) ? null : view.addAction(R.drawable.filter, R.string.filter_title, () -> {});
+        if (filterIcon != null) new LibraryFilterButton(activity, (ImageButton) filterIcon, filter, chosen -> {
+            filter = chosen;
+            extras.edit().putString(FILTER, chosen.saved()).apply();
+            showFolder();
             render();
         });
         view.addAction(R.drawable.kit_ic_refresh, R.string.library_refresh, this::refresh);
@@ -123,7 +137,9 @@ final class LibraryDialog {
         loading = true;
         books = List.of();
         offerFolder(tree.isEmpty());
-        view.setFolder("", tree.isEmpty() ? "" : activity.getString(R.string.library_loading));
+        folderText = "";
+        folderNote = tree.isEmpty() ? "" : activity.getString(R.string.library_loading);
+        showFolder();
         render();
         scan = SCANNER.submit(() -> {
             LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata);
@@ -135,9 +151,10 @@ final class LibraryDialog {
                 repeated = LibraryCatalog.Repeated.of(books);
                 boolean failed = result.rootFailed();
                 offerFolder(tree.isEmpty() || failed);
-                view.setFolder(tree.isEmpty() || failed ? "" : activity.getString(R.string.library_root_path, result.rootName()),
-                        failed ? activity.getString(R.string.library_root_failed)
-                        : write ? "" : activity.getString(R.string.folder_write_hint));
+                folderText = tree.isEmpty() || failed ? "" : activity.getString(R.string.library_root_path, result.rootName());
+                folderNote = failed ? activity.getString(R.string.library_root_failed)
+                        : write ? "" : activity.getString(R.string.folder_write_hint);
+                showFolder();
                 warning = !result.rootEmpty() ? ""
                         : activity.getString(Aloud.available(activity) ? R.string.library_empty_root_aloud : R.string.library_empty_root);
                 if (result.partial()) {
@@ -150,6 +167,11 @@ final class LibraryDialog {
     }
 
     private String warning = "";
+
+    private void showFolder() {
+        String shown = filter.all() ? "" : activity.getString(LibraryFilterButton.label(filter));
+        view.setFolder(folderText.isEmpty() || shown.isEmpty() ? folderText + shown : folderText + " · " + shown, folderNote);
+    }
 
     private void offerFolder(boolean big) {
         choose.setVisibility(big ? View.VISIBLE : View.GONE);
@@ -176,7 +198,7 @@ final class LibraryDialog {
     }
 
     private void render() {
-        visible = LibraryCatalog.visible(books, current, view.query(), saved, sort);
+        visible = LibraryCatalog.visible(filter.of(books), current, view.query(), saved, sort);
         List<BookListView.Row> rows = new ArrayList<>();
         for (LibraryCatalog.Entry book : visible) {
             rows.add(new BookListView.Row(book.title(), LibraryCatalog.details(book, repeated, sort), state(book), book.identity().equals(current)));
@@ -184,9 +206,11 @@ final class LibraryDialog {
         view.setRows(rows);
         // While the folder is read the search stays, so that the screen does not jump.
         view.setSearchable(loading || !books.isEmpty());
+        if (filterIcon != null) filterIcon.setVisibility(loading || !books.isEmpty() ? View.VISIBLE : View.GONE);
         String info = loading ? activity.getString(R.string.library_loading) : warning;
         if (!loading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
-            String empty = activity.getString(books.isEmpty() ? R.string.library_empty : R.string.library_no_matches);
+            String empty = activity.getString(books.isEmpty() ? R.string.library_empty
+                    : filter.of(books).isEmpty() ? R.string.filter_nothing : R.string.library_no_matches);
             info = info.isEmpty() ? empty : info + "\n" + empty;
         }
         view.setMessage(info);

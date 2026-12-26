@@ -118,6 +118,14 @@
     <string name="library_recent">Opened before</string>
     <string name="library_new">New</string>
     <string name="library_position">Audio file %1$d · %2$s</string>
+    <string name="filter_title">Show books</string>
+    <string name="filter_audio">With audio</string>
+    <string name="filter_audio_about">Audiobooks</string>
+    <string name="filter_text">Text only</string>
+    <string name="filter_text_about">Read aloud by the app</string>
+    <string name="filter_done">Done</string>
+    <string name="filter_last">One of the two is always shown.</string>
+    <string name="filter_nothing">The filter hides all the books of this folder.</string>
     <string name="library_aloud">Read aloud</string>
     <string name="library_percent">%1$d%%</string>
     <string name="place_taken">Place from the book folder: %s</string>
