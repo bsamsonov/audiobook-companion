@@ -190,7 +190,7 @@ The same configuration works for the debug build, tests, API 29 check and releas
 
 ### Without reading aloud
 
-The voice for books without audio comes from [Listen Read Speech](https://github.com/bsamsonov/listen-read-speech), the submodule `speech/`.
+The voice for books without audio comes from [Listen Read Speech](https://github.com/bsamsonov/listen-read-speech-english), the submodule `speech/`.
 `SPEECH_DIR=none app/build.sh` leaves it out, for any of the commands above: `app/src-silent` is used instead of `app/src-aloud`,
 and the name of a signed APK ends with `-silent`.
 
