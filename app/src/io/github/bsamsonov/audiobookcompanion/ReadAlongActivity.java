@@ -109,8 +109,6 @@ public class ReadAlongActivity extends ThemedActivity {
         FolderCopy folderCopy;
         /** The place found in the folder; null after it was looked at, or if it could not be read. */
         FolderPlace.Look place;
-        /** Set if the map has come with the book. */
-        ReadyMap ready;
         DocumentFolder documents;
         /** See {@link TextChange#print}. */
         long textPrint;
@@ -151,7 +149,7 @@ public class ReadAlongActivity extends ThemedActivity {
         @Override public void listed(List<FolderCopy.Document> files, long asked) {
             if (loaded == null) return;
             OwnCopy.View view = loaded.documents.listedView(files, asked);
-            if (view != null && TextChange.readAgain(loaded.ready, player.wanted(), view.opened(), view.files(), loaded.names)) readAgain();
+            if (view != null && TextChange.changed(view.opened(), view.files(), loaded.names)) readAgain();
         }
     };
     private SpeechModel speech;
@@ -841,7 +839,7 @@ public class ReadAlongActivity extends ThemedActivity {
         });
     }
 
-    /** Off the main thread: the audio in order, one book, the sync map. Null for a newly chosen library folder. */
+    /** Off the main thread: the audio in order, one book, the map this phone has made. Null for a newly chosen library folder. */
     private Loaded read(Uri tree, boolean checkLibrary) throws IOException {
         ContentResolver cr = getApplicationContext().getContentResolver();   // it outlives the screen in the folder of the book
         Loaded l = new Loaded();
@@ -892,52 +890,8 @@ public class ReadAlongActivity extends ThemedActivity {
 
         l.textPrint = TextChange.print(l.book);
         if (l.book != null) {
-            if (folder.sync() != null) {
-                try (InputStream in = cr.openInputStream(BookDocuments.document(tree, folder.sync().id()))) {
-                    l.map = SyncMap.read(in, l.book);
-                } catch (SyncMap.HeaderException e) {
-                    l.syncWarning = getString(e.version ? R.string.sync_version : R.string.sync_words);
-                } catch (IOException | RuntimeException e) {   // the book opens without it
-                    Log.w(TAG, "sync map: " + Trace.of(e));
-                }
-            } else {
-                File dir = getExternalFilesDir("sync");
-                File f = dir == null ? null : new File(dir, l.folder + ".sync.tsv");
-                if (f != null && f.isFile()) {
-                    try (InputStream in = new FileInputStream(f)) {
-                        l.map = SyncMap.read(in, l.book);
-                    } catch (SyncMap.HeaderException e) {
-                        l.syncWarning = getString(e.version ? R.string.sync_version : R.string.sync_words);
-                    } catch (IOException e) {
-                        Log.w(TAG, "sync map: " + Trace.of(e));
-                    }
-                }
-            }
-            if (l.map != null && l.map.size() == 0) l.map = null;
-            if (l.map == null) l.note = l.syncWarning.isEmpty() ? getString(R.string.no_sync) : l.syncWarning;
+            l.note = l.syncWarning.isEmpty() ? getString(R.string.no_sync) : l.syncWarning;
         }
-
-        // A map of another book: the text has no such place, or (a map without the names of the files) the audio has no such file
-        if (l.map != null && (l.map.lastFile() >= audio.size() || l.map.lastBlock() >= l.book.blocks.size())) {
-            l.map = null;
-            l.note = getString(R.string.sync_mismatch);
-        }
-
-        // The playing order is the map's own when it names the files; otherwise the order of the names
-        if (l.map != null && (folder.sync() == null || !l.map.names.isEmpty())) {
-            List<BookDocuments.Document> files = audio;
-            List<Integer> order = l.map.audioOrder(folder.names(), folder.sync() == null ? i -> BookDocuments.audioDuration(this,
-                    BookDocuments.document(tree, files.get(i).id())) : null);
-            if (order == null) {
-                l.map = null;
-                l.note = getString(R.string.sync_mismatch);
-            } else {
-                audio = new ArrayList<>();
-                for (int i : order) audio.add(files.get(i));
-            }
-        }
-        folder = new BookDocuments.Folder(audio, folder.text(), folder.sync());
-        l.ready = l.map == null || folder.sync() == null ? null : new ReadyMap(folder.sync().name(), !byName.equals(folder.names()));
         l.names = folder.names();
         l.sizes = folder.sizes();
         l.audio = folder.uris(tree);
@@ -946,7 +900,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.toCopy = l.added && found.look() == TextCopy.Look.INSIDE;
         try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
-        if (l.book != null && l.map == null && SpeechModel.supported(this)) {
+        if (l.book != null && SpeechModel.supported(this)) {
             BookWords words = AddedText.words(l.book);
             if (!words.english()) leaveOtherText(l, words);
             else {

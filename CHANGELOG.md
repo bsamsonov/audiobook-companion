@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Sync maps are made on the phone only.** A `*.sync.tsv` map made on a computer with the tool of version 0.1.0 is no longer read: the phone recognizes such a book itself, and your place in it stays. The file is left alone.
+- The map of the sample book is made by the app itself.
+
 ## 0.10.1 (2026-12-26)
 
 - **Opus and Ogg files with a cover play.** A cover inside such a file is a second stream beside the sound, and Android then found no sound at all: "Cannot play the file", and no text from it. The app now reads the sound past the cover; the file itself is not changed.

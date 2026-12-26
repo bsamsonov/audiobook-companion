@@ -181,8 +181,8 @@ final class BookDocuments {
         return kind;
     }
 
-    /** What of a book is in its folder: the audio in the order of the names, the best text and the map, null if there is none. */
-    record Folder(List<Document> audio, Document text, Document sync) {
+    /** What of a book is in its folder: the audio in the order of the names and the best text, null if there is none. */
+    record Folder(List<Document> audio, Document text) {
         List<String> names() {
             List<String> names = new ArrayList<>();
             for (Document d : audio) names.add(d.name);
@@ -200,14 +200,13 @@ final class BookDocuments {
 
     static Folder folder(List<Document> files) {
         List<Document> audio = new ArrayList<>();
-        Document text = null, sync = null;
+        Document text = null;
         for (Document d : files) {
-            if (sync(d)) sync = d;
-            else if (audio(d)) audio.add(d);
+            if (audio(d)) audio.add(d);
             else if (textRank(d) < (text == null ? 99 : textRank(text))) text = d;
         }
         audio.sort(Comparator.comparing(Document::name, BookDocuments::naturalOrder));
-        return new Folder(audio, text, sync);
+        return new Folder(audio, text);
     }
 
     /** "ch2" before "ch10". */
@@ -247,12 +246,13 @@ final class BookDocuments {
         }
     }
 
-    static boolean sync(Document document) {
+    /** A map made on a computer for an earlier version. It is not read, and it is neither audio nor a text. */
+    private static boolean computerMap(Document document) {
         return !document.directory() && !FolderCopy.ownName(document.name) && document.name.toLowerCase(Locale.ROOT).endsWith(".sync.tsv");
     }
 
     static boolean audio(Document document) {
-        if (document.directory() || FolderCopy.ownName(document.name) || sync(document)) return false;
+        if (document.directory() || FolderCopy.ownName(document.name) || computerMap(document)) return false;
         String lower = document.name.toLowerCase(Locale.ROOT);
         String mime = document.mime;
         if (lower.matches(".*\\.(m3u|m3u8|pls|md)") || "audio/x-mpegurl".equals(mime)
@@ -261,7 +261,7 @@ final class BookDocuments {
     }
 
     static int textRank(Document document) {
-        if (document.directory() || FolderCopy.ownName(document.name) || audio(document) || sync(document)) return 99;
+        if (document.directory() || FolderCopy.ownName(document.name) || audio(document) || computerMap(document)) return 99;
         String lower = document.name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".epub") ? 0 : lower.endsWith(".fb2") ? 1 : lower.endsWith(".fb2.zip") ? 2
                 : lower.endsWith(".zip") ? 3 : 99;

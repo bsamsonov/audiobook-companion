@@ -28,9 +28,6 @@
     <string name="text_broken">The text file in the folder is damaged or is not a book</string>
     <string name="text_unread">The text file in the folder could not be read: only the audio plays</string>
     <string name="no_sync">No sync map: the text and the audio go on their own</string>
-    <string name="sync_mismatch">The sync map is for other audio files: ignored</string>
-    <string name="sync_version">Unsupported sync map version: ignored</string>
-    <string name="sync_words">The sync map has a different word count from the book: ignored</string>
     <string name="sentence_back">Previous sentence</string>
     <string name="sentence_forward">Next sentence</string>
     <string name="skip_back_15">Back 15 seconds</string>
