@@ -28,6 +28,7 @@ final class AloudVoiceDialog {
     }
 
     private void refresh() {
+        if (!dialog.isShowing()) return;   // its listener goes a moment later
         if (download.ready()) {
             dialog.dismiss();
             if (!activity.isFinishing() && !activity.isDestroyed()) then.run();

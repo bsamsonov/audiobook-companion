@@ -1965,7 +1965,7 @@ public class ReadAlongActivity extends ThemedActivity {
             updateControls();
             return;
         }
-        if (!soundWanted() && Compat.notificationsMissing(this)
+        if (!soundWanted() && (loaded.voice == null || loaded.voice.download().ready()) && Compat.notificationsMissing(this)
                 && !prefs.getBoolean(PREF_NOTIFICATIONS_ASKED, false)) {
             // Without it the book plays all the same, only the notification with the pause button is hidden
             prefs.edit().putBoolean(PREF_NOTIFICATIONS_ASKED, true).apply();

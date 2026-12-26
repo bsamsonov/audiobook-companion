@@ -29,8 +29,7 @@ final class SpeechVoice implements AloudVoice {
 
     /** The one that was told to play last; null once it is stopped. */
     private static SpeechVoice last;
-    /** The service has not answered it yet. */
-    private static boolean asked;
+    private static final AloudOrders ORDERS = new AloudOrders();
 
     private final Context app;
     private final String key;
@@ -62,29 +61,32 @@ final class SpeechVoice implements AloudVoice {
     static void only(Context c, AloudVoice voice) {
         if (last == null || last == voice) return;
         if (last.reads()) keep(last.reading, SpeechService.sentence());   // the service tells it later, when the book is gone
+        ORDERS.stop();
+        AloudKeeper.get(last.app).sounding(false);   // nobody listens to the end of it
         last = null;
-        asked = false;
         SpeechService.stop(c.getApplicationContext());
     }
 
     private static void changed() {
-        if (asked && (SpeechService.state() == SpeechService.State.IDLE || last != null && last.reads())) asked = false;
-        if (last != null) AloudKeeper.get(last.app).sounding(SpeechService.state() != SpeechService.State.IDLE && !SpeechService.paused());
+        if (last == null) return;
+        boolean idle = SpeechService.state() == SpeechService.State.IDLE;
+        ORDERS.changed(idle, last.reads(), SpeechService.paused(), SpeechService.error() != null);
+        AloudKeeper.get(last.app).sounding(!idle && !SpeechService.paused());
     }
 
     private static void keep(Reading text, int sentence) {
-        if (last == null || !(text instanceof Text t)) return;
+        if (last == null || !(text instanceof Text t) || t == last.reading && !ORDERS.told(sentence)) return;
         Span s = t.script.sentence(sentence);
         AloudKeeper.get(last.app).heard(t.text, s.start, s.end);
     }
 
     private boolean reads() { return SpeechService.text() == reading; }
-    private boolean waits() { return asked && last == this; }
+    private boolean waits() { return ORDERS.asked() && last == this; }
 
     @Override public boolean wanted() { return waits() || reads() && !SpeechService.paused(); }
 
     @Override public Position word() {
-        Span word = reads() ? SpeechService.word() : null;
+        Span word = reads() && !ORDERS.moving() ? SpeechService.word() : null;
         return word == null ? null : text.position(word.start);
     }
 
@@ -97,9 +99,9 @@ final class SpeechVoice implements AloudVoice {
             }
             SpeechService.keeper((k, t, sentence) -> keep(t, sentence));
             SpeechService.listen(CHANGED);
-            SpeechService.play(app, ENGLISH, reading, key, from == null ? 0 : at(from), percent());
+            SpeechService.play(app, ENGLISH, reading, key, from == null ? 0 : ORDERS.from(at(from), reading.script.size()), percent());
             last = this;
-            asked = true;
+            ORDERS.play();
         } catch (RuntimeException e) {   // Android lets nobody start it from the background
             Log.w("AudiobookCompanion", "reading aloud: " + Trace.of(e));
         }
@@ -114,7 +116,11 @@ final class SpeechVoice implements AloudVoice {
         return true;
     }
 
-    @Override public void move(Position to) { if (to != null && (reads() || waits())) SpeechService.move(app, at(to)); }
+    @Override public void move(Position to) {
+        if (to == null || !reads() && !waits()) return;
+        ORDERS.move(at(to));
+        SpeechService.move(app, at(to));
+    }
 
     private int at(Position p) { return Math.max(0, reading.script.at(text.place(p))); }
 
