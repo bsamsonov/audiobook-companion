@@ -167,6 +167,12 @@ For an extension with a translation source of your own, set `APP_EXTENSION` to t
 
 The same configuration works for the debug build, tests, API 29 check and release build.
 
+### Optional reading aloud
+
+`SPEECH_DIR=<folder speech> app/build.sh` adds a voice for books without audio. It needs the speech library with its two built
+`.so` files (`SPEECH_LIBS`, by default `../bin/english-arm64` beside that folder). The library is not published yet. Without
+the variable the app has nothing of it: `app/src-silent` is used instead of `app/src-aloud`. The APK has `-aloud` in its name.
+
 ## Licenses
 
 The app code is under the [MIT license](LICENSE).

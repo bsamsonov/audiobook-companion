@@ -8,9 +8,14 @@
 #                        (needs a clean tree and a tagged version of the kit)
 #   ./build.sh bundle    build the app bundle (AAB) for Google Play; signed with the same variables under the same conditions
 #   ./build.sh sources   pack the committed sources together with the kit
+# SPEECH_DIR=<folder speech of listen-read-speech> adds reading aloud to any of them; without it the app has nothing of it.
 set -euo pipefail
 if [[ -n "${APP_EXTENSION:-}" && "$APP_EXTENSION" != /* ]]; then
     APP_EXTENSION="$PWD/$APP_EXTENSION"
+fi
+if [[ -n "${SPEECH_DIR:-}" ]]; then
+    [ -d "$SPEECH_DIR/service/src" ] || { echo "SPEECH_DIR has no speech library: $SPEECH_DIR" >&2; exit 1; }
+    SPEECH_DIR="$(realpath "$SPEECH_DIR")"
 fi
 cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -62,7 +67,19 @@ if [ "$SEAM_SRC" = src-google ]; then
     EXTENSION_RES+=(res-google)
     TESTS+=(test-google)
 fi
-SOURCES=(src "$SEAM_SRC" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
+# Reading aloud: the library knows nothing of the app, and the app knows only the class Aloud.
+ALOUD_SRC=src-silent
+ALOUD_NAME=
+SPEECH_SOURCES=()
+if [ -n "${SPEECH_DIR:-}" ]; then
+    ALOUD_SRC=src-aloud
+    ALOUD_NAME=-aloud
+    SPEECH_LIBS="${SPEECH_LIBS:-$SPEECH_DIR/../bin/english-arm64}"
+    SPEECH_SOURCES=("$SPEECH_DIR"/{core,android,english,service}/src)
+    EXTENSION_RES+=("$SPEECH_DIR/service/res")
+    [ ! -d test-aloud ] || TESTS+=(test-aloud)
+fi
+SOURCES=(src "$SEAM_SRC" "$ALOUD_SRC" "${SPEECH_SOURCES[@]}" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
 LINK_MODE=(--debug-mode)
 DEX_MODE=--debug
 if [ -n "$RELEASE" ]; then
@@ -93,14 +110,17 @@ link_resources() {
     local dir="$1" apk="$2"
     shift 2
     local manifest=AndroidManifest.xml
-    if [ -n "$EXTENSION_MANIFEST" ]; then
+    local packages=(--extra-packages io.github.bsamsonov.listenreadkit.ui)
+    [ -z "${SPEECH_DIR:-}" ] || packages+=(--extra-packages io.github.bsamsonov.listenreadspeech.service)
+    if [ -n "$EXTENSION_MANIFEST$ALOUD_NAME" ]; then
         manifest="$dir/AndroidManifest.xml"
         local line
         while IFS= read -r line; do
-            if [[ "$line" =~ ^[[:space:]]*\<application([[:space:]]|\>|$) ]]; then
+            if [ -n "$EXTENSION_MANIFEST" ] && [[ "$line" =~ ^[[:space:]]*\<application([[:space:]]|\>|$) ]]; then
                 cat "$EXTENSION_MANIFEST"
                 printf '\n'
             fi
+            [[ -z "$ALOUD_NAME" || ! "$line" =~ ^[[:space:]]*\</application\> ]] || cat src-aloud/service.xml
             printf '%s\n' "$line"
         done < AndroidManifest.xml > "$manifest"
     fi
@@ -114,22 +134,22 @@ link_resources() {
         resources+=("$archive")
     done
     "$BT/aapt2" link -o "$apk" -I "$PLATFORM" --manifest "$manifest" --java "$dir/gen" \
-        --extra-packages io.github.bsamsonov.listenreadkit.ui --min-sdk-version 29 --target-sdk-version 36 \
+        "${packages[@]}" --min-sdk-version 29 --target-sdk-version 36 \
         --version-code "$VERSION_CODE" --version-name "$VERSION" "${LINK_MODE[@]}" "$@" "${resources[@]}"
 }
 
 if [ "${1:-}" = "test" ]; then
     # A class put into a package of the kit sees what is not its public API.
-    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src "$SEAM_SRC" "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
         echo "Error: the package of the kit is only for the kit." >&2
         exit 1
     fi
-    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src "$SEAM_SRC" "${EXTENSION_SOURCES[@]}"; then
+    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
         echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
         exit 1
     fi
     # Both variants, whichever is built: the compiler lets an app use the internal classes of the kit.
-    python3 -B ../kit/tools/check_app.py src src-google src-public "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
+    python3 -B ../kit/tools/check_app.py src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
     ../kit/test.sh
     # The Android code compiles against android.jar, the tests run without it.
     rm -rf build/test && mkdir -p build/test/gen
@@ -180,7 +200,12 @@ if [ ! -f "$ASSET" ] || [ "$DICT" -nt "$ASSET" ] || [ ../kit/tools/build_dict.py
     mkdir -p ../kit/assets && python3 ../kit/tools/build_dict.py "$DICT" "$ASSET"
 fi
 rm -rf build/sample && mkdir -p build/sample && cp -r demo build/sample/
-link_resources build build/base.apk -A ../kit/assets -A ../kit/dicts -A ../kit/notices -A notices -A build/sample
+ALOUD_ASSETS=()
+if [ -n "${SPEECH_DIR:-}" ]; then
+    mkdir -p build/speech-notices && cp "$SPEECH_DIR/notices/english.txt" build/speech-notices/speech-english.txt
+    ALOUD_ASSETS=(-A build/speech-notices)
+fi
+link_resources build build/base.apk -A ../kit/assets -A ../kit/dicts -A ../kit/notices -A notices -A build/sample "${ALOUD_ASSETS[@]}"
 # Android's java.nio methods can have different return types from the host JDK (e.g. ByteBuffer.position).
 unzip -q "$PLATFORM" 'java/nio/*.class' -d build/android-java
 find "${SOURCES[@]}" build/gen -name '*.java' -print0 > build/sources.list
@@ -188,6 +213,10 @@ mapfile -d '' java_sources < build/sources.list
 javac --release 17 --patch-module java.base=build/android-java -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/classes \
     "${java_sources[@]}"
 "$BT/d8" "$DEX_MODE" --min-api 29 --lib "$PLATFORM" --output build/dex "$SHERPA_JAR" $(find build/classes -name '*.class')
+if [ -z "${SPEECH_DIR:-}" ] && grep -q 'listenreadspeech' build/dex/classes.dex; then
+    echo "Error: a build without reading aloud must have nothing of its library." >&2
+    exit 1
+fi
 if [ "${1:-}" = "bundle" ]; then
     if grep -q 'translate\.googleapis' build/dex/classes.dex; then
         echo "Error: the unofficial address of Google Translate must not be in the bundle for Google Play." >&2
@@ -205,6 +234,10 @@ for abi in arm64-v8a armeabi-v7a x86 x86_64; do
         unzip -p "$SHERPA_AAR" "jni/$abi/libsherpa-onnx-jni.so" > "build/apk/lib/$abi/libsherpa-onnx-jni.so"
     else
         : > "build/apk/lib/$abi/libempty.so"
+    fi
+    # The voice needs the instructions of newer arm64 processors, so other CPUs go without it.
+    if [ -n "${SPEECH_DIR:-}" ] && [ "$abi" = arm64-v8a ]; then
+        cp "$SPEECH_LIBS/libptts_ffi.so" "$SPEECH_LIBS/libphononspeech.so" "build/apk/lib/$abi/"
     fi
 done
 if [ "${1:-}" = "bundle" ]; then
@@ -227,7 +260,7 @@ if [ "${1:-}" = "bundle" ]; then
   "compression": {"uncompressedGlob": ["assets/**.mp3"]}
 }
 EOF
-    bundle="build/audiobook-companion-$VERSION.aab"
+    bundle="build/audiobook-companion-$VERSION$ALOUD_NAME.aab"
     java -jar "deps/bundletool-all-$BUNDLETOOL.jar" build-bundle --modules=build/base.zip --config=build/bundle.json --output="$bundle"
     if [ -n "${RELEASE_KEYSTORE:-}" ]; then
         alias="$(keytool -list -keystore "$RELEASE_KEYSTORE" -storepass:file "$RELEASE_KEYSTORE_PASS_FILE" | sed -n 's/^\([^,]*\),.*PrivateKeyEntry.*/\1/p' | head -1)"
@@ -244,7 +277,7 @@ if [ "${1:-}" = "release" ]; then
         echo "APK: $(pwd)/build/app-release-unsigned.apk"
         exit 0
     fi
-    apk="build/audiobook-companion-$VERSION.apk"
+    apk="build/audiobook-companion-$VERSION$ALOUD_NAME.apk"
     "$BT/apksigner" sign --ks "$RELEASE_KEYSTORE" --ks-pass "file:$RELEASE_KEYSTORE_PASS_FILE" --out "$apk" build/app-release-unsigned.apk
     "$BT/apksigner" verify --print-certs "$apk"
     echo "APK: $(pwd)/$apk"

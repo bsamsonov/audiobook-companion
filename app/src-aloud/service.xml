@@ -1,0 +1,4 @@
+        <service
+            android:name="io.github.bsamsonov.listenreadspeech.service.SpeechService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />

@@ -1,0 +1,16 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import io.github.bsamsonov.listenreadspeech.service.Voice;
+
+import java.util.List;
+
+/** Reading aloud of a book without audio. The rest of the app knows only this class; src-silent has it for the build without the voice. */
+final class Aloud {
+    private Aloud() {}
+
+    /** False on a processor too weak for the voice. */
+    static boolean available() { return Voice.supported(); }
+
+    /** Assets with the licenses of what the voice brings. */
+    static List<String> notices() { return List.of("speech-english.txt"); }
+}

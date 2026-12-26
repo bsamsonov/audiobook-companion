@@ -190,7 +190,9 @@ public final class AboutActivity extends ThemedActivity {
         new Thread(() -> {
             List<String> lines = new ArrayList<>();
             try {
-                for (String name : List.of("NOTICE.txt", "third-party-licenses.txt", "onnxruntime-third-party-notices.txt")) {
+                List<String> names = new ArrayList<>(List.of("NOTICE.txt", "third-party-licenses.txt", "onnxruntime-third-party-notices.txt"));
+                names.addAll(Aloud.notices());
+                for (String name : names) {
                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                             getAssets().open(name), StandardCharsets.UTF_8))) {
                         String line;
