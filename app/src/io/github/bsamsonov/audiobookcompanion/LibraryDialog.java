@@ -112,7 +112,10 @@ final class LibraryDialog {
         refresh(false);
     }
 
-    void dismiss() { dialog.dismiss(); }
+    void dismiss() {
+        if (filterButton != null) filterButton.dismiss();   // the listener of the dialog is called later, when its window has no parent
+        dialog.dismiss();
+    }
 
     /** Without a folder of books the list is the open book. */
     void opened() {
