@@ -177,15 +177,22 @@ final class FolderCopy {
         return sound.read(new ByteArrayInputStream(bytes)) ? new Copy(Kind.VALID, bytes, sound.covered()) : of(Kind.DAMAGED);
     }
 
-    private Copy local(File path) {
+    /** known: a copy looked at already. The same bytes are not read through again: that takes long. */
+    private Copy inspect(byte[] bytes, Copy known) throws IOException {
+        return known != null && known.kind == Kind.VALID && Arrays.equals(bytes, known.bytes) ? known : inspect(bytes);
+    }
+
+    private Copy local(File path) { return local(path, null); }
+
+    private Copy local(File path, Copy known) {
         if (!path.isFile()) return of(Kind.ABSENT);
-        try { return inspect(Files.readAllBytes(path.toPath())); }
+        try { return inspect(Files.readAllBytes(path.toPath()), known); }
         catch (IOException e) { return of(Kind.UNREADABLE); }
     }
 
-    private Copy remote(String id) {
+    private Copy remote(String id, Copy known) {
         if (id == null) return of(Kind.ABSENT);
-        try { return inspect(folder.read(id)); }
+        try { return inspect(folder.read(id), known); }
         catch (IOException e) { return of(Kind.UNREADABLE); }
     }
 
@@ -199,11 +206,11 @@ final class FolderCopy {
     }
 
     /** A fully written temporary copy survives an interruption between delete and rename. */
-    private Main main(List<Document> documents) {
+    private Main main(List<Document> documents, Copy known) {
         String id = id(documents, name), tmp = id(documents, temp);
-        Copy copy = remote(id);
+        Copy copy = remote(id, known);
         if (tmp == null) return new Main(id, copy, false);
-        Copy spare = remote(tmp);
+        Copy spare = remote(tmp, copy);
         // A read error cannot tell us that a copy is incomplete; one of other audio is not ours.
         if (spare.kind == Kind.UNREADABLE || spare.kind == Kind.FOREIGN) return id == null ? new Main(tmp, spare, true) : new Main(id, copy, true);
         if (copy.kind == Kind.UNREADABLE || copy.kind == Kind.FOREIGN) return new Main(id, copy, true);
@@ -332,7 +339,7 @@ final class FolderCopy {
             try {
                 List<Document> documents = folder.list();
                 whole = folder.whole(documents);
-                main = main(documents);
+                main = main(documents, internal);
             } catch (IOException e) { read(sound, internal); return; }
             Copy copy = main.copy;
             if (copy.kind == Kind.ABSENT && (internal.kind == Kind.FOREIGN || internal.kind == Kind.OTHER_TEXT) && saved()) {
@@ -394,7 +401,7 @@ final class FolderCopy {
             String document = null;
             try {
                 List<Document> documents = folder.list();
-                Main main = main(documents);
+                Main main = main(documents, null);
                 if (main.copy.kind == Kind.OTHER_TEXT && !main.blocked && folder.whole(documents) && folder.writable()) {
                     byte[] copy = folder.read(main.id);
                     if (firstLine(copy).equals(firstLine(map))) {
@@ -469,13 +476,13 @@ final class FolderCopy {
         synchronized (lock(file)) {
             if (discarded.getAsBoolean()) return Result.NOTHING;
             List<Document> documents = folder.list();
-            Main main = main(documents);
+            Main main = main(documents, null);
             // Not deleted if some audio is missing too: the folder is still being filled, and the copy may be on its way
             if (main.copy.kind == Kind.ABSENT && saved()) return folder.whole(documents) ? Result.GONE : Result.NOTHING;
             if (main.blocked && main.id == null) mark("fresh");   // no exact name is left: not a deletion
             if (main.copy.kind == Kind.FOREIGN || main.copy.kind == Kind.UNREADABLE) return Result.NOTHING;
             if (!mayWrite(documents, main.copy)) return Result.NOTHING;
-            Copy internal = local(file);
+            Copy internal = local(file, main.copy);
             if (main.copy.kind == Kind.VALID && main.copy.amount >= internal.amount) {
                 if (main.id == null) mark("fresh");
                 else markSaved(head);

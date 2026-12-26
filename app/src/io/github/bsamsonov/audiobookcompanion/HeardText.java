@@ -274,8 +274,8 @@ final class HeardText extends Listened<HeardText.Stretch> {
                     if (s == null || w.length != 6) return false;
                     Word word = new Word(unescape(w[0]), unescape(w[1]), unescape(w[2]),
                             nonnegative(w[3]), nonnegative(w[4]), nonnegative(w[5]));
-                    if (!BookWords.WORD.matcher(word.text).matches() || word.first > word.last
-                            || BookWords.WORD.matcher(word.before).find() || BookWords.WORD.matcher(word.after).find()) return false;
+                    if (!BookWords.isWord(word.text) || word.first > word.last
+                            || BookWords.hasWord(word.before) || BookWords.hasWord(word.after)) return false;
                     words.add(word);
                 }
             }
@@ -295,6 +295,7 @@ final class HeardText extends Listened<HeardText.Stretch> {
     }
 
     static String unescape(String s) {
+        if (s.indexOf('\\') < 0) return s;
         StringBuilder value = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
