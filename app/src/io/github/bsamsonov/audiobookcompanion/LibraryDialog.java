@@ -9,6 +9,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import io.github.bsamsonov.listenreadkit.core.BookList;
 import io.github.bsamsonov.listenreadkit.ui.BookListView;
@@ -37,9 +38,8 @@ final class LibraryDialog {
     private final Supplier<String> selected;
     private final Dialog dialog;
     private final BookListView view;
-    /** The big button and the icon that choose the library folder: one of them at a time. */
-    private final Button choose;
-    private final View folderIcon;
+    /** While there is no folder with books; later its line above the list is there to tap. */
+    private final View choose;
     private BookList.Sort sort;
     private List<LibraryCatalog.Entry> books = List.of();
     private LibraryCatalog.Repeated repeated = LibraryCatalog.Repeated.of(books);
@@ -50,8 +50,8 @@ final class LibraryDialog {
     private int generation;
     private boolean loading;
 
-    LibraryDialog(Activity activity, SharedPreferences prefs, Supplier<String> selected, Runnable chooseRoot,
-                  Runnable chooseSingle, Consumer<LibraryCatalog.Entry> open, Runnable closed) {
+    LibraryDialog(Activity activity, SharedPreferences prefs, Supplier<String> selected, Runnable chooseFolder,
+                  Consumer<LibraryCatalog.Entry> open, Runnable closed) {
         this.activity = activity;
         this.prefs = prefs;
         this.selected = selected;
@@ -67,13 +67,8 @@ final class LibraryDialog {
             render();
         });
         view.addAction(R.drawable.kit_ic_refresh, R.string.library_refresh, this::refresh);
-        folderIcon = view.addAction(R.drawable.kit_ic_folder, R.string.library_choose_root, chooseRoot);
-        choose = Ui.bigButton(activity, true);
-        choose.setText(R.string.library_choose_root);
-        choose.setMaxLines(2);
-        choose.setMinimumHeight(dp(Ui.BIG));
-        choose.setPadding(dp(8), dp(8), dp(8), dp(8));
-        choose.setOnClickListener(v -> chooseRoot.run());
+        view.setFolderAction(R.string.choose_folder, chooseFolder);
+        choose = chooseButton(activity, chooseFolder);
         LinearLayout.LayoutParams chooseWidth = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
         chooseWidth.setMargins(dp(12), dp(8), dp(12), dp(8));
         view.addAboveList(choose, chooseWidth);
@@ -83,17 +78,6 @@ final class LibraryDialog {
             dialog.dismiss();
             open.accept(book);
         });
-
-        Button single = Ui.bigButton(activity, false);
-        single.setText(R.string.library_single);
-        single.setTextSize(16);
-        single.setMaxLines(Integer.MAX_VALUE);
-        single.setMinimumHeight(dp(56));
-        single.setPadding(dp(8), dp(8), dp(8), dp(8));
-        single.setOnClickListener(v -> chooseSingle.run());
-        LinearLayout.LayoutParams singleWidth = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-        singleWidth.setMargins(dp(12), dp(8), dp(12), dp(8));
-        view.addView(single, singleWidth);
 
         dialog.setOnDismissListener(d -> {
             generation++;
@@ -128,8 +112,8 @@ final class LibraryDialog {
         String access = selected.get();
         loading = true;
         books = List.of();
-        offerFolder(tree.isEmpty());
-        view.setFolder("", activity.getString(tree.isEmpty() ? R.string.library_no_root : R.string.library_loading));
+        choose.setVisibility(tree.isEmpty() ? View.VISIBLE : View.GONE);
+        view.setFolder("", tree.isEmpty() ? "" : activity.getString(R.string.library_loading));
         render();
         scan = SCANNER.submit(() -> {
             LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata);
@@ -139,11 +123,10 @@ final class LibraryDialog {
                 loading = false;
                 books = result.books();
                 repeated = LibraryCatalog.Repeated.of(books);
-                offerFolder(tree.isEmpty() || result.rootFailed());
-                boolean found = !tree.isEmpty() && !result.rootFailed();
-                view.setFolder(found ? activity.getString(R.string.library_root_path, result.rootName()) : "",
-                        tree.isEmpty() ? activity.getString(R.string.library_no_root)
-                        : result.rootFailed() ? activity.getString(R.string.library_root_failed)
+                boolean failed = result.rootFailed();
+                if (failed) choose.setVisibility(View.VISIBLE);
+                view.setFolder(failed ? "" : result.rootName(),
+                        failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint));
                 warning = result.rootEmpty() ? activity.getString(R.string.library_empty_root) : "";
                 if (result.partial()) {
@@ -157,9 +140,23 @@ final class LibraryDialog {
 
     private String warning = "";
 
-    private void offerFolder(boolean big) {
-        choose.setVisibility(big ? View.VISIBLE : View.GONE);
-        folderIcon.setVisibility(big ? View.GONE : View.VISIBLE);
+    /** "Choose folder" with its hint, for the first screen too. */
+    static View chooseButton(Activity activity, Runnable chooseFolder) {
+        Button button = Ui.bigButton(activity, true);
+        button.setText(R.string.choose_folder);
+        button.setMaxLines(2);
+        button.setMinimumHeight(Ui.dp(activity, Ui.BIG));
+        button.setOnClickListener(v -> chooseFolder.run());
+        TextView hint = new TextView(activity);
+        hint.setText(R.string.choose_folder_hint);
+        hint.setTextSize(16);
+        hint.setTextColor(activity.getColor(R.color.kit_muted));
+        hint.setPadding(0, Ui.dp(activity, 8), 0, Ui.dp(activity, 8));
+        LinearLayout both = new LinearLayout(activity);
+        both.setOrientation(LinearLayout.VERTICAL);
+        both.addView(button, MATCH_PARENT, WRAP_CONTENT);
+        both.addView(hint, MATCH_PARENT, WRAP_CONTENT);
+        return both;
     }
 
     private void render() {
@@ -169,8 +166,8 @@ final class LibraryDialog {
             rows.add(new BookListView.Row(book.title(), LibraryCatalog.details(book, repeated, sort), state(book), book.identity().equals(current)));
         }
         view.setRows(rows);
-        // While the folder is read the search stays, so that the screen does not jump.
-        view.setSearchable(loading || !books.isEmpty());
+        // While the folder is read the search stays, so that the screen does not jump. One book needs none.
+        view.setSearchable(loading || books.size() > 1);
         String info = loading ? activity.getString(R.string.library_loading) : warning;
         if (!loading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
             String empty = activity.getString(books.isEmpty() ? R.string.library_empty : R.string.library_no_matches);

@@ -5,7 +5,6 @@ import io.github.bsamsonov.listenreadkit.core.Words;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.UriPermission;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.util.Log;
@@ -59,7 +58,6 @@ final class LibraryScanner {
         }
         Map<String, ?> saved = prefs.getAll();
         Map<LibraryCatalog.Identity, LibraryCatalog.Entry> books = new LinkedHashMap<>();
-        Set<LibraryCatalog.Identity> libraryFolders = new HashSet<>();
         String rootName = "";
         boolean rootFailed = false, rootEmpty = false, partial = false;
         long now = System.currentTimeMillis();
@@ -73,7 +71,6 @@ final class LibraryScanner {
                     if (Thread.currentThread().isInterrupted()) break;
                     if (!child.directory()) continue;
                     Uri access = BookDocuments.document(tree, child.id());
-                    libraryFolders.add(BookDocuments.identity(access.toString()));
                     try {
                         add(books, access, child.name(), saved, now, discovered);
                     } catch (IOException | RuntimeException e) {
@@ -88,32 +85,13 @@ final class LibraryScanner {
             }
         }
 
-        // Direct grants can be used independently of the library, including the old folder picker.
-        List<Uri> candidates = new ArrayList<>();
-        try {
-            for (UriPermission permission : cr.getPersistedUriPermissions()) {
-                if (permission.isReadPermission()) candidates.add(permission.getUri());
-            }
-        } catch (RuntimeException e) {
-            Log.w(TAG, "cannot read folder grants: " + Trace.of(e));
-            partial = true;
-        }
-        if (!current.isEmpty()) candidates.add(Uri.parse(current));
-        LibraryCatalog.Identity rootId = BookDocuments.identity(root);
+        // The open book is in the list wherever it is; other folders chosen earlier are not remembered.
         LibraryCatalog.Identity currentId = BookDocuments.identity(current);
-        Set<LibraryCatalog.Identity> missing = new HashSet<>();
-        for (Uri access : candidates) {
-            if (Thread.currentThread().isInterrupted()) break;
-            LibraryCatalog.Identity id = BookDocuments.identity(access.toString());
-            if (id == null || id.equals(rootId) || books.containsKey(id)) continue;
+        if (currentId != null && !books.containsKey(currentId) && !Thread.currentThread().isInterrupted()) {
             try {
-                add(books, access, null, saved, now, discovered);
+                add(books, Uri.parse(current), null, saved, now, discovered);
             } catch (IOException | RuntimeException e) {
-                if (FolderAnswers.outlived(e, id, currentId, libraryFolders)) {
-                    if (missing.add(id)) Log.i(TAG, "a granted folder is missing");
-                    continue;
-                }
-                Log.w(TAG, "cannot scan granted folder: " + Trace.of(e));
+                Log.w(TAG, "cannot scan the open book: " + Trace.of(e));
                 partial = true;
             }
         }

@@ -50,9 +50,9 @@ Android 10 or newer is required.
 ## Put a book on the phone
 
 1. Copy the audio files of a book into a folder on your phone. Put an EPUB or FB2 (also zipped FB2) of the same book there if you have it.
-   For several books, use one subfolder per book inside a library folder.
-2. Open the app and tap **Choose a book folder**. For several books, tap **Choose a folder with several books**.
-   You can also open a library folder from the first button. Later, use **Books** to switch books or choose another folder.
+   For several books, use one subfolder per book inside a folder of books.
+2. Open the app and tap **Choose folder**: the folder of one book, which opens at once, or a folder of books, which the app
+   remembers. Later, use **Books** to switch books or choose another folder. A book from elsewhere is in the list while it is open.
    Android restricts access to some locations, including the Downloads root. A subfolder of Downloads works.
 3. Select a book and press Play. To create a map or recognized text on the phone, download the speech model (71 MB) when offered,
    or through Settings → **Speech model**.

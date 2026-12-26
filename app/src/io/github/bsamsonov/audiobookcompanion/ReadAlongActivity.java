@@ -74,7 +74,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final int MAX_WIDTH = 720;
     /** Less height than this is left while the keyboard is shown, dp: the margins and buttons, and the lines at the usual size of the text. */
     private static final int LOW_ROOM = 360, LOW_ROOM_LINES = 120;
-    private static final int REQ_TREE = 10, REQ_NOTIFICATIONS = 11, REQ_LIBRARY_TREE = 12, REQ_TEXT = 13;
+    private static final int REQ_TREE = 10, REQ_NOTIFICATIONS = 11, REQ_TEXT = 13;
     private static final String PREF_TREE = "last_tree", PREF_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final int TICK_MS = 75;
     private static final int KEEP = Integer.MIN_VALUE;
@@ -162,7 +162,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private volatile LoadGeneration generation;
     private String requestedAccess = "";
     private boolean restoringPosition, loadingBook;
-    private int libraryChoices;
     private static final String STATE_TEXT_FOR = "text_for", STATE_TEXT = "text";
     /** The key of the book the system window is open for, and the text chosen in it; both also outlive the process. */
     private String textFor;
@@ -416,14 +415,7 @@ public class ReadAlongActivity extends ThemedActivity {
         intro.setText(R.string.start_intro);
         intro.setPadding(0, 0, 0, dp(24));
         empty.addView(intro);
-        startButton(empty, Ui.bigButton(this, true), R.string.choose_book, () -> chooseFolder(REQ_TREE));
-        TextView hint = new TextView(this);
-        hint.setTextSize(16);
-        hint.setTextColor(getColor(R.color.kit_muted));
-        hint.setText(R.string.choose_book_hint);
-        hint.setPadding(0, dp(8), 0, dp(16));
-        empty.addView(hint);
-        startButton(empty, Ui.bigButton(this, false), R.string.choose_library, () -> chooseFolder(REQ_LIBRARY_TREE));
+        empty.addView(LibraryDialog.chooseButton(this, this::chooseFolder));
         startButton(empty, Ui.button(this, false), R.string.try_sample, () -> selectBook(SampleBook.tree()));
         startLanguage = Ui.button(this, false);
         startButton(empty, startLanguage, R.string.start_language, () -> startActivity(TranslationLanguage.screen(this)));
@@ -689,20 +681,19 @@ public class ReadAlongActivity extends ThemedActivity {
         if (library != null) return;
         player.save();
         library = new LibraryDialog(this, prefs, () -> prefs.getString(PREF_TREE, ""),
-                () -> chooseFolder(REQ_LIBRARY_TREE), () -> chooseFolder(REQ_TREE),
-                book -> selectBook(Uri.parse(book.access())), () -> library = null);
+                this::chooseFolder, book -> selectBook(Uri.parse(book.access())), () -> library = null);
     }
 
     /**
      * The system window goes one folder up at each Back and closes only from the first one: opened at the top of the storage and
      * not at the last folder, it comes back to the app at once.
      */
-    private void chooseFolder(int request) {
+    private void chooseFolder() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                         DocumentsContract.buildRootUri("com.android.externalstorage.documents", "primary"))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(i, request);
+        startActivityForResult(i, REQ_TREE);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -713,8 +704,7 @@ public class ReadAlongActivity extends ThemedActivity {
             else addChosenText();
             return;
         }
-        if ((request != REQ_TREE && request != REQ_LIBRARY_TREE)
-                || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request != REQ_TREE || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri tree = data.getData();
         try {
             getContentResolver().takePersistableUriPermission(tree, data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
@@ -723,13 +713,8 @@ public class ReadAlongActivity extends ThemedActivity {
             Toast.makeText(this, R.string.library_permission_failed, Toast.LENGTH_LONG).show();
             return;
         }
-        if (request == REQ_LIBRARY_TREE) {
-            libraryChoices++;
-            showLibraryFolder(tree);
-        } else {
-            if (library != null) library.dismiss();
-            selectBook(tree, true);
-        }
+        if (library != null) library.dismiss();   // it comes back if this is a folder of books
+        selectBook(tree, true);
     }
 
     private void showLibraryFolder(Uri tree) {
@@ -777,7 +762,6 @@ public class ReadAlongActivity extends ThemedActivity {
         loadingBook = true;
         restoringPosition = false;
         LoadGeneration request = generation = new LoadGeneration(requestedAccess);
-        int choices = libraryChoices;
         showEmpty(loaded == null);
         showStatus(getString(R.string.book_loading));
         WORKER.execute(queue(requestedAccess), () -> {
@@ -809,7 +793,7 @@ public class ReadAlongActivity extends ThemedActivity {
                         if (loaded.outdated) open(Uri.parse(loaded.access));
                         else liveChanged();   // its copy may have been deleted meanwhile
                     }
-                    if (showFolder && choices == libraryChoices) showLibraryFolder(tree);   // not over a library chosen meanwhile
+                    if (showFolder) showLibraryFolder(tree);
                     addChosenText();
                     return;
                 }

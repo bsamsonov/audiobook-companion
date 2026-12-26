@@ -6,10 +6,9 @@
     <string name="yes">Да</string>
     <string name="no">Нет</string>
     <string name="close">Дальше</string>
-    <string name="choose_book">Выбрать папку с книгой</string>
-    <string name="choose_book_hint">Папка с аудиофайлами книги и её EPUB или FB2, если есть.</string>
+    <string name="choose_folder">Выбрать папку</string>
+    <string name="choose_folder_hint">Одна книга или папка с книгами</string>
     <string name="start_intro">Слушайте книги на английском, следите за текстом и переводите слова.</string>
-    <string name="choose_library">Выбрать папку с несколькими книгами</string>
     <string name="try_sample">Попробовать на примере</string>
     <string name="start_language">Язык перевода: %s</string>
     <string name="start_language_offer">%s: скачать словарь</string>
@@ -18,7 +17,7 @@
     <string name="book_folder_missing">её папку перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
     <string name="book_no_access">нет доступа к папке. Выберите её заново.</string>
     <string name="book_unread">не удалось прочитать её папку. Повторите попытку.</string>
-    <string name="no_audio">В папке нет звуковых файлов</string>
+    <string name="no_audio">в этой папке нет аудио. Выберите папку одной книги или папку с книгами.</string>
     <string name="no_text">В папке нет EPUB или FB2, а этот телефон не может записать текст с голоса: играет только звук</string>
     <string name="text_broken">Текстовый файл в папке повреждён или это не книга</string>
     <string name="text_unread">Текстовый файл из папки прочитать не удалось: играет только звук</string>
@@ -85,13 +84,9 @@
     <string name="remove_text_failed">Книга не убрана: приложение сейчас не может удалить её файл из папки. Попробуйте позже.</string>
     <string name="remove_text_question">Убрать добавленный текст вместе с его копией в папке книги и вернуться к распознанному?</string>
     <string name="library">Книги</string>
-    <string name="library_choose_root">Выбрать папку библиотеки</string>
     <string name="library_refresh">Обновить</string>
-    <string name="library_single">Открыть отдельную папку книги</string>
-    <string name="library_no_root">Папка библиотеки не выбрана</string>
     <string name="library_loading">Поиск книг…</string>
     <string name="library_root_failed">Нет доступа к папке библиотеки. Выберите её снова.</string>
-    <string name="library_root_path">Папка библиотеки: %s</string>
     <string name="library_partial">Некоторые папки не удалось прочитать.</string>
     <string name="library_empty_root">В этой папке нет папок с аудио.</string>
     <string name="library_empty">Книга появится здесь, если в её папке есть аудио. EPUB или FB2 той же книги лучше положить туда же.</string>

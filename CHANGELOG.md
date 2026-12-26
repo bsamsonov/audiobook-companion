@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (2026-12-26)
+
+- **One button to choose a folder**, on the first screen and in **Books**. Choose the folder of one book, and it opens; choose a folder of books, and they are listed. The app tells one from the other, so the wrong button can no longer hide your books.
+- **Books** lists the books of your folder and the book that is open. A book from elsewhere leaves the list when you open another one. Your place in it is kept: choose its folder again to go on.
+- The folder of your books stands above the list: tap it to choose another folder or a book from elsewhere.
+- If the chosen folder has no audio, nothing changes and the app says so.
+
 ## 0.8.2 (2026-12-26)
 
 - If you correct a translation while AnkiDroid is still taking the word, the card no longer says "Added" beside the new translation: the earlier one went to Anki.
