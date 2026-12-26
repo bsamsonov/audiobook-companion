@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Books** has no grey band behind the clock at the top of the screen.
+- **Reading aloud finds English books whose file names another language.** The words of the book decide now, so such a book is in **Books** too. A tap on a word opens the card in it, also when the book has audio.
 
 ## 0.13.0 (2026-12-26)
 

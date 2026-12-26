@@ -52,12 +52,8 @@ final class AloudText {
         return new Position(i, Math.min(at, ends[i]) - starts[i]);
     }
 
-    /**
-     * Whether the voice can read it. A book that names no language is called English when its letters are Latin, and some name a
-     * wrong one, so the words are asked too.
-     */
+    /** Whether the voice can read it. Only the words tell: some files name a wrong language, and those that name none pass for English. */
     static boolean english(Book book) {
-        if (!"en".equals(book.lang)) return false;
         List<String> texts = new ArrayList<>();
         for (Block block : book.blocks) texts.add(block.kind == Block.EMPTY ? null : block.text);
         return new BookWords(texts).english();

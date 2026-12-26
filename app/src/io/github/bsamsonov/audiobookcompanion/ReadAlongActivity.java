@@ -2,7 +2,6 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
-import io.github.bsamsonov.listenreadkit.text.Books;
 import io.github.bsamsonov.listenreadkit.ui.ThemedActivity;
 import io.github.bsamsonov.listenreadkit.text.TocEntry;
 import io.github.bsamsonov.listenreadkit.ui.TranslationLanguage;
@@ -924,7 +923,7 @@ public class ReadAlongActivity extends ThemedActivity {
         File added = found.look() == TextCopy.Look.INSIDE || found.look() == TextCopy.Look.OWN ? AddedText.of(this, l.key) : null;
         if (added != null) {
             try (InputStream in = new FileInputStream(added)) {
-                l.book = Books.open(in, added.getName());
+                l.book = FolderText.open(in, added.getName());
                 l.sentences = Sentences.of(l.book);
                 l.added = true;
             } catch (IOException | RuntimeException e) {   // the sound opens without it
