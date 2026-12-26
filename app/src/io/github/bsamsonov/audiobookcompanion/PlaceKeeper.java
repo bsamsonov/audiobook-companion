@@ -6,11 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +20,18 @@ final class PlaceKeeper {
     private static final long WHILE_PLAYING_MS = 5 * 60_000;
     /** With the screen on a pause is often for a word only. */
     private static final long PAUSED_MS = 5000;
+
+    /** The voice whose place is kept. */
+    interface Voice extends BookVoice {
+        /** Playing, or about to when it can. */
+        boolean wanted();
+        /** Counts the jumps: one that came meanwhile makes what was found in the folder old. */
+        int jumps();
+        /** To a place that is saved already. */
+        void moveTo(int file, long ms);
+        /** The place goes to the preferences now. */
+        void save();
+    }
 
     interface Screen {
         /** Whether the place may change now. */
@@ -39,18 +47,17 @@ final class PlaceKeeper {
 
     private static PlaceKeeper instance;
 
-    static PlaceKeeper get(Context c) {
-        if (instance == null) instance = new PlaceKeeper(c.getApplicationContext());
+    static PlaceKeeper get(Context c, Voice voice) {
+        if (instance == null) instance = new PlaceKeeper(c.getApplicationContext(), voice);
         return instance;
     }
 
-    private final ReadAlongPlayer player;
+    private final Voice player;
     private final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final KeyedSerial worker = new KeyedSerial("book-place");
     private final Runnable whilePlaying = this::whilePlaying, paused = this::paused;
-    private final File noBackup;
-    private String phone;
+    private final Phone phone;
     private Book book;
     private Screen screen;
     private boolean playing;
@@ -60,10 +67,10 @@ final class PlaceKeeper {
     /** What was found in the folder while the screen could not take it: a word card was open. */
     private Runnable skipped;
 
-    private PlaceKeeper(Context app) {
-        player = ReadAlongPlayer.get(app);
-        noBackup = app.getNoBackupFilesDir();
-        prefs = app.getSharedPreferences(ReadAlongPlayer.PREFS, Context.MODE_PRIVATE);
+    private PlaceKeeper(Context app, Voice player) {
+        this.player = player;
+        phone = Phone.of(app.getNoBackupFilesDir());
+        prefs = app.getSharedPreferences(SavedPlaces.PREFS, Context.MODE_PRIVATE);
         player.addListener(this::changed);
     }
 
@@ -221,25 +228,11 @@ final class PlaceKeeper {
     }
 
     private String phoneOrNull() {
-        try { return phone(); }
+        try { return phone.number(); }
         catch (IOException e) {
             Log.w(TAG, "number of the phone: " + Trace.of(e));
             return null;
         }
-    }
-
-    /** Outside the backup: a phone restored from it is another one. A few bytes, read once. */
-    synchronized String phone() throws IOException {
-        if (phone == null) {
-            File file = new File(noBackup, "phone");
-            String saved = file.isFile() ? new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8) : "";
-            if (!saved.matches("[0-9a-f]{16}")) {
-                saved = String.format("%016x", new SecureRandom().nextLong());
-                Files.write(file.toPath(), saved.getBytes(StandardCharsets.UTF_8));
-            }
-            phone = saved;
-        }
-        return phone;
     }
 
     private void publish(Book b) {
@@ -258,10 +251,10 @@ final class PlaceKeeper {
                 if (found.foreign()) return;
                 FolderPlace.Local local = BookPlaces.local(prefs, b.key, b.names);
                 // A place of another phone is taken, a deleted one forgotten when the book is on the screen
-                if (FolderPlace.choose(local, look, phone(), heard, b.names) != FolderPlace.Choice.WRITE || !b.folder.writable()) return;
-                FolderPlace.Copy copy = FolderPlace.Copy.of(phone(), System.currentTimeMillis(), local.place(), b.names);
+                if (FolderPlace.choose(local, look, phone.number(), heard, b.names) != FolderPlace.Choice.WRITE || !b.folder.writable()) return;
+                FolderPlace.Copy copy = FolderPlace.Copy.of(phone.number(), System.currentTimeMillis(), local.place(), b.names);
                 FolderPlace.write(b.folder, found, copy);
-                BookPlaces.share(prefs, b.key, copy, b.names, phone());
+                BookPlaces.share(prefs, b.key, copy, b.names, phone.number());
             } catch (IOException e) {
                 Log.w(TAG, "cannot keep the place in the folder: " + Trace.of(e));
             } finally {

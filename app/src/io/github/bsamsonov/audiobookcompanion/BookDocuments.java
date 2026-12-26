@@ -16,41 +16,15 @@ import android.os.Bundle;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 import static android.provider.DocumentsContract.Document.*;
 
 /** A tree grant and documents accessed through it. The document ID identifies the book. */
-final class BookDocuments {
-    record Document(String id, String name, String mime, long modified, long size) {
-        boolean directory() { return MIME_TYPE_DIR.equals(mime); }
-    }
-
-    static final class FolderLoadingException extends IOException {
-        FolderLoadingException() { super("The folder is still loading"); }
-    }
-
-    static final class MissingFolderException extends IOException {
-        MissingFolderException(Throwable cause) { super("Cannot read the folder name", cause); }
-    }
-
-    static final class NoAudioException extends IOException {
-        /** Its name, if the reader has just chosen it. */
-        final String folder;
-
-        NoAudioException() { this(null); }
-        NoAudioException(String folder) {
-            super("No audio in the folder");
-            this.folder = folder;
-        }
-    }
-
+final class BookDocuments extends BookFiles {
     private BookDocuments() {}
 
     static LibraryCatalog.Identity identity(String access) {
@@ -157,24 +131,6 @@ final class BookDocuments {
         return files;
     }
 
-    enum FolderKind { BOOK, LIBRARY, EMPTY }
-
-    static FolderKind folderKind(List<Document> files, Function<Document, List<Document>> children) {
-        return folderKind(files, children, false);
-    }
-
-    /** @param texts whether books without audio count: they make a library of a folder that has no audio itself */
-    static FolderKind folderKind(List<Document> files, Function<Document, List<Document>> children, boolean texts) {
-        if (files.stream().anyMatch(BookDocuments::audio)) return FolderKind.BOOK;
-        if (texts && !AloudBooks.of(files, true).isEmpty()) return FolderKind.LIBRARY;
-        for (Document d : files) {
-            if (!d.directory()) continue;
-            List<Document> inside = children.apply(d);
-            if (inside.stream().anyMatch(BookDocuments::audio) || texts && !AloudBooks.of(inside, false).isEmpty()) return FolderKind.LIBRARY;
-        }
-        return FolderKind.EMPTY;
-    }
-
     static FolderKind folderKind(ContentResolver cr, Uri tree, List<Document> files, boolean texts) throws IOException {
         IOException[] unread = {null};
         FolderKind kind = folderKind(files, d -> {
@@ -191,59 +147,10 @@ final class BookDocuments {
         return kind;
     }
 
-    /** What of a book is in its folder: the audio in the order of the names and the best text, null if there is none. */
-    record Folder(List<Document> audio, Document text) {
-        List<String> names() {
-            List<String> names = new ArrayList<>();
-            for (Document d : audio) names.add(d.name);
-            return names;
-        }
-
-        long[] sizes() { return audio.stream().mapToLong(Document::size).toArray(); }
-
-        List<Uri> uris(Uri access) {
-            List<Uri> uris = new ArrayList<>();
-            for (Document d : audio) uris.add(document(access, d.id));
-            return uris;
-        }
-    }
-
-    static Folder folder(List<Document> files) {
-        List<Document> audio = new ArrayList<>();
-        Document text = null;
-        for (Document d : files) {
-            if (audio(d)) audio.add(d);
-            else if (textRank(d) < (text == null ? 99 : textRank(text))) text = d;
-        }
-        audio.sort(Comparator.comparing(Document::name, BookDocuments::naturalOrder));
-        return new Folder(audio, text);
-    }
-
-    /** "ch2" before "ch10". */
-    static int naturalOrder(String a, String b) {
-        int i = 0, j = 0;
-        while (i < a.length() && j < b.length()) {
-            char x = a.charAt(i), y = b.charAt(j);
-            if (Character.isDigit(x) && Character.isDigit(y)) {
-                int si = i, sj = j;
-                while (si < a.length() && a.charAt(si) == '0') si++;
-                while (sj < b.length() && b.charAt(sj) == '0') sj++;
-                int ei = si, ej = sj;
-                while (ei < a.length() && Character.isDigit(a.charAt(ei))) ei++;
-                while (ej < b.length() && Character.isDigit(b.charAt(ej))) ej++;
-                if (ei - si != ej - sj) return Integer.compare(ei - si, ej - sj);
-                int d = a.substring(si, ei).compareTo(b.substring(sj, ej));
-                if (d != 0) return d;
-                i = ei;
-                j = ej;
-            } else {
-                int d = Character.compare(Character.toLowerCase(x), Character.toLowerCase(y));
-                if (d != 0) return d;
-                i++;
-                j++;
-            }
-        }
-        return Integer.compare(a.length() - i, b.length() - j);
+    static List<Uri> uris(Uri access, List<Document> documents) {
+        List<Uri> uris = new ArrayList<>();
+        for (Document d : documents) uris.add(document(access, d.id()));
+        return uris;
     }
 
     static long audioDuration(Context context, Uri uri) {
@@ -254,26 +161,5 @@ final class BookDocuments {
             Log.w("AudiobookCompanion", "audio duration: " + Trace.of(e));
             return 0;
         }
-    }
-
-    /** A map made on a computer for an earlier version. It is not read, and it is neither audio nor a text. */
-    private static boolean computerMap(Document document) {
-        return !document.directory() && !FolderCopy.ownName(document.name) && document.name.toLowerCase(Locale.ROOT).endsWith(".sync.tsv");
-    }
-
-    static boolean audio(Document document) {
-        if (document.directory() || FolderCopy.ownName(document.name) || computerMap(document)) return false;
-        String lower = document.name.toLowerCase(Locale.ROOT);
-        String mime = document.mime;
-        if (lower.matches(".*\\.(m3u|m3u8|pls|md)") || "audio/x-mpegurl".equals(mime)
-                || "audio/x-scpls".equals(mime) || "audio/mpegurl".equals(mime)) return false;
-        return mime != null && mime.startsWith("audio/") || lower.matches(".*\\.(mp3|m4a|m4b|ogg|opus|aac|flac|wav)");
-    }
-
-    static int textRank(Document document) {
-        if (document.directory() || FolderCopy.ownName(document.name) || audio(document) || computerMap(document)) return 99;
-        String lower = document.name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".epub") ? 0 : lower.endsWith(".fb2") ? 1 : lower.endsWith(".fb2.zip") ? 2
-                : lower.endsWith(".zip") ? 3 : 99;
     }
 }

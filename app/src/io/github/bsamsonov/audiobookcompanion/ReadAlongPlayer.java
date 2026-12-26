@@ -20,7 +20,6 @@ import android.os.PowerManager;
 import android.util.Log;
 
 import java.io.IOException;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,16 +33,14 @@ import java.util.List;
  * player is given the file from the frame at or before the time, see {@link SoundFile}, and the position shown is the
  * time of that frame plus what the player counts from there.
  */
-final class ReadAlongPlayer implements VoiceSearch.Voice {
+final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceKeeper.Voice {
     private static final String TAG = "AudiobookCompanion";
-    static final String PREFS = "readalong";
+    static final String PREFS = SavedPlaces.PREFS;
     private static final long SAVE_MS = 5000;
     /** How far the headset's next and previous buttons jump when the screen with the sentences is gone. */
     static final long JUMP_MS = 15_000;
     /** The CPU is kept on at most this long while a file is being opened. */
     private static final long OPENING_AWAKE_MS = 60_000;
-
-    interface Listener { void changed(); }
 
     /** The screen knows the sentences; the buttons of a headset skip by them. */
     interface Skipper { void skip(int direction); }
@@ -153,7 +150,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
     }
 
     boolean loaded() { return key != null && !uris.isEmpty(); }
-    String key() { return key; }
+    @Override public String key() { return key; }
     String title() { return title; }
     String fileName() { return file() < names.size() ? names.get(file()) : ""; }
     String error() { return error; }
@@ -161,7 +158,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
 
     // ---------------------------------------------------------------- state
 
-    boolean playing() { return wantPlay && !lostTransient; }
+    @Override public boolean playing() { return wantPlay && !lostTransient; }
     @Override public boolean wanted() { return wantPlay; }
     boolean ended() { return place.ended(duration()); }
     /** The place is beyond the end of a file not all there; {@link #ms} may tell that end. */
@@ -171,13 +168,13 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
     /** Counts the pauses asked for from outside the screen and the headphones unplugged, also when the voice was stopped already. */
     @Override public int pauses() { return pauses; }
     /** See {@link PlayerPlace#jumps}. */
-    int jumps() { return place.jumps(); }
+    @Override public int jumps() { return place.jumps(); }
     /** The player stands at its place; false while it is on the way there and {@link #ms} tells the place asked for. */
     boolean settled() { return mp != null && prepared && !seeking; }
     boolean refused() { return refused; }
-    int file() { return place.file(); }
+    @Override public int file() { return place.file(); }
 
-    long ms() {
+    @Override public long ms() {
         if (mp != null && prepared && !seeking) {
             try {
                 return baseMs + mp.getCurrentPosition();
@@ -202,7 +199,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
 
     float speed() { return speed; }
 
-    void addListener(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
+    @Override public void addListener(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
     void removeListener(Listener l) { listeners.remove(l); }
     void setSkipper(Skipper s) { skipper = s; }
 
@@ -272,7 +269,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
     void seek(int f, long ms) { seek(f, ms, false); }
 
     /** To a place that is already the saved one: it stays also if its file cannot be opened now. */
-    void moveTo(int f, long ms) { seek(f, ms, true); }
+    @Override public void moveTo(int f, long ms) { seek(f, ms, true); }
 
     private void seek(int f, long ms, boolean saved) {
         if (!loaded() || f < 0 || f >= uris.size()) return;
@@ -336,7 +333,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
         changed();
     }
 
-    void save() {
+    @Override public void save() {
         BookPlaces.Place kept = loaded() ? place.toSave(ms()) : null;
         if (kept != null) BookPlaces.save(prefs, key, kept.file(), kept.ms(), names);
     }
@@ -422,17 +419,6 @@ final class ReadAlongPlayer implements VoiceSearch.Voice {
                 open();
             });
         });
-    }
-
-    static String hash(String s) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < 10; i++) sb.append(String.format("%02x", d[i]));
-            return sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
-            return Integer.toHexString(s.hashCode());
-        }
     }
 
     /** With the current file known: the player on it at its place. */

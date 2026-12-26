@@ -17,7 +17,7 @@ final class FolderAnswers {
     /** The provider says that the folder is not there; from another process its exception may arrive only as the text of another one. */
     static boolean missing(Throwable e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof BookDocuments.MissingFolderException || cause instanceof FileNotFoundException
+            if (cause instanceof BookFiles.MissingFolderException || cause instanceof FileNotFoundException
                     || String.valueOf(cause.getMessage()).contains("java.io.FileNotFoundException")) return true;
         }
         return false;

@@ -15,13 +15,13 @@ final class AloudBooks {
      * beside audio is the text of that audio. The files that lie in the folder of books itself are asked with {@code library}:
      * audio beside them is not their sound.
      */
-    static List<BookDocuments.Document> of(List<BookDocuments.Document> files, boolean library) {
-        if (!library && files.stream().anyMatch(BookDocuments::audio)) return List.of();
-        Map<String, BookDocuments.Document> books = new LinkedHashMap<>();
-        for (BookDocuments.Document d : files) {
-            if (BookDocuments.textRank(d) == 99 || d.size() == 0) continue;
+    static List<BookFiles.Document> of(List<BookFiles.Document> files, boolean library) {
+        if (!library && files.stream().anyMatch(BookFiles::audio)) return List.of();
+        Map<String, BookFiles.Document> books = new LinkedHashMap<>();
+        for (BookFiles.Document d : files) {
+            if (BookFiles.textRank(d) == 99 || d.size() == 0) continue;
             books.merge(AloudPlace.baseName(d.name()).toLowerCase(Locale.ROOT), d,
-                    (a, b) -> BookDocuments.textRank(b) < BookDocuments.textRank(a) ? b : a);
+                    (a, b) -> BookFiles.textRank(b) < BookFiles.textRank(a) ? b : a);
         }
         return new ArrayList<>(books.values());
     }

@@ -45,7 +45,7 @@ final class PlayerPlace {
     private int jumps;
 
     /** Another book, at its saved place. */
-    void open(BookPlaces.Place place, int files) {
+    void open(SavedPlaces.Place place, int files) {
         this.files = files;
         file = place.file();
         ms = place.ms();
@@ -57,7 +57,7 @@ final class PlayerPlace {
     }
 
     /** No book. */
-    void close() { open(new BookPlaces.Place(0, 0), 0); }
+    void close() { open(new SavedPlaces.Place(0, 0), 0); }
 
     int file() { return file; }
     /** The place asked for; the player itself knows the one it has reached. */
@@ -75,7 +75,7 @@ final class PlayerPlace {
     Relative pending() { return pending; }
 
     /** The place to save; null while a jump is on its way: it is not known or not playable yet. */
-    BookPlaces.Place toSave(long here) { return files == 0 || before != null ? null : new BookPlaces.Place(file, reached(here)); }
+    SavedPlaces.Place toSave(long here) { return files == 0 || before != null ? null : new SavedPlaces.Place(file, reached(here)); }
 
     /** Where in the file of this length (0: not known) the player is to stand. The place itself is kept if the file ends before it. */
     long start(long length) {

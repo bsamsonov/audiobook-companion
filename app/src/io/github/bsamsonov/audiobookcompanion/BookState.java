@@ -16,7 +16,7 @@ record BookState(Status status, boolean aloud, int percent, LibraryCatalog.Progr
         Status status = book.identity().equals(current) ? Status.CURRENT
                 : progress.opened() != 0 || progress.saved() ? Status.OPENED : Status.NEW;
         if (book.kind() != LibraryCatalog.Kind.TEXT) return new BookState(status, false, -1, progress.saved() ? progress : null);
-        AloudPlace place = AloudShelf.place(saved, book.key());
+        AloudPlace place = AloudPlace.saved(saved, book.key());
         return new BookState(status, true, place == null ? -1 : place.percent(), null);
     }
 }

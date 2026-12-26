@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
-import static io.github.bsamsonov.audiobookcompanion.BookPlaces.*;
+import static io.github.bsamsonov.audiobookcompanion.SavedPlaces.*;
 
 /** Identity, position keys and presentation order independent of Android's document provider. */
 final class LibraryCatalog {
@@ -164,7 +164,7 @@ final class LibraryCatalog {
     }
 
     static Progress progress(Map<String, ?> prefs, String key) {
-        return BookPlaces.progress(prefs, key);
+        return SavedPlaces.progress(prefs, key);
     }
 
     static List<Entry> visible(List<Entry> books, Identity current, String query, Map<String, ?> prefs) {

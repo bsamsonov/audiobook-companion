@@ -17,9 +17,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -64,9 +62,14 @@ final class MapMaker {
     private static final long BEHIND_MS = 20_000;
     /** Without a text: listening begins so much before the voice, at the start of a word and with something to read before it. */
     private static final long LEAD_MS = 10_000;
-    static final int PROBE_PIECES = 3;
     private static final int PROBES = 7, WALK_WORDS = 250;
     private static final long SEARCH_AWAKE_MS = 60_000;
+
+    /** The voice it listens ahead of. */
+    interface Voice extends BookVoice {
+        /** Changes with every Play and jump: a failure is tried again then. */
+        int moves();
+    }
 
     private static final class Job extends HeardKeeper.Job {
         /** One of the two is the sound, the other null. */
@@ -80,7 +83,7 @@ final class MapMaker {
         int words, english;
         final Troubles troubles = new Troubles();
         final Set<Integer> measured = ConcurrentHashMap.newKeySet();
-        /** {@link ReadAlongPlayer#moves} for which nothing of the text was heard; -1: none. */
+        /** {@link Voice#moves} for which nothing of the text was heard; -1: none. */
         volatile int mismatch = -1;
         long unheardMs;
         int unheardMoves;
@@ -108,13 +111,13 @@ final class MapMaker {
 
     private static volatile MapMaker instance;
 
-    static MapMaker get(Context c) {
-        if (instance == null) instance = new MapMaker(c.getApplicationContext());
+    static MapMaker get(Context c, Voice voice) {
+        if (instance == null) instance = new MapMaker(c.getApplicationContext(), voice);
         return instance;
     }
 
     private final Context app;
-    private final ReadAlongPlayer player;
+    private final Voice player;
     private final SpeechModel speech;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PowerManager.WakeLock awake;
@@ -124,7 +127,7 @@ final class MapMaker {
         private final KeyedSerial folders = new KeyedSerial("book-folder");
 
         @Override public long now() { return SystemClock.elapsedRealtime(); }
-        @Override public void write(Listened<?> sound, File file) throws IOException { MapMaker.write(sound, file, app.getNoBackupFilesDir()); }
+        @Override public void write(Listened<?> sound, File file) throws IOException { KeptFiles.write(sound, file, app.getNoBackupFilesDir()); }
         @Override public void queue(String key, Runnable task) { folders.execute(key, task); }
         @Override public void later(Runnable task, long ms) { main.postDelayed(task, ms); }
         @Override public void changed() { MapMaker.this.changed(); }
@@ -134,15 +137,15 @@ final class MapMaker {
     private volatile Search search;
     private volatile Place place;
     private volatile boolean visible;
-    /** {@link ReadAlongPlayer#moves} for which the model did not load; -1: none. The next Play or jump is a new try. */
+    /** {@link Voice#moves} for which the model did not load; -1: none. The next Play or jump is a new try. */
     private volatile int modelFailed = -1;
     /** Where the sound listened to now, or last, ends. The worker's own. */
     private long heardTo;
 
-    private MapMaker(Context app) {
+    private MapMaker(Context app, Voice player) {
         this.app = app;
         FolderCopy.migrateLocalFiles(app.getFilesDir(), app.getNoBackupFilesDir());
-        player = ReadAlongPlayer.get(app);
+        this.player = player;
         speech = SpeechModel.get(app);
         awake = app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AudiobookCompanion:search");
         awake.setReferenceCounted(false);
@@ -157,16 +160,6 @@ final class MapMaker {
     }
 
     // ---------------------------------------------------------------- main thread
-
-    /** Where the map of the book with this {@link BookDocuments#positionKey} is kept. */
-    static File file(Context c, String key) {
-        return new File(new File(c.getFilesDir(), "livemap"), ReadAlongPlayer.hash(key) + ".tsv");
-    }
-
-    /** The same for the words of a book without a text. */
-    static File heardFile(Context c, String key) {
-        return new File(new File(c.getFilesDir(), "heard"), ReadAlongPlayer.hash(key) + ".tsv");
-    }
 
     /** Saves a still open job for this file before reading it again. Not on the main thread. */
     static void restore(FolderCopy folder, Listened<?> sound) throws IOException {
@@ -706,7 +699,7 @@ final class MapMaker {
                     if (keeper.minutePassed(j)) keeper.save(j);
                     if (s != null) {
                         int last = found.lastPlace();
-                        done = lost >= PROBE_PIECES || last >= s.word || last >= 0 && s.word - last > WALK_WORDS;
+                        done = lost >= ChapterSearch.PROBE_PIECES || last >= s.word || last >= 0 && s.word - last > WALK_WORDS;
                     } else if (chapter) {
                         done = ChapterSearch.over(task.word, found.lastPlace(), lost, to - from.ms()) || !goOn(j, task.kind, file, to);
                     } else {
@@ -787,19 +780,6 @@ final class MapMaker {
         return j != null && j.live != null && p != null && p.moves == j.unheardMoves && j.unheardMs >= MISMATCH_MS && j.live.snapshot().size() == 0;
     }
 
-    static synchronized void write(Listened<?> sound, File file, File noBackup) throws IOException {
-        File dir = file.getParentFile(), tmp = FolderCopy.privateFile(noBackup, file, ".tmp");
-        File tempDir = tmp.getParentFile();
-        try {
-            if (!dir.isDirectory() && !dir.mkdirs() || !tempDir.isDirectory() && !tempDir.mkdirs()) throw new IOException("no folder");
-            try (FileOutputStream out = new FileOutputStream(tmp)) {
-                sound.write(out);
-                out.getFD().sync();
-            }
-            FolderCopy.preserveInvalid(file, sound);
-            if (!tmp.renameTo(file)) throw new IOException("rename");
-        } finally {
-            tmp.delete();
-        }
-    }
+    /** See {@link KeptFiles#write}. */
+    static void write(Listened<?> sound, File file, File noBackup) throws IOException { KeptFiles.write(sound, file, noBackup); }
 }

@@ -60,7 +60,7 @@ final class TextCopy {
     static boolean carryMark(File from, File dir, File noBackup) throws IOException {
         Mark known = read(mark(from, noBackup));
         if (known == null) return false;
-        // Without the lock of the mark: AddedText.class is held here, and AddedText.replace takes the two the other way round.
+        // Without the lock of the mark: AddedFile.class is held here, and AddedFile.replace takes the two the other way round.
         // So the temporary file has a name of its own
         keep(mark(dir, noBackup), ".carry.tmp", new Mark(known.name, known.size, known.modified, known.sha, false, known.audio));
         return true;
@@ -79,7 +79,7 @@ final class TextCopy {
     /** What the list of the folder means for the text. Nothing is written to the folder. */
     Found look(List<FolderCopy.Document> files) {
         synchronized (FolderCopy.lock(mark)) {
-            File inside = AddedText.of(dir);
+            File inside = AddedFile.of(dir);
             Mark known = read(mark);
             if (known != null && inside == null) {
                 mark.delete();
@@ -124,10 +124,10 @@ final class TextCopy {
         return value;
     }
 
-    /** The text file the book takes, as {@link BookDocuments#folder} chooses it; null if there is none. */
+    /** The text file the book takes, as {@link BookFiles#folder} chooses it; null if there is none. */
     private static FolderCopy.Document best(List<FolderCopy.Document> files) {
         FolderCopy.Document best = null;
-        for (var d : files) if (book(d) && (best == null || BookDocuments.textRank(d.file()) < BookDocuments.textRank(best.file()))) best = d;
+        for (var d : files) if (book(d) && (best == null || BookFiles.textRank(d.file()) < BookFiles.textRank(best.file()))) best = d;
         return best;
     }
 
@@ -188,7 +188,7 @@ final class TextCopy {
      */
     FolderCopy.Document copy() throws IOException {
         synchronized (FolderCopy.lock(mark)) {
-            File inside = AddedText.of(dir);
+            File inside = AddedFile.of(dir);
             if (inside == null || !folder.writable()) return null;
             String name = inside.getName();
             List<FolderCopy.Document> files = folder.list();
@@ -272,7 +272,7 @@ final class TextCopy {
                     return false;
                 }
             }
-            File inside = AddedText.of(dir);
+            File inside = AddedFile.of(dir);
             if (inside != null && !inside.delete() && inside.exists()) return false;
             mark.delete();
             return true;
@@ -283,10 +283,10 @@ final class TextCopy {
     private boolean free(List<FolderCopy.Document> files) { return !text(files) && folder.whole(files); }
 
     private static int audio(List<FolderCopy.Document> files) {
-        return (int) files.stream().filter(d -> BookDocuments.audio(d.file())).count();
+        return (int) files.stream().filter(d -> BookFiles.audio(d.file())).count();
     }
 
-    private static boolean book(FolderCopy.Document d) { return BookDocuments.textRank(d.file()) != 99; }
+    private static boolean book(FolderCopy.Document d) { return BookFiles.textRank(d.file()) != 99; }
 
     private static boolean text(List<FolderCopy.Document> files) { return files.stream().anyMatch(TextCopy::book); }
 

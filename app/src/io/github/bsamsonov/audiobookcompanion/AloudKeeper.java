@@ -59,7 +59,7 @@ final class AloudKeeper {
 
     /** {@link AloudProgress#met} of a book that is not open yet; to be asked before its folder is read. */
     String met(String key) {
-        try { return AloudProgress.met(prefs, key, PlaceKeeper.get(app).phone()); }
+        try { return AloudProgress.met(prefs, key, Phone.of(app.getNoBackupFilesDir()).number()); }
         catch (IOException e) { return null; }   // then the place is not kept either
     }
 
@@ -68,7 +68,7 @@ final class AloudKeeper {
         if (open != null && open.key.equals(key) && open.book == book) return;   // the screen was built anew
         leave();
         open = new Open(key, BookDocuments.documentId(Uri.parse(access)), book,
-                new AloudProgress(prefs, key, book.text(), PlaceKeeper.get(app).phone()));
+                new AloudProgress(prefs, key, book.text(), Phone.of(app.getNoBackupFilesDir()).number()));
         if (book.look() == null) return;
         if (!Objects.equals(met, open.progress.met())) {   // the place was written meanwhile, and the book may have been read with the one before
             check();
