@@ -2,7 +2,6 @@ package io.github.bsamsonov.listenreadsound;
 
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
-import android.media.MediaDataSource;
 import android.media.MediaExtractor;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
@@ -79,40 +78,31 @@ public final class SoundFile {
      * @return the part that holds the time {@code ms}: the player counts from its start. Null if the player has the whole file
      */
     public Mp3Part open(long ms, MediaPlayer player) throws IOException {
-        return open(ms, new Target() {
-            @Override public void part(FileDescriptor file, long offset, long length) throws IOException { player.setDataSource(file, offset, length); }
-            @Override public void source(MediaDataSource source) { player.setDataSource(source); }
-            @Override public void file() throws IOException { player.setDataSource(context, uri); }
-        });
-    }
-
-    /** The same for a {@link SoundReader}. The extractor stays with the caller, also after a failure. */
-    public Mp3Part open(long ms, MediaExtractor extractor) throws IOException {
-        return open(ms, new Target() {
-            @Override public void part(FileDescriptor file, long offset, long length) throws IOException { extractor.setDataSource(file, offset, length); }
-            @Override public void source(MediaDataSource source) throws IOException { extractor.setDataSource(source); }
-            @Override public void file() throws IOException { extractor.setDataSource(context, uri, null); }
-        });
-    }
-
-    private interface Target {
-        void part(FileDescriptor file, long offset, long length) throws IOException;
-        void source(MediaDataSource source) throws IOException;
-        void file() throws IOException;
-    }
-
-    private Mp3Part open(long ms, Target target) throws IOException {
-        if (index != null) {
-            try (AssetFileDescriptor file = context.getContentResolver().openAssetFileDescriptor(uri, "r")) {
-                if (file == null) throw new IOException("no file descriptor");
-                Mp3Part part = SoundReader.part(file, index, ms);
-                target.part(file.getFileDescriptor(), file.getStartOffset() + part.offset(), part.length());
-                return part;
-            }
-        }
-        if (ogg != null) OggSound.open(context, uri, ogg, target::source);
-        else target.file();
+        if (index != null) return part(ms, player::setDataSource);
+        if (ogg != null) OggSound.open(context, uri, ogg, player::setDataSource);
+        else player.setDataSource(context, uri);
         return null;
+    }
+
+    /**
+     * The same for a {@link SoundReader}. The extractor stays with the caller, also after a failure. Not on the main thread: the pieces of
+     * an Ogg are looked up as it is opened, for a file still being copied would seem to end where it did when they were looked up before.
+     */
+    public Mp3Part open(long ms, MediaExtractor extractor) throws IOException {
+        if (index != null) return part(ms, extractor::setDataSource);
+        if (!OggSound.open(context, uri, extractor::setDataSource)) extractor.setDataSource(context, uri, null);
+        return null;
+    }
+
+    private interface Target { void setDataSource(FileDescriptor file, long offset, long length) throws IOException; }
+
+    private Mp3Part part(long ms, Target target) throws IOException {
+        try (AssetFileDescriptor file = context.getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (file == null) throw new IOException("no file descriptor");
+            Mp3Part part = SoundReader.part(file, index, ms);
+            target.setDataSource(file.getFileDescriptor(), file.getStartOffset() + part.offset(), part.length());
+            return part;
+        }
     }
 
     /** For the title, the author or the length of the file. Not on the main thread. */
