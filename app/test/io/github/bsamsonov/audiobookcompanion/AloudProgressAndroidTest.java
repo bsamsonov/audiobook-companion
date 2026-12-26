@@ -26,44 +26,44 @@ final class AloudProgressAndroidTest {
         Map<String, Object> a = new HashMap<>(), b = new HashMap<>();
         AloudProgress one = new AloudProgress(prefs(a), KEY, text, A), two = new AloudProgress(prefs(b), KEY, text, B);
 
-        eq("a new book is at its beginning", first, one.place());
-        eq("nothing to write yet", AloudPlace.Choice.NOTHING, one.look(null, true));
-        eq("moved", true, one.move(last, 1));
-        eq("there already", false, one.move(last, 2));
-        eq("the place outlives the app", last, new AloudProgress(prefs(a), KEY, text, A).place());
-        eq("to be written", AloudPlace.Choice.WRITE, one.look(null, true));
+        eq(first, one.place());   // a new book is at its beginning
+        eq(AloudPlace.Choice.NOTHING, one.look(null, true));   // nothing to write yet
+        eq(true, one.move(last, 1));   // moved
+        eq(false, one.move(last, 2));   // there already
+        eq(last, new AloudProgress(prefs(a), KEY, text, A).place());   // the place outlives the app
+        eq(AloudPlace.Choice.WRITE, one.look(null, true));   // to be written
 
         AloudPlace file = one.local();
         one.written(file);
-        eq("written", AloudPlace.Choice.NOTHING, one.look(new AloudPlace.Found(file, false), true));
-        eq("the other phone takes it", AloudPlace.Choice.TAKE, two.look(new AloudPlace.Found(file, false), true));
-        eq("and is there", last, two.place());
-        eq("once", AloudPlace.Choice.NOTHING, two.look(new AloudPlace.Found(file, false), true));
+        eq(AloudPlace.Choice.NOTHING, one.look(new AloudPlace.Found(file, false), true));   // written
+        eq(AloudPlace.Choice.TAKE, two.look(new AloudPlace.Found(file, false), true));   // the other phone takes it
+        eq(last, two.place());   // and is there
+        eq(AloudPlace.Choice.NOTHING, two.look(new AloudPlace.Found(file, false), true));   // once
 
         two.move(first, 3);
         AloudPlace back = two.local();
         two.move(new Position(last.block, 0), 4);
         two.written(back);
-        eq("moved on while it was written", AloudPlace.Choice.WRITE, two.look(new AloudPlace.Found(back, false), true));
-        eq("a file written elsewhere is taken", AloudPlace.Choice.TAKE, one.look(new AloudPlace.Found(back, false), true));
-        eq("its place", first, one.place());
+        eq(AloudPlace.Choice.WRITE, two.look(new AloudPlace.Found(back, false), true));   // moved on while it was written
+        eq(AloudPlace.Choice.TAKE, one.look(new AloudPlace.Found(back, false), true));   // a file written elsewhere is taken
+        eq(first, one.place());   // its place
 
         one.move(last, 5);
         one.written(one.local());
-        eq("the folder was not read", AloudPlace.Choice.NOTHING, one.look(null, false));
-        eq("a deleted file", AloudPlace.Choice.FORGET, one.look(null, true));
-        eq("starts the book anew", first, one.place());
-        eq("and leaves nothing behind", true, a.isEmpty());
+        eq(AloudPlace.Choice.NOTHING, one.look(null, false));   // the folder was not read
+        eq(AloudPlace.Choice.FORGET, one.look(null, true));   // a deleted file
+        eq(first, one.place());   // starts the book anew
+        eq(true, a.isEmpty());   // and leaves nothing behind
 
-        eq("the last book was a file", "file", AloudShelf.last(true, "file", "folder"));
-        eq("a build without the voice opens the folder", "folder", AloudShelf.last(false, "file", "folder"));
-        eq("no file", "folder", AloudShelf.last(true, null, "folder"));
+        eq("file", AloudShelf.last(true, "file", "folder"));   // the last book was a file
+        eq("folder", AloudShelf.last(false, "file", "folder"));   // a build without the voice opens the folder
+        eq("folder", AloudShelf.last(true, null, "folder"));   // no file
 
         Sentences sentences = Sentences.of(book);
-        eq("the next sentence", 1, sentences.step(0, 1));
-        eq("the one before", 0, sentences.step(1, -1));
-        eq("before the first", -1, sentences.step(0, -1));
-        eq("after the last", -1, sentences.step(sentences.size() - 1, 1));
+        eq(1, sentences.step(0, 1));   // the next sentence
+        eq(0, sentences.step(1, -1));   // the one before
+        eq(-1, sentences.step(0, -1));   // before the first
+        eq(-1, sentences.step(sentences.size() - 1, 1));   // after the last
         System.out.println("AloudProgressAndroidTest: OK");
     }
 
