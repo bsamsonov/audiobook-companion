@@ -129,6 +129,7 @@ final class OggAudioTest {
         eq(true, OggAudio.likely("05 - Chapter 4.OPUS", null));
         eq(true, OggAudio.likely("4.ogg", "application/octet-stream"));
         eq(true, OggAudio.likely("chapter", "audio/ogg"));
+        eq(true, OggAudio.likely("chapter", "audio/OGG"));
         eq(false, OggAudio.likely("ogg.m4b", "audio/mp4"));
         eq(false, OggAudio.likely("4.mp3", null));
 

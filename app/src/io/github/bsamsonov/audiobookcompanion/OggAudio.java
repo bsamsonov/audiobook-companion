@@ -28,9 +28,8 @@ final class OggAudio {
 
     /** Whether the file can be an Ogg by what is told about it: others need not be opened once more to find out. */
     static boolean likely(String name, String mime) {
-        String n = name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".ogg") || n.endsWith(".opus") || n.endsWith(".oga")
-                || mime != null && (mime.contains("ogg") || mime.contains("opus"));
+        String n = name.toLowerCase(Locale.ROOT), type = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
+        return n.endsWith(".ogg") || n.endsWith(".opus") || n.endsWith(".oga") || type.contains("ogg") || type.contains("opus");
     }
 
     /**
