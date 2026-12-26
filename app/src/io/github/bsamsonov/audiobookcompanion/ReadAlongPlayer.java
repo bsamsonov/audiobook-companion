@@ -399,7 +399,7 @@ final class ReadAlongPlayer {
         release();
         if (!loaded()) return;
         Uri uri = uris.get(file());
-        if (uri.equals(indexUri)) {
+        if (uri.equals(indexUri) && oggAudio == null) {   // the pieces of an Ogg are looked up anew: more of it may have been copied
             open();
             return;
         }
@@ -550,7 +550,7 @@ final class ReadAlongPlayer {
                     Log.d(TAG, "open at " + from + " ms: a frame starts at " + baseMs + " ms");
                     player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
                 }
-            } else if (oggAudio != null && uris.get(file()).equals(indexUri)) {
+            } else if (oggAudio != null) {
                 OggSound.open(app, uris.get(file()), oggAudio, player::setDataSource);
             } else {
                 player.setDataSource(app, uris.get(file()));

@@ -66,6 +66,24 @@ final class OggAudioTest {
 
     private static void asItIs(byte[] file) throws IOException { eq(null, sound(file, 100, 0, new int[1])); }
 
+    /** The file has lost its end after it was looked at. */
+    private static void shorter(byte[] file, int lost) throws IOException {
+        File t = File.createTempFile("ogg", ".opus");
+        try {
+            Files.write(t.toPath(), file);
+            try (RandomAccessFile r = new RandomAccessFile(t, "rw")) {
+                OggAudio a = OggAudio.of(r.getChannel(), 0, file.length);
+                r.setLength(file.length - lost + 40);
+                byte[] buffer = new byte[(int) a.size()];
+                int left = buffer.length - lost + 40;
+                eq(left, a.read(r.getChannel(), 0, 0, buffer, 0, buffer.length));
+                eq(-1, a.read(r.getChannel(), 0, left, buffer, 0, 10));
+            }
+        } finally {
+            t.delete();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         byte[] head = page(VOICE, FIRST, OPUS, 19), tags = page(VOICE, 0, "OpusTags", 490);
         byte[] one = page(VOICE, 0, "", 9000), two = page(VOICE, 0, "", 510), end = page(VOICE, LAST, "", 70);
@@ -96,8 +114,23 @@ final class OggAudioTest {
         // Garbage while the other stream goes on: from there on as it is
         same(join(head, tags, new byte[400], one), join(head, cover, tags, setup, new byte[400], one), 3);
 
+        // The number of a stream that never ended is taken by the sound that follows
+        byte[] taken = page(COVER, FIRST, OPUS, 19), more = page(COVER, 0, "", 300), last = page(COVER, LAST, "", 20);
+        same(join(head, tags, one, taken, more, last), join(head, cover, tags, setup, one, taken, more, last), 3);
+        // Other kinds of sound
+        for (String kind : new String[] {"\u0001vorbis", "\u007fFLAC", "Speex   "}) {
+            byte[] first = page(VOICE, FIRST, kind, 30);
+            same(join(first, tags, one), join(first, cover, tags, setup, picture, one), 3);
+        }
+        shorter(join(head, cover, tags, setup, picture, one), one.length);
         // Nothing but the heads yet
         same(head, join(head, cover), 1);
+
+        eq(true, OggAudio.likely("05 - Chapter 4.OPUS", null));
+        eq(true, OggAudio.likely("4.ogg", "application/octet-stream"));
+        eq(true, OggAudio.likely("chapter", "audio/ogg"));
+        eq(false, OggAudio.likely("ogg.m4b", "audio/mp4"));
+        eq(false, OggAudio.likely("4.mp3", null));
 
         asItIs(plain);
         asItIs(join(plain, later, words));

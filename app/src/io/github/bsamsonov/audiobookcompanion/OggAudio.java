@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -25,6 +26,13 @@ final class OggAudio {
 
     private OggAudio() {}
 
+    /** Whether the file can be an Ogg by what is told about it: others need not be opened once more to find out. */
+    static boolean likely(String name, String mime) {
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.endsWith(".ogg") || n.endsWith(".opus") || n.endsWith(".oga")
+                || mime != null && (mime.contains("ogg") || mime.contains("opus"));
+    }
+
     /**
      * Null if the file is to be read as it is: not an Ogg file, only one stream in it, or no sound known here.
      *
@@ -33,7 +41,7 @@ final class OggAudio {
     static OggAudio of(FileChannel file, long start, long length) throws IOException {
         OggAudio result = new OggAudio();
         Set<Integer> others = new HashSet<>(), going = new HashSet<>();
-        boolean sound = false, heads = true;
+        boolean sound = false, mixed = false, heads = true;
         ByteBuffer page = ByteBuffer.allocate(HEADER + SEGMENTS + NAME);
         long pos = 0;
         // The rest of the file is one piece as soon as the other streams have ended: a cover does at the very start
@@ -53,19 +61,21 @@ final class OggAudio {
                 if (sound(b, body, have) && !(heads && sound)) {
                     sound = true;
                     others.remove(stream);
+                    going.remove(stream);   // its number may be that of one before that never ended
                 } else {
+                    mixed = true;
                     others.add(stream);
                     going.add(stream);
                 }
             } else {
                 heads = false;   // all streams begin before any goes on
-                if (!sound || others.isEmpty()) return null;
+                if (!sound || !mixed) return null;
             }
             if (!others.contains(stream)) result.add(pos, Math.min(size, length - pos));
             else if ((b[5] & LAST) != 0) going.remove(stream);
             pos += size;
         }
-        if (!sound || others.isEmpty()) return null;
+        if (!sound || !mixed) return null;
         if (pos < length) result.add(pos, length - pos);
         return result;
     }

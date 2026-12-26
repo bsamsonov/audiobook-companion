@@ -46,19 +46,44 @@ final class OggSound extends MediaDataSource {
 
     /** False if the file has nothing beside the sound: the target is to open it as it is. Not on the main thread. */
     static boolean open(Context context, Uri uri, Target target) throws IOException {
-        OggAudio sound = find(context, uri);
-        if (sound == null) return false;
-        open(context, uri, sound, target);
+        AssetFileDescriptor file;
+        FileChannel channel;
+        OggAudio sound;
+        try {
+            file = context.getContentResolver().openAssetFileDescriptor(uri, "r");
+        } catch (IOException | RuntimeException e) {
+            return false;   // the target tells why
+        }
+        if (file == null) return false;
+        try {
+            channel = channel(file);
+            sound = find(file, channel);
+        } catch (IOException | RuntimeException e) {
+            Log.w("AudiobookCompanion", "streams of the file: " + Trace.of(e));
+            sound = null;
+            channel = null;
+        }
+        if (sound == null) {
+            file.close();
+            return false;
+        }
+        give(file, channel, sound, target);
         return true;
     }
 
+    /** With what {@link #find} has told just now: a file still being copied is longer the next time. */
     static void open(Context context, Uri uri, OggAudio sound, Target target) throws IOException {
         AssetFileDescriptor file = context.getContentResolver().openAssetFileDescriptor(uri, "r");
         if (file == null) throw new IOException("no file descriptor");
+        give(file, channel(file), sound, target);
+    }
+
+    private static void give(AssetFileDescriptor file, FileChannel channel, OggAudio sound, Target target) throws IOException {
+        OggSound source = new OggSound(file, channel, sound);
         try {
-            target.setDataSource(new OggSound(file, channel(file), sound));
+            target.setDataSource(source);
         } catch (IOException | RuntimeException e) {
-            file.close();
+            source.close();
             throw e;
         }
     }
@@ -69,5 +94,12 @@ final class OggSound extends MediaDataSource {
 
     @Override public long getSize() { return sound.size(); }
 
-    @Override public void close() throws IOException { file.close(); }
+    /** The channel first: it waits for a read on another thread, which must not get the number of a file opened next. */
+    @Override public void close() throws IOException {
+        try {
+            channel.close();
+        } finally {
+            file.close();
+        }
+    }
 }
