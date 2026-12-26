@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 (2026-12-26)
+
+- The header of **Books** is as it was before 0.9.0: icons for the order, a refresh and the folder, and one small line with the folder and the order. The folder icon is the one button for a book or a folder of books.
+
 ## 0.9.0 (2026-12-26)
 
 - **One button to choose a folder**, on the first screen and in **Books**. Choose the folder of one book, and it opens; choose a folder of books, and they are listed. The app tells one from the other, so the wrong button can no longer hide your books.

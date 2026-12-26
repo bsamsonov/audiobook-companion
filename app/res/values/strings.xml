@@ -86,6 +86,7 @@
     <string name="library">Books</string>
     <string name="library_refresh">Refresh</string>
     <string name="library_loading">Scanning books…</string>
+    <string name="library_root_path">Library folder: %s</string>
     <string name="library_root_failed">Cannot access the library folder. Choose it again.</string>
     <string name="library_partial">Some folders could not be read.</string>
     <string name="library_empty_root">No folders with audio in this folder.</string>

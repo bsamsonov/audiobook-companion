@@ -86,6 +86,7 @@
     <string name="library">Книги</string>
     <string name="library_refresh">Обновить</string>
     <string name="library_loading">Поиск книг…</string>
+    <string name="library_root_path">Папка библиотеки: %s</string>
     <string name="library_root_failed">Нет доступа к папке библиотеки. Выберите её снова.</string>
     <string name="library_partial">Некоторые папки не удалось прочитать.</string>
     <string name="library_empty_root">В этой папке нет папок с аудио.</string>

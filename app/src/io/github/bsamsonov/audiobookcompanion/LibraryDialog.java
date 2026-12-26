@@ -38,8 +38,8 @@ final class LibraryDialog {
     private final Supplier<String> selected;
     private final Dialog dialog;
     private final BookListView view;
-    /** While there is no folder with books; later its line above the list is there to tap. */
-    private final View choose;
+    /** The big button and the icon that choose the folder: one of them at a time. */
+    private final View choose, folderIcon;
     private BookList.Sort sort;
     private List<LibraryCatalog.Entry> books = List.of();
     private LibraryCatalog.Repeated repeated = LibraryCatalog.Repeated.of(books);
@@ -69,7 +69,7 @@ final class LibraryDialog {
             render();
         });
         view.addAction(R.drawable.kit_ic_refresh, R.string.library_refresh, this::refresh);
-        view.setFolderAction(R.string.choose_folder, chooseFolder);
+        folderIcon = view.addAction(R.drawable.kit_ic_folder, R.string.choose_folder, chooseFolder);
         choose = chooseButton(activity, chooseFolder);
         LinearLayout.LayoutParams chooseWidth = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
         chooseWidth.setMargins(dp(12), dp(8), dp(12), dp(8));
@@ -120,7 +120,7 @@ final class LibraryDialog {
         String access = scanned = selected.get();
         loading = true;
         books = List.of();
-        choose.setVisibility(tree.isEmpty() ? View.VISIBLE : View.GONE);
+        offerFolder(tree.isEmpty());
         view.setFolder("", tree.isEmpty() ? "" : activity.getString(R.string.library_loading));
         render();
         scan = SCANNER.submit(() -> {
@@ -132,8 +132,8 @@ final class LibraryDialog {
                 books = result.books();
                 repeated = LibraryCatalog.Repeated.of(books);
                 boolean failed = result.rootFailed();
-                if (failed) choose.setVisibility(View.VISIBLE);
-                view.setFolder(failed ? "" : result.rootName(),
+                offerFolder(tree.isEmpty() || failed);
+                view.setFolder(tree.isEmpty() || failed ? "" : activity.getString(R.string.library_root_path, result.rootName()),
                         failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint));
                 warning = result.rootEmpty() ? activity.getString(R.string.library_empty_root) : "";
@@ -147,6 +147,11 @@ final class LibraryDialog {
     }
 
     private String warning = "";
+
+    private void offerFolder(boolean big) {
+        choose.setVisibility(big ? View.VISIBLE : View.GONE);
+        folderIcon.setVisibility(big ? View.GONE : View.VISIBLE);
+    }
 
     /** "Choose folder" with its hint, for the first screen too. */
     static View chooseButton(Activity activity, Runnable chooseFolder) {
@@ -174,8 +179,8 @@ final class LibraryDialog {
             rows.add(new BookListView.Row(book.title(), LibraryCatalog.details(book, repeated, sort), state(book), book.identity().equals(current)));
         }
         view.setRows(rows);
-        // While the folder is read the search stays, so that the screen does not jump. One book needs none, but a search is there to clear.
-        view.setSearchable(loading || books.size() > 1 || !view.query().isEmpty());
+        // While the folder is read the search stays, so that the screen does not jump.
+        view.setSearchable(loading || !books.isEmpty());
         String info = loading ? activity.getString(R.string.library_loading) : warning;
         if (!loading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
             String empty = activity.getString(books.isEmpty() ? R.string.library_empty : R.string.library_no_matches);
