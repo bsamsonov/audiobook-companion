@@ -67,7 +67,7 @@ SEAM_SRC=src-google
 [ "${1:-}" != "bundle" ] || SEAM_SRC=src-public
 EXTENSION_SOURCES=()
 EXTENSION_RES=()
-TESTS=(test ../sound/test ../heard/test)
+TESTS=(test ../sound/test ../heard/test ../folder/test)
 EXTENSION_MANIFEST=
 # An extension with a translation source of your own.
 if [ -n "${APP_EXTENSION:-}" ]; then
@@ -88,7 +88,7 @@ if [ -n "$SPEECH_DIR" ]; then
     EXTENSION_RES+=("$SPEECH_DIR/service/res")
     [ ! -d test-aloud ] || TESTS+=(test-aloud)
 fi
-SOURCES=(src ../sound/src ../heard/src "$SEAM_SRC" "$ALOUD_SRC" "${SPEECH_SOURCES[@]}" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
+SOURCES=(src ../sound/src ../heard/src ../folder/src "$SEAM_SRC" "$ALOUD_SRC" "${SPEECH_SOURCES[@]}" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
 LINK_MODE=(--debug-mode)
 DEX_MODE=--debug
 if [ -n "$RELEASE" ]; then
@@ -149,16 +149,16 @@ link_resources() {
 
 if [ "${1:-}" = "test" ]; then
     # A class put into a package of the kit sees what is not its public API.
-    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src ../sound/src ../heard/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src ../sound/src ../heard/src ../folder/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
         echo "Error: the package of the kit is only for the kit." >&2
         exit 1
     fi
-    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src ../sound/src ../heard/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
+    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src ../sound/src ../heard/src ../folder/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
         echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
         exit 1
     fi
     # Both variants, whichever is built: the compiler lets an app use the internal classes of the kit.
-    python3 -B ../kit/tools/check_app.py src ../heard/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
+    python3 -B ../kit/tools/check_app.py src ../heard/src ../folder/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
     ../kit/test.sh
     # The Android code compiles against android.jar, the tests run without it.
     rm -rf build/test && mkdir -p build/test/gen
@@ -172,6 +172,10 @@ if [ "${1:-}" = "test" ]; then
     mkdir -p build/test-heard
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath build/test-heard -sourcepath ../kit/core/src:../kit/text/src -d build/test-heard \
         $(find ../heard/src -name '*.java')
+    # The module of the folder and the places: no Android and no app either, only the text above and the kit.
+    mkdir -p build/test-folder
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath build/test-heard -sourcepath ../kit/core/src:../kit/text/src -d build/test-folder \
+        $(find ../folder/src -name '*.java')
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/test:$SHERPA_JAR" -d build/test \
         "${java_sources[@]}"
     for t in $(for d in "${TESTS[@]}"; do (cd "$d" && find . -name '*Test.java'); done | sort); do

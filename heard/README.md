@@ -13,6 +13,7 @@ It still has the package of the app, so the compiler does not close its insides.
   words of one stretch and gives them to either.
 - `Sentences` — sentences of the text and the way from one to another by the voice. `Chapters`, `ChapterVoice` — when a chapter starts
   and where to send the voice for it.
+- `ChapterSearch` — where to listen for the start of a chapter that was not heard.
 - `BookWords` — the words of a book, numbered. `HeardBytes.decoded`, `EndTitle` — small rules the model and `MapMaker` need.
 
 Inside, for nobody else: `MapRun`, `WordTimes`, `HeardWords`, `HeardContents`, `ChapterStart`.
