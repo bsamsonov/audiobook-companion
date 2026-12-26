@@ -39,7 +39,14 @@ final class BookDocuments {
     }
 
     static final class NoAudioException extends IOException {
-        NoAudioException() { super("No audio in the folder"); }
+        /** Its name, if the reader has just chosen it. */
+        final String folder;
+
+        NoAudioException() { this(null); }
+        NoAudioException(String folder) {
+            super("No audio in the folder");
+            this.folder = folder;
+        }
     }
 
     private BookDocuments() {}

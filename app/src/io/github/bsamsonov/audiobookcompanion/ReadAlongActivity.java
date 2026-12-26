@@ -723,6 +723,14 @@ public class ReadAlongActivity extends ThemedActivity {
         else library.refresh();
     }
 
+    /** The reader goes back to where the folder was chosen: with the earlier book on the screen it would look like opened. */
+    private void showNotOpened(String why) {
+        if (loaded != null) showLibrary();
+        new AlertDialog.Builder(this).setTitle(R.string.folder_not_opened).setMessage(OpenTrouble.sentence(why))
+                .setPositiveButton(R.string.choose_folder, (d, w) -> chooseFolder())
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     private void selectBook(Uri access) { selectBook(access, false); }
 
     /** asFolder: chosen in the window of the system, so it may be a library. */
@@ -788,17 +796,18 @@ public class ReadAlongActivity extends ThemedActivity {
                     requestedAccess = loaded == null ? prefs.getString(PREF_TREE, "") : loaded.access;
                     generation = new LoadGeneration(requestedAccess);
                     if (loaded == null) showEmpty(true);
-                    if (showFolder) showStatus(loaded == null ? "" : loaded.note);
+                    if (checkLibrary) showStatus(loaded == null ? "" : loaded.note);
                     else showTrouble(getString(R.string.book_failed, failed));
                     if (loaded != null && !loaded.access.equals(request.key)) {
                         if (loaded.outdated) open(Uri.parse(loaded.access));
                         else liveChanged();   // its copy may have been deleted meanwhile
                     }
                     if (first && !requestedAccess.isEmpty() && !requestedAccess.equals(request.key)) {
-                        if (!showFolder) Toast.makeText(this, getString(R.string.book_failed, failed), Toast.LENGTH_LONG).show();
+                        if (!checkLibrary) Toast.makeText(this, getString(R.string.book_failed, failed), Toast.LENGTH_LONG).show();
                         open(Uri.parse(requestedAccess));
                     }
                     if (showFolder) showLibraryFolder(tree);
+                    else if (checkLibrary) showNotOpened(failed);
                     addChosenText();
                     return;
                 }

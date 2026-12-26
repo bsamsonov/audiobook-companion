@@ -14,6 +14,7 @@
     <string name="start_language_offer">%s: download the dictionary</string>
     <string name="book_loading">Loading the book…</string>
     <string name="book_failed">Cannot open the book: %s</string>
+    <string name="folder_not_opened">Folder not opened</string>
     <string name="book_folder_missing">its folder was moved, renamed or deleted. Choose the book again in Books.</string>
     <string name="book_no_access">no access to the folder. Choose it again.</string>
     <string name="book_unread">its folder could not be read. Try again.</string>

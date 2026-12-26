@@ -13,4 +13,7 @@ final class OpenTrouble {
         if (e instanceof SecurityException || e.getCause() instanceof SecurityException) return R.string.book_no_access;
         return R.string.book_unread;
     }
+
+    /** The reason without the words of R.string.book_failed before it. */
+    static String sentence(String why) { return why.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + why.substring(1); }
 }
