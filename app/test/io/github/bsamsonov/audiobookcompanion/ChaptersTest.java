@@ -128,7 +128,7 @@ final class ChaptersTest {
     }
 
     private static SyncMap map(String... lines) throws IOException {
-        return SyncMap.read(new ByteArrayInputStream(String.join("\n", lines).getBytes(StandardCharsets.UTF_8)));
+        return SyncMapText.read(new ByteArrayInputStream(String.join("\n", lines).getBytes(StandardCharsets.UTF_8)));
     }
 
     /** The contents of a book being recognized grow while they are open: what is folded stays so. */

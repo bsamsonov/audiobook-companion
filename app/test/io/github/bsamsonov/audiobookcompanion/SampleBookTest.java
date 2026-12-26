@@ -30,29 +30,29 @@ final class SampleBookTest {
     public static void main(String[] args) throws IOException {
         Book book = Books.open(new File(NAME + ".epub"));
         eq("A Scandal in Bohemia", book.title);
-        eq(643L, SyncMap.wordCount(book));
-        SyncMap map;
-        try (InputStream in = Files.newInputStream(new File(NAME + ".sync.tsv").toPath())) {
-            map = SyncMap.read(in, book);   // another number of words in #book is an error
-        }
-        eq(619, map.size());   // all but the closing note, which is not read aloud
-        eq(List.of("A Scandal in Bohemia.mp3"), map.names);
-        eq(282_540L, map.duration(0));
+        BookWords words = AddedText.words(book);
+        eq(643, words.size());
         File mp3 = new File(NAME + ".mp3");
         eq(2_260_739L, mp3.length());
+        LiveMap live = new LiveMap(words, book.title, List.of(mp3.getName()), new long[]{mp3.length()});
+        try (InputStream in = Files.newInputStream(new File("demo/readalong.map.tsv").toPath())) {
+            eq(true, live.read(in));   // the map of these words and of this sound
+        }
         try (RandomAccessFile file = new RandomAccessFile(mp3, "r")) {
             long length = Mp3Index.build(file.getChannel(), 0).durationMs();
             eq(true, Math.abs(length - 282_540) < 100);
-            eq(List.of(0), map.audioOrder(List.of(mp3.getName()), i -> length));
+            eq(true, Math.abs(length - live.duration(0)) < 100);
+            eq(true, live.covered() > length - 1000);   // nothing is left to recognize: the sample works without the model
         }
+        SyncMap map = live.snapshot();
 
-        word(book, map, 600, "A");
-        word(book, map, 148_350, "still");
-        word(book, map, 281_020, "own");
-        eq(new Position(0, 0), map.at(0, 600));
-        eq(new Position(2, 566), map.at(0, 148_350));
+        word(book, map, 1300, "in");
+        word(book, map, 147_878, "still");
+        word(book, map, 281_068, "own");
+        eq(new Position(0, 2), map.at(0, 500));   // the two first words have one time
+        eq(new Position(2, 566), map.at(0, 147_878));
         eq(new Position(3, 972), map.at(0, 282_540));
-        eq(null, map.at(0, 599));
+        eq(null, map.at(0, 499));
         System.out.println("SampleBookTest: OK");
     }
 }

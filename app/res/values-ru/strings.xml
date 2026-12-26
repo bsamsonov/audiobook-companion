@@ -33,9 +33,6 @@
     <string name="text_broken">Текстовый файл в папке повреждён или это не книга</string>
     <string name="text_unread">Текстовый файл из папки прочитать не удалось: играет только звук</string>
     <string name="no_sync">Нет карты синхронизации: текст и звук идут сами по себе</string>
-    <string name="sync_mismatch">Карта синхронизации от других файлов: не используется</string>
-    <string name="sync_version">Карта синхронизации другой версии: не используется</string>
-    <string name="sync_words">Карта синхронизации от другого текста: не используется</string>
     <string name="sentence_back">Предыдущее предложение</string>
     <string name="sentence_forward">Следующее предложение</string>
     <string name="skip_back_15">Назад на 15 секунд</string>

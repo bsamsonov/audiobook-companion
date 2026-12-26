@@ -37,8 +37,7 @@ pauses the book and opens the dictionary. Open source, no account, no ads, no an
   the translation buttons open Google Translate or ChatGPT, which need a network.
 - The online translation of a word or a phrase the dictionary lacks is a machine translation or a line of a shared memory. It may be wrong,
   and the free service answers a limited number of words a day.
-- Matching and recognition need a 64-bit ARM processor. Other supported processors play audio and use
-  a sync map that is already in the book folder.
+- Matching and recognition need a 64-bit ARM processor. On other processors the app only plays the audio and shows the text.
 - For a book with text, the app matches the part around the place you listen to, not the whole book in advance.
 
 ## Install
@@ -101,7 +100,7 @@ opened on another device goes on from it.
 
 To start over, pause the book and delete the file: the app forgets the recognized words or the listening position too.
 
-A `*.sync.tsv` map made with the PC tool of version 0.1.0 still works when it lies beside the audio and text.
+Maps are made on the phone only. A `*.sync.tsv` map made with the PC tool of version 0.1.0 is no longer read; the file can stay in the folder.
 
 ## Permissions and privacy
 

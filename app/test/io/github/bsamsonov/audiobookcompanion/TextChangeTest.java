@@ -28,10 +28,6 @@ final class TextChangeTest {
         eq(expected, TextChange.changed(opened, files, AUDIO));
     }
 
-    private static void again(boolean expected, boolean playing, ReadyMap ready, BookDocuments.Document opened, List<FolderCopy.Document> files) {
-        eq(expected, TextChange.readAgain(ready, playing, opened, files, AUDIO));
-    }
-
     public static void main(String[] args) throws Exception {
         changed(false, BOOK, folder(BOOK));
         changed(false, null, folder());
@@ -87,26 +83,13 @@ final class TextChangeTest {
         eq(false, TextChange.print(book("a", "b")) == TextChange.print(book("b", "a")));
         eq(0L, TextChange.print(null));
 
-        // While the voice plays, not if the order of the audio may be another one then: that of a map in the folder
+        // A map made on a computer is not read: it may come, change or go
         BookDocuments.Document sync = file("book.sync.tsv", 1, 1);
-        ReadyMap same = new ReadyMap(sync.name(), false), own = new ReadyMap(sync.name(), true);
-        again(true, true, null, null, folder(BOOK));
-        again(false, true, null, null, folder(BOOK, sync));   // its order is not known: without a text it was not read
-        again(true, false, null, null, folder(BOOK, sync));
-        again(false, false, null, null, folder(sync));
-        again(true, true, same, BOOK, folder(sync));
-        again(false, true, own, BOOK, folder(sync));
-        again(true, false, own, BOOK, folder(sync));
-        again(true, true, same, BOOK, folder(BOOK));
-        again(false, true, own, BOOK, folder(BOOK));
-        again(false, false, own, BOOK, folder(BOOK, sync));
-
-        // Another map has come beside the one in use, or in its place
-        BookDocuments.Document newer = file("newer.sync.tsv", 1, 1);
-        again(false, true, same, BOOK, folder(BOOK, newer));
-        again(true, false, same, BOOK, folder(BOOK, newer));
-        again(false, true, same, BOOK, folder(file("book.epub", 101, 6000), sync, newer));
-        again(true, true, same, BOOK, folder(file("book.epub", 101, 6000), sync));
+        changed(false, BOOK, folder(BOOK, sync));
+        changed(false, BOOK, folder(BOOK));
+        changed(true, BOOK, folder(sync));
+        changed(true, null, folder(sync, BOOK));
+        changed(true, BOOK, folder(file("book.epub", 101, 6000), sync));
 
         // The top of a new text is not named as the chapter of a voice that is far in the book
         eq(7, Chapters.named(7, true, 1, 0, 0));

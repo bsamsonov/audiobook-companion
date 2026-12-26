@@ -24,7 +24,7 @@ public final class SampleBook extends DocumentsProvider {
     private static final String NAME = "A Scandal in Bohemia";
     private static final Map<String, String> TYPES = Map.of(
             NAME + ".mp3", "audio/mpeg", NAME + ".epub", "application/epub+zip",
-            NAME + ".sync.tsv", "text/tab-separated-values");
+            "readalong.map.tsv", "application/octet-stream");
     private static final String[] COLUMNS = {COLUMN_DOCUMENT_ID, COLUMN_DISPLAY_NAME, COLUMN_MIME_TYPE,
             COLUMN_FLAGS, COLUMN_LAST_MODIFIED, COLUMN_SIZE};
     private File directory;
