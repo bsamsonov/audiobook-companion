@@ -56,6 +56,6 @@ final class AloudText {
     static boolean english(Book book) {
         List<String> texts = new ArrayList<>();
         for (Block block : book.blocks) texts.add(block.kind == Block.EMPTY ? null : block.text);
-        return new BookWords(texts).english();
+        return BookWords.english(texts);
     }
 }

@@ -119,6 +119,38 @@ final class BookWords {
         return n * 20 > words.length && (different > 1 || ids.containsKey("the"));
     }
 
+    /** The same as new BookWords(texts).english(), many times faster: a scan of the library asks it of every book. */
+    static boolean english(List<String> texts) {
+        String[] common = {"the", "and", "of", "to"};
+        long[] times = new long[common.length];
+        long all = 0;
+        for (String text : texts) {
+            for (int i = 0, n = text == null ? 0 : text.length(); i < n; ) {
+                int from = i;
+                while (i < n && letter(text.codePointAt(i))) {
+                    i += Character.charCount(text.codePointAt(i));
+                    if (i + 1 < n && (text.charAt(i) == '\'' || text.charAt(i) == '’') && letter(text.codePointAt(i + 1))) i++;
+                }
+                if (i == from) {
+                    i += Character.charCount(text.codePointAt(i));
+                    continue;
+                }
+                all++;
+                if (i - from > 3) continue;
+                for (int k = 0; k < common.length; k++) {
+                    if (common[k].length() == i - from && text.regionMatches(true, from, common[k], 0, i - from)) times[k]++;
+                }
+            }
+        }
+        long n = 0;
+        int different = 0;
+        for (long t : times) {
+            n += t;
+            if (t > 0) different++;
+        }
+        return n * 20 > all && (different > 1 || times[0] > 0);
+    }
+
     int size() { return words.length; }
     int word(int j) { return words[j]; }
     int block(int j) { return blocks[j]; }
