@@ -3,7 +3,6 @@ package io.github.bsamsonov.audiobookcompanion;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
-import java.util.Set;
 
 /**
  * What the answer of a storage provider says about a folder. An error that may pass is not a missing folder: its place would go
@@ -42,11 +41,5 @@ final class FolderAnswers {
             }
         }
         return false;
-    }
-
-    /** Whether the library passes over a granted folder in silence: an old grant outlives its folder. */
-    static boolean outlived(Exception e, LibraryCatalog.Identity folder, LibraryCatalog.Identity current,
-                            Set<LibraryCatalog.Identity> inLibrary) {
-        return e instanceof BookDocuments.MissingFolderException && !folder.equals(current) && !inLibrary.contains(folder);
     }
 }

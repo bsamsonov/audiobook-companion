@@ -9,7 +9,7 @@ import java.util.Set;
 
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
-/** PLACE-05, LIB-05: only a folder known to be gone gives its place away or is left out of the library in silence. */
+/** PLACE-05: only a folder known to be gone gives its place away. */
 final class FolderAnswersTest {
     private static final String PROVIDER = "com.android.externalstorage.documents";
     private static final LibraryCatalog.Identity LIBRARY = id("primary:Books"), BOOK = id("primary:Books/Emma"), OTHER = id("primary:Music");
@@ -47,7 +47,6 @@ final class FolderAnswersTest {
         eq(false, exists(List.of(LIBRARY), REFUSED));
         eq(true, exists(List.of(BOOK), REFUSED));
         severalGrants();
-        library();
         System.out.println("FolderAnswersTest: OK");
     }
 
@@ -69,15 +68,5 @@ final class FolderAnswersTest {
         eq(false, exists(List.of(OTHER), (Exception) null));
         eq(false, exists(Arrays.asList(null, OTHER), null, null));
         eq(true, exists(Arrays.asList(null, BOOK), null, null));
-    }
-
-    private static void library() {
-        eq(true, FolderAnswers.outlived(GONE, BOOK, OTHER, Set.of()));
-        eq(true, FolderAnswers.outlived(GONE, BOOK, null, Set.of()));
-        // The open book, or one the library has just listed, is to be told about
-        eq(false, FolderAnswers.outlived(GONE, BOOK, BOOK, Set.of()));
-        eq(false, FolderAnswers.outlived(GONE, BOOK, OTHER, Set.of(BOOK)));
-        eq(false, FolderAnswers.outlived(REFUSED, BOOK, OTHER, Set.of()));
-        for (Exception e : TROUBLES) eq(false, FolderAnswers.outlived(e, BOOK, OTHER, Set.of()));
     }
 }
