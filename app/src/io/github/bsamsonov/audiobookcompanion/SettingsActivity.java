@@ -32,7 +32,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
                 SettingsSections.Section.TRANSLATOR, SettingsSections.Section.ANKI);
     }
 
-    @Override protected TranslationSettings translationSettings() { return new ChatGptSettings(Translators.settings()); }
+    @Override protected TranslationSettings translationSettings() { return Translators.settings(); }
 
     @Override protected void addCustomSection(LinearLayout content) {
         sectionHeading(content, R.string.settings_playback);

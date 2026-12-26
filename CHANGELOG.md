@@ -4,6 +4,7 @@
 
 - **Four voices to read aloud.** **Settings**, "Read aloud", "Voice": two American and two British, a woman and a man each, with a sample to hear. A voice is 0.3 MB more, and the one you had reads until the new one is here. It takes over from the sentence you hear.
 - The files of the voices can be deleted there.
+- The translation copied in ChatGPT no longer comes to the card by itself, and its setting is gone: the app does not read the clipboard. The **ChatGPT** button and the short translation to copy in its answer stay: tap the pencil on the card and paste it.
 
 ## 0.11.0 (2026-12-26)
 
