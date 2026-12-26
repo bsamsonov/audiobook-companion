@@ -758,6 +758,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void open(Uri tree) { open(tree, false); }
 
     private void open(Uri tree, boolean checkLibrary) {
+        boolean first = loaded == null && loadingBook;   // the book of the last time is not open yet
         requestedAccess = tree.toString();
         loadingBook = true;
         restoringPosition = false;
@@ -788,10 +789,14 @@ public class ReadAlongActivity extends ThemedActivity {
                     generation = new LoadGeneration(requestedAccess);
                     if (loaded == null) showEmpty(true);
                     if (showFolder) showStatus(loaded == null ? "" : loaded.note);
-                    else showStatus(getString(R.string.book_failed, failed));
+                    else showTrouble(getString(R.string.book_failed, failed));
                     if (loaded != null && !loaded.access.equals(request.key)) {
                         if (loaded.outdated) open(Uri.parse(loaded.access));
                         else liveChanged();   // its copy may have been deleted meanwhile
+                    }
+                    if (first && !requestedAccess.isEmpty() && !requestedAccess.equals(request.key)) {
+                        if (!showFolder) Toast.makeText(this, getString(R.string.book_failed, failed), Toast.LENGTH_LONG).show();
+                        open(Uri.parse(requestedAccess));
                     }
                     if (showFolder) showLibraryFolder(tree);
                     addChosenText();
@@ -801,7 +806,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 kept = result;
                 show(result);
                 if (result.toCopy) copyText(result);
-                if (library != null) library.selectionChanged();
+                if (library != null) library.opened();
                 addChosenText();
             });
         });
@@ -1089,7 +1094,14 @@ public class ReadAlongActivity extends ThemedActivity {
 
     private void showStatus(String text) {
         liveStatus = 0;
+        troubleUntil = 0;
         setStatus(text);
+    }
+
+    /** The progress of the recognition does not take the line before it is read. */
+    private void showTrouble(String text) {
+        showStatus(text);
+        troubleUntil = android.os.SystemClock.elapsedRealtime() + 8000;
     }
 
     private void setStatus(String text) {
@@ -1109,6 +1121,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private String shownError = "";
     /** When the voice came to a place that has not been listened to, 0 when it is not at one. */
     private long unknownSince;
+    private long troubleUntil;
     /** The word looked for in the sound was asked for while the book played. */
     private final PlayWhenFound playWhenFound = new PlayWhenFound();
     /** The book played when the search began: it plays on where it was if the search comes to nothing. */
@@ -1181,7 +1194,7 @@ public class ReadAlongActivity extends ThemedActivity {
         int text = !speech.installed() ? (waited ? R.string.live_offer : 0) : maker.finding() ? R.string.live_finding : maker.failed() ? R.string.live_failed
                 : maker.mismatch() ? R.string.live_mismatch
                 : waited ? R.string.live_matching : 0;
-        if (text == liveStatus) return;
+        if (text == liveStatus || now < troubleUntil) return;
         setStatus(text == 0 ? "" : getString(text));
         liveStatus = text;
     }

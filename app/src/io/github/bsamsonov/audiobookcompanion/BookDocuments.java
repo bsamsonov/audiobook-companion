@@ -162,10 +162,12 @@ final class BookDocuments {
         FolderLoadingException[] loading = {null};
         FolderKind kind = folderKind(files, d -> {
             try {
-                return children(cr, document(tree, d.id()));
+                Uri folder = document(tree, d.id());
+                return LibraryScanner.CALLS.ask(List.of("kind", folder.toString()), LibraryScanner.PATIENCE_MS, () -> children(cr, folder));
             } catch (IOException | RuntimeException e) {
                 Log.w("AudiobookCompanion", "cannot scan book folder: " + Trace.of(e));
                 if (e instanceof FolderLoadingException l) loading[0] = l;
+                if (e instanceof FolderCalls.NoAnswerException) loading[0] = new FolderLoadingException();
                 return List.of();
             }
         });

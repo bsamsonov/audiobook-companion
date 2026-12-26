@@ -49,6 +49,8 @@ final class LibraryDialog {
     private Future<?> scan;
     private int generation;
     private boolean loading;
+    /** The open book when the folder was read last. */
+    private String scanned = "";
 
     LibraryDialog(Activity activity, SharedPreferences prefs, Supplier<String> selected, Runnable chooseFolder,
                   Consumer<LibraryCatalog.Entry> open, Runnable closed) {
@@ -97,7 +99,13 @@ final class LibraryDialog {
 
     void dismiss() { dialog.dismiss(); }
 
-    void selectionChanged() {
+    /** The book before it leaves the list, unless it is in the folder of books. */
+    void opened() {
+        if (scanned.equals(selected.get())) showSelection();
+        else refresh(false);
+    }
+
+    private void showSelection() {
         current = BookDocuments.identity(selected.get());
         saved = prefs.getAll();
         render();
@@ -109,7 +117,7 @@ final class LibraryDialog {
         if (scan != null) scan.cancel(true);
         int request = ++generation;
         String tree = prefs.getString(LibraryScanner.PREF_ROOT, "");
-        String access = selected.get();
+        String access = scanned = selected.get();
         loading = true;
         books = List.of();
         choose.setVisibility(tree.isEmpty() ? View.VISIBLE : View.GONE);
@@ -133,7 +141,7 @@ final class LibraryDialog {
                     if (!warning.isEmpty()) warning += "\n";
                     warning += activity.getString(R.string.library_partial);
                 }
-                selectionChanged();
+                showSelection();
             });
         });
     }
@@ -166,8 +174,8 @@ final class LibraryDialog {
             rows.add(new BookListView.Row(book.title(), LibraryCatalog.details(book, repeated, sort), state(book), book.identity().equals(current)));
         }
         view.setRows(rows);
-        // While the folder is read the search stays, so that the screen does not jump. One book needs none.
-        view.setSearchable(loading || books.size() > 1);
+        // While the folder is read the search stays, so that the screen does not jump. One book needs none, but a search is there to clear.
+        view.setSearchable(loading || books.size() > 1 || !view.query().isEmpty());
         String info = loading ? activity.getString(R.string.library_loading) : warning;
         if (!loading && visible.isEmpty() && (info.isEmpty() || !books.isEmpty())) {
             String empty = activity.getString(books.isEmpty() ? R.string.library_empty : R.string.library_no_matches);

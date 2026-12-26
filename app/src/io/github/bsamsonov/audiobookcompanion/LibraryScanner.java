@@ -22,16 +22,16 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
-/** Scans only the selected library's immediate subfolders and previously granted individual books. */
+/** Scans only the selected library's immediate subfolders and the open book. */
 final class LibraryScanner {
     static final String PREF_ROOT = "library_tree";
     private static final String TAG = "AudiobookCompanion";
     private record Metadata(BookDocuments.Document text, BookDocuments.Document audio, String title, String author) {}
     // Explicit refresh discards the cache, including provider metadata with no timestamp.
     private static final Map<LibraryCatalog.Identity, Metadata> METADATA = Collections.synchronizedMap(new HashMap<>());
-    private static final FolderCalls CALLS = new FolderCalls();
+    static final FolderCalls CALLS = new FolderCalls();
     /** A folder on the network may need seconds; after one that gave no answer the others of its provider get less. */
-    private static final long PATIENCE_MS = 10_000, SHORT_PATIENCE_MS = 3_000;
+    static final long PATIENCE_MS = 10_000, SHORT_PATIENCE_MS = 3_000;
 
     private record Root(String name, List<BookDocuments.Document> children) {}
     /** What a folder says about its book. */
