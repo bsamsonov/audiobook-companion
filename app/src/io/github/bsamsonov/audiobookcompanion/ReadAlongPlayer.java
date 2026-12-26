@@ -1,9 +1,11 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadsound.Mp3Part;
+import io.github.bsamsonov.listenreadsound.SoundFile;
+
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
@@ -17,11 +19,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +31,7 @@ import java.util.List;
  *
  * <p>An MP3 is not seeked by the platform: Android finds the byte of a time in the table of contents of the Xing/Info frame in
  * 1/256 steps of the file and then believes it stands exactly at the requested time, which is off by seconds. Instead the
- * player is given the file from the frame at or before the time, found with a {@link Mp3Index}, and the position shown is the
+ * player is given the file from the frame at or before the time, see {@link SoundFile}, and the position shown is the
  * time of that frame plus what the player counts from there.
  */
 final class ReadAlongPlayer {
@@ -70,11 +68,8 @@ final class ReadAlongPlayer {
     private List<String> names = List.of();
     private MediaPlayer mp;
     private boolean prepared;
-    /** The frame index of the file {@link #indexUri}, null if that is not an MP3 or could not be read. */
-    private Uri indexUri;
-    private Mp3Index indexed;
-    /** The sound of the same file if there is a cover or something else beside it, else null: see {@link OggAudio}. */
-    private OggAudio oggAudio;
+    /** What is known of the file opened last, null if it is to be looked at anew. */
+    private SoundFile sound;
     /** The time of the byte the player's data source starts at (0 for a file played as it is). */
     private long baseMs;
     /** The time of the file at which the player is to be opened again when its data source ends (see {@link Mp3Part}); -1: the file ends with it. */
@@ -195,8 +190,8 @@ final class ReadAlongPlayer {
 
     /** 0 until the file is known: from the frame index, else from the prepared player. */
     long duration() {
-        Mp3Index ix = index();
-        if (ix != null) return ix.durationMs();
+        SoundFile known = indexed();
+        if (known != null) return known.durationMs();
         if (mp == null || !prepared) return 0;
         try {
             return mp.getDuration();
@@ -284,7 +279,7 @@ final class ReadAlongPlayer {
         ms = Math.max(0, ms);
         boolean here = f == file();
         place.seek(f, ms, ms(), saved);
-        if (here && index() == null && mp != null && prepared) {
+        if (here && indexed() == null && mp != null && prepared) {
             try {
                 seeking = true;
                 mp.seekTo(place.start(duration()), MediaPlayer.SEEK_CLOSEST);
@@ -378,17 +373,21 @@ final class ReadAlongPlayer {
         seeking = false;
     }
 
-    /** The frame index of the current file, if there is one. */
-    private Mp3Index index() {
-        return indexed != null && file() < uris.size() && uris.get(file()).equals(indexUri) ? indexed : null;
+    /** The current file if it is known, else null. */
+    private SoundFile known() {
+        return sound != null && file() < uris.size() && uris.get(file()).equals(sound.uri()) ? sound : null;
+    }
+
+    /** The current file if it is known and has a frame index, else null. */
+    private SoundFile indexed() {
+        SoundFile known = known();
+        return known != null && known.indexed() ? known : null;
     }
 
     /** Also the one kept on the disk: a file still being copied may have its whole size from the start. */
     private void forgetIndex() {
         indexAnew = true;
-        indexUri = null;
-        indexed = null;
-        oggAudio = null;
+        sound = null;
     }
 
     /** Opens the current file at its place; it starts when ready if the owner wants it. */
@@ -399,7 +398,7 @@ final class ReadAlongPlayer {
         release();
         if (!loaded()) return;
         Uri uri = uris.get(file());
-        if (uri.equals(indexUri) && oggAudio == null) {   // the pieces of an Ogg are looked up anew: more of it may have been copied
+        if (known() != null && !sound.pieced()) {
             open();
             return;
         }
@@ -408,58 +407,21 @@ final class ReadAlongPlayer {
         boolean anew = indexAnew;
         indexAnew = false;
         worker.execute(String.valueOf(key), () -> {
-            Mp3Index ix = null;
+            SoundFile file;
             try {
-                ix = loadIndex(uri, anew);
+                file = SoundFile.read(app, uri, anew);
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "index: " + Trace.of(e));
+                file = SoundFile.withoutIndex(app, uri);
             }
-            Mp3Index result = ix;
-            OggAudio ogg = ix == null ? OggSound.find(app, uri) : null;
+            SoundFile result = file;
             main.post(() -> {
                 if (gen != openGen) return;
                 indexingUri = null;
-                indexUri = uri;
-                indexed = result;
-                oggAudio = ogg;
+                sound = result;
                 open();
             });
         });
-    }
-
-    /** The index from the cache or built; null if it is not an MP3. Not on the main thread. */
-    Mp3Index loadIndex(Uri uri) throws IOException { return loadIndex(uri, false); }
-
-    private Mp3Index loadIndex(Uri uri, boolean anew) throws IOException {
-        try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uri, "r")) {
-            if (afd == null) return null;
-            FileChannel ch = new FileInputStream(afd.getFileDescriptor()).getChannel();   // closed with the descriptor
-            long start = afd.getStartOffset();
-            long declared = afd.getDeclaredLength();   // less than the rest of the file if the provider hands out a part of it
-            long size = declared >= 0 ? Math.min(declared, ch.size() - start) : ch.size() - start;
-            File dir = new File(app.getCacheDir(), "mp3index");
-            File cached = new File(dir, hash(uri.toString()) + "-" + size + ".idx");
-            if (!anew && cached.isFile()) {
-                try (FileInputStream in = new FileInputStream(cached)) {
-                    Mp3Index ix = Mp3Index.read(in);
-                    if (ix != null && ix.audioEnd() <= size) return ix;
-                } catch (IOException e) {
-                    Log.w(TAG, "index cache: " + Trace.of(e));
-                }
-            }
-            long t0 = System.currentTimeMillis();
-            Mp3Index ix = Mp3Index.build(ch, start, size);
-            Log.d(TAG, "index: " + (ix == null ? "not an MP3" : ix.frames() + " frames") + " in "
-                    + (System.currentTimeMillis() - t0) + " ms");
-            if (ix != null && (dir.isDirectory() || dir.mkdirs())) {
-                File tmp = new File(dir, cached.getName() + "." + Thread.currentThread().getId() + ".tmp");
-                try (FileOutputStream out = new FileOutputStream(tmp)) {
-                    ix.write(out);
-                }
-                if (!tmp.renameTo(cached)) tmp.delete();
-            }
-            return ix;
-        }
     }
 
     static String hash(String s) {
@@ -473,10 +435,10 @@ final class ReadAlongPlayer {
         }
     }
 
-    /** With the index of the file known (or known to be missing): the player on the file at its place. */
+    /** With the current file known: the player on it at its place. */
     private void open() {
-        Mp3Index ix = index();
-        if (ix != null && !place.resolve(ix.durationMs())) {   // the length is known: no need to wait for the player
+        SoundFile file = sound;
+        if (file.indexed() && !place.resolve(file.durationMs())) {   // the length is known: no need to wait for the player
             prepare();
             return;
         }
@@ -528,10 +490,10 @@ final class ReadAlongPlayer {
         player.setOnErrorListener((p, what, extra) -> {
             if (mp != p) return true;
             Log.e(TAG, "MediaPlayer error " + what + "/" + extra);
-            if (!prepared && index() != null) {
+            if (!prepared && indexed() != null) {
                 // The file does not open from the middle (not a plain file?): once more as it is
                 Log.w(TAG, "playing without the frame index");
-                indexed = null;
+                sound = sound.whole();
                 prepare();
                 return true;
             }
@@ -540,28 +502,20 @@ final class ReadAlongPlayer {
             return true;
         });
         try {
-            if (ix != null) {
-                long from = place.start(ix.durationMs());
-                try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(uris.get(file()), "r")) {
-                    if (afd == null) throw new IOException("no file descriptor");
-                    Mp3Part part = SoundReader.part(afd, ix, from);
-                    baseMs = part.ms();
-                    nextPart = part.next();
-                    Log.d(TAG, "open at " + from + " ms: a frame starts at " + baseMs + " ms");
-                    player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
-                }
-            } else if (oggAudio != null) {
-                OggSound.open(app, uris.get(file()), oggAudio, player::setDataSource);
-            } else {
-                player.setDataSource(app, uris.get(file()));
+            long from = file.indexed() ? place.start(file.durationMs()) : 0;   // a file without an index is seeked when it is prepared
+            Mp3Part part = file.open(from, player);
+            if (part != null) {
+                baseMs = part.ms();
+                nextPart = part.next();
+                Log.d(TAG, "open at " + from + " ms: a frame starts at " + baseMs + " ms");
             }
             player.prepareAsync();
         } catch (Exception e) {
             Log.e(TAG, "open: " + Trace.of(e));
-            if (ix != null) {
+            if (file.indexed()) {
                 // The file does not open from the middle: once more as it is, as when the player fails later
                 Log.w(TAG, "playing without the frame index");
-                indexed = null;
+                sound = file.whole();
                 prepare();
                 return;
             }

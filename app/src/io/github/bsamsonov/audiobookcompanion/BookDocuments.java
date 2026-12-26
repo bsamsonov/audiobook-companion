@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadsound.SoundFile;
+
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -246,7 +248,7 @@ final class BookDocuments {
 
     static long audioDuration(Context context, Uri uri) {
         try (MediaMetadataRetriever media = new MediaMetadataRetriever()) {
-            if (!OggSound.open(context, uri, media::setDataSource)) media.setDataSource(context, uri);
+            SoundFile.open(context, uri, media);
             return Long.parseLong(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
         } catch (Exception e) {
             Log.w("AudiobookCompanion", "audio duration: " + Trace.of(e));

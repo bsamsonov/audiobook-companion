@@ -1,6 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.core.Words;
+import io.github.bsamsonov.listenreadsound.SoundFile;
 
 import android.content.ContentResolver;
 import android.content.Context;
@@ -223,7 +224,7 @@ final class LibraryScanner {
         if (title.isEmpty() || author.isEmpty()) {
             try (MediaMetadataRetriever media = new MediaMetadataRetriever()) {
                 Uri uri = BookDocuments.document(access, audio.id());
-                if (!OggAudio.likely(audio.name(), audio.mime()) || !OggSound.open(context, uri, media::setDataSource)) media.setDataSource(context, uri);
+                SoundFile.open(context, uri, audio.name(), audio.mime(), media);
                 if (title.isEmpty()) title = value(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
                 if (author.isEmpty()) author = value(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR));
                 if (author.isEmpty()) author = value(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST));

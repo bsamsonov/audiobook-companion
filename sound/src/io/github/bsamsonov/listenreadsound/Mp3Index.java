@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -19,7 +19,7 @@ import java.util.function.IntPredicate;
  * whatever follows the last frame (ID3v1, APE) is left out. A frame whose version, layer or sample rate differs from the
  * first one is taken for garbage. Plain Java, no Android classes.
  */
-final class Mp3Index {
+public final class Mp3Index {
     private static final int MAGIC = 0x4d703349;   // "Mp3I"
     private static final int VERSION = 2;   // 2: the Info frame with a CRC is found
     /** Bytes looked through for the next frame after garbage before the rest of the file is given up. */
@@ -47,7 +47,7 @@ final class Mp3Index {
     long timeMs(int frame) { return (long) frame * samplesPerFrame * 1000L / sampleRate; }
 
     /** Length of the audio in ms. */
-    long durationMs() { return timeMs(offsets.length); }
+    public long durationMs() { return timeMs(offsets.length); }
 
     long offset(int frame) { return offsets[frame] & 0xffffffffL; }
 
@@ -165,7 +165,7 @@ final class Mp3Index {
     }
 
     /** Null if the data does not start with MPEG audio frames (not an MP3). The data is the file from {@code start} to its end. */
-    static Mp3Index build(FileChannel ch, long start) throws IOException {
+    public static Mp3Index build(FileChannel ch, long start) throws IOException {
         return build(ch, start, -1);
     }
 

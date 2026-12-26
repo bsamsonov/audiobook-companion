@@ -172,7 +172,7 @@ A signed build needs a clean tree and tagged versions of the submodules (`git su
 A build signed with another key does not install over a released version; removing that version deletes its data.
 
 The shared Java sources are in `kit/`, a submodule with the [Listen Read Kit](https://github.com/bsamsonov/listen-read-kit).
-The app sources are in `app/src` and `app/src-public`.
+The app sources are in `app/src` and `app/src-public`; the work with audio files is a module of its own, [`sound/`](sound/README.md).
 
 ### Optional extension
 

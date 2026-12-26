@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;

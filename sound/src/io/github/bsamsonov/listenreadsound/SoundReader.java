@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioFormat;
@@ -13,8 +13,8 @@ import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
 
 /** Decodes an audio file to mono, faster than it plays. The extractor is set to the file by the caller and released here. */
-final class SoundReader implements AutoCloseable {
-    interface Sink { void sound(float[] mono, int count, int rate); }
+public final class SoundReader implements AutoCloseable {
+    public interface Sink { void sound(float[] mono, int count, int rate); }
 
     private static final long WAIT_US = 10_000;
     /** The decoder answers nothing for so long: a broken file. */
@@ -29,7 +29,7 @@ final class SoundReader implements AutoCloseable {
     private final long fromUs;
     private long startUs = -1;
 
-    SoundReader(MediaExtractor extractor, long fromMs) throws IOException {
+    public SoundReader(MediaExtractor extractor, long fromMs) throws IOException {
         this.extractor = extractor;
         fromUs = fromMs * 1000;
         MediaCodec codec = null;
@@ -77,10 +77,10 @@ final class SoundReader implements AutoCloseable {
     }
 
     /** Where the sound starts in the file, known after the first read; -1 before it. */
-    long startMs() { return startUs < 0 ? -1 : startUs / 1000; }
+    public long startMs() { return startUs < 0 ? -1 : startUs / 1000; }
 
     /** Decodes some more into the sink; false at the end of the file. */
-    boolean read(Sink sink) throws IOException {
+    public boolean read(Sink sink) throws IOException {
         try {
             for (int waits = 0; !end; waits++) {
                 if (waits > WAITS) throw new IOException("The decoder does not answer");

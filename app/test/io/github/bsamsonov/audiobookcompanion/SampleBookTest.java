@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.Books;
+import io.github.bsamsonov.listenreadsound.Mp3Index;
 
 import java.io.File;
 import java.io.IOException;

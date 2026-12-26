@@ -1,7 +1,11 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadsound.AudioPieces;
+import io.github.bsamsonov.listenreadsound.Mp3Part;
+import io.github.bsamsonov.listenreadsound.SoundFile;
+import io.github.bsamsonov.listenreadsound.SoundReader;
+
 import android.content.Context;
-import android.content.res.AssetFileDescriptor;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.net.Uri;
@@ -573,10 +577,10 @@ final class MapMaker {
         int file = asked.from.file();
         if (asked.kind == Kind.FILE_START || fileEnd) j.edges.add(file * 2 + (fileEnd ? 1 : 0));
         heardTo = asked.from.ms();   // a file that does not open fails here
-        Mp3Index ix = player.loadIndex(j.uris.get(file));
+        SoundFile audio = SoundFile.read(app, j.uris.get(file), false);
         Task task = asked;
-        if (ix != null && (fileEnd || asked.kind == Kind.VOICE && asked.by >= 0)) {
-            long ms = Mp3Part.from(ix, asked.from.ms(), fileEnd ? Long.MAX_VALUE : asked.by);
+        if (audio.indexed() && (fileEnd || asked.kind == Kind.VOICE && asked.by >= 0)) {
+            long ms = audio.from(asked.from.ms(), fileEnd ? Long.MAX_VALUE : asked.by);
             if (ms > asked.from.ms()) task = new Task(new Listened.Point(file, ms), asked.kind, -1, asked.word);
         }
         LiveMap.Point from = task.from;
@@ -584,7 +588,7 @@ final class MapMaker {
         if (fileEnd && j.sound.covers(file, from.ms())) return;   // garbage between a title and its number: these words are known
         boolean chapter = task.kind == Kind.CHAPTER;
         long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
-        long all = ix != null ? exact(j, file, ix.durationMs()) : j.sound.duration(file);
+        long all = audio.indexed() ? exact(j, file, audio.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
         long passedTo = HeardRun.passedOver(j.sound, file, from.ms(), start, j.troubles.nextSkip(file, from.ms(), moves));
         if (passedTo >= 0) {   // the sound after it was read before
@@ -612,18 +616,11 @@ final class MapMaker {
         Mp3Part part = null;
         MediaExtractor extractor = new MediaExtractor();
         try {
-            if (ix != null) {   // the same way as the player, or the times would differ
-                try (AssetFileDescriptor afd = app.getContentResolver().openAssetFileDescriptor(j.uris.get(file), "r")) {
-                    if (afd == null) throw new IOException("no file descriptor");
-                    part = SoundReader.part(afd, ix, Math.min(start, ix.durationMs()));
-                    base[0] = part.ms();
-                    // No frame to open from at the place itself, only after it
-                    if (skipped) start = Math.max(start, base[0]);
-                    extractor.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
-                }
-            } else {
-                Uri uri = j.uris.get(file);
-                if (!OggSound.open(app, uri, extractor::setDataSource)) extractor.setDataSource(app, uri, null);
+            part = audio.open(start, extractor);
+            if (part != null) {
+                base[0] = part.ms();
+                // No frame to open from at the place itself, only after it
+                if (skipped) start = Math.max(start, base[0]);
             }
         } catch (IOException | RuntimeException e) {
             extractor.release();
@@ -648,7 +645,7 @@ final class MapMaker {
         Place seen = place;
         boolean done = false;
         IOException failure = null;
-        try (SoundReader in = new SoundReader(extractor, ix != null ? 0 : start)) {
+        try (SoundReader in = new SoundReader(extractor, part != null ? 0 : start)) {
             for (boolean more = true; more && !done;) {
                 try {
                     more = !reached[0] && in.read((mono, n, hz) -> {
@@ -741,7 +738,7 @@ final class MapMaker {
                 j.unsaved = true;
                 changed();
             } else if (!done) {   // the end of the file
-                found.fileEnded(to, ix != null ? ix.durationMs() : to);
+                found.fileEnded(to, audio.indexed() ? audio.durationMs() : to);
                 changed();
                 j.unsaved = true;
             }

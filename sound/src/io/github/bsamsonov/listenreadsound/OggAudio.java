@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

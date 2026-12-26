@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 /**
  * What the platform is given of an MP3: the file from a frame to its end, or to garbage too long for the platform. That looks for the
@@ -10,7 +10,7 @@ package io.github.bsamsonov.audiobookcompanion;
  * @param end    the time at which the sound of the part ends
  * @param next   the time at which the following part begins; -1: the file ends with this one
  */
-record Mp3Part(long ms, long offset, long length, long end, long next) {
+public record Mp3Part(long ms, long offset, long length, long end, long next) {
     /** The index and the decoder may measure the same sound a little differently. */
     private static final long EARLY_MS = 5000;
 
@@ -32,5 +32,5 @@ record Mp3Part(long ms, long offset, long length, long end, long next) {
     }
 
     /** The sound has ended at this time, well before the end of the part: a failure, not the end. */
-    boolean early(long at) { return at < end - EARLY_MS; }
+    public boolean early(long at) { return at < end - EARLY_MS; }
 }

@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
+import io.github.bsamsonov.listenreadsound.AudioPieces;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;

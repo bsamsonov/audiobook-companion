@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 

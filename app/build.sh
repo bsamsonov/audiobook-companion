@@ -67,7 +67,7 @@ SEAM_SRC=src-google
 [ "${1:-}" != "bundle" ] || SEAM_SRC=src-public
 EXTENSION_SOURCES=()
 EXTENSION_RES=()
-TESTS=(test)
+TESTS=(test ../sound/test)
 EXTENSION_MANIFEST=
 # An extension with a translation source of your own.
 if [ -n "${APP_EXTENSION:-}" ]; then
@@ -88,7 +88,7 @@ if [ -n "$SPEECH_DIR" ]; then
     EXTENSION_RES+=("$SPEECH_DIR/service/res")
     [ ! -d test-aloud ] || TESTS+=(test-aloud)
 fi
-SOURCES=(src "$SEAM_SRC" "$ALOUD_SRC" "${SPEECH_SOURCES[@]}" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
+SOURCES=(src ../sound/src "$SEAM_SRC" "$ALOUD_SRC" "${SPEECH_SOURCES[@]}" ../kit/core/src ../kit/text/src ../kit/anki/src ../kit/ui/src "${EXTENSION_SOURCES[@]}")
 LINK_MODE=(--debug-mode)
 DEX_MODE=--debug
 if [ -n "$RELEASE" ]; then
@@ -149,11 +149,11 @@ link_resources() {
 
 if [ "${1:-}" = "test" ]; then
     # A class put into a package of the kit sees what is not its public API.
-    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src ../sound/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
         echo "Error: the package of the kit is only for the kit." >&2
         exit 1
     fi
-    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
+    if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src ../sound/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
         echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
         exit 1
     fi
@@ -165,6 +165,9 @@ if [ "${1:-}" = "test" ]; then
     link_resources build/test build/test/r.apk
     find "${SOURCES[@]}" "${TESTS[@]}" build/test/gen -name '*.java' -print0 > build/test/sources.list
     mapfile -d '' java_sources < build/test/sources.list
+    # The sound module knows nothing of the app and of the kit: it compiles without them.
+    mkdir -p build/test-sound
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM" -d build/test-sound $(find ../sound/src -name '*.java')
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/test:$SHERPA_JAR" -d build/test \
         "${java_sources[@]}"
     for t in $(for d in "${TESTS[@]}"; do (cd "$d" && find . -name '*Test.java'); done | sort); do

@@ -1,9 +1,9 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadsound;
 
 import java.util.Arrays;
 
 /** Cuts mono sound into pieces for the recogniser: up to so many seconds long, in the quietest place of their second half. */
-final class AudioPieces {
+public final class AudioPieces {
     /** Recognisers lose words in longer pieces. */
     static final int SECONDS = 25;
     /** The first piece is short, for its words to be shown sooner. */
@@ -18,22 +18,22 @@ final class AudioPieces {
     /** Samples before the buffer. */
     private long passed;
 
-    AudioPieces(int rate) {
+    public AudioPieces(int rate) {
         this.rate = rate;
         samples = new float[rate * (SECONDS + 1)];
     }
 
-    void add(float[] from, int count) {
+    public void add(float[] from, int count) {
         if (size + count > samples.length) samples = Arrays.copyOf(samples, Math.max(size + count, samples.length * 2));
         System.arraycopy(from, 0, samples, size, count);
         size += count;
     }
 
     /** Milliseconds from the start of the sound to the next piece. */
-    long startMs() { return passed * 1000 / rate; }
+    public long startMs() { return passed * 1000 / rate; }
 
     /** The next piece; null if more sound is needed for it. end: there is no more, the rest is a piece too. */
-    float[] take(boolean end) {
+    public float[] take(boolean end) {
         int limit = seconds * rate;
         int cut = size > limit ? quietest(limit) : end ? size : 0;
         if (cut == 0) return null;
