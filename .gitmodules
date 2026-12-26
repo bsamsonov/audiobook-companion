@@ -1,3 +1,6 @@
 [submodule "kit"]
 	path = kit
 	url = https://github.com/bsamsonov/listen-read-kit.git
+[submodule "speech"]
+	path = speech
+	url = https://github.com/bsamsonov/listen-read-speech.git

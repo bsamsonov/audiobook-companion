@@ -146,11 +146,11 @@ app/build.sh sources                       # app/build/audiobook-companion-<vers
 ```
 
 In a clone made without `--recursive`, and after a pull, run `git submodule update --init`.
-The first build downloads the bundled dictionary and pinned sherpa-onnx libraries.
+The first build downloads the bundled dictionary, the pinned sherpa-onnx libraries and the native libraries of the voice.
 To include the speech engine for an x86_64 emulator, use `SPEECH_ABIS="arm64-v8a x86_64" app/build.sh`.
 Debug builds use a locally generated debug key. The release APK is zipaligned and unsigned.
 To sign it, set `RELEASE_KEYSTORE` to a keystore and `RELEASE_KEYSTORE_PASS_FILE` to a file with its password.
-A signed build needs a clean tree and a tagged version of the kit (`git -C kit fetch --tags`). It is saved as
+A signed build needs a clean tree and tagged versions of the submodules (`git submodule foreach git fetch --tags`). It is saved as
 `app/build/audiobook-companion-<version>.apk`. The same variables sign the bundle.
 A build signed with another key does not install over a released version; removing that version deletes its data.
 
@@ -169,11 +169,11 @@ For an extension with a translation source of your own, set `APP_EXTENSION` to t
 
 The same configuration works for the debug build, tests, API 29 check and release build.
 
-### Optional reading aloud
+### Without reading aloud
 
-`SPEECH_DIR=<folder speech> app/build.sh` adds a voice for books without audio. It needs the speech library with its two built
-`.so` files (`SPEECH_LIBS`, by default `../bin/english-arm64` beside that folder). The library is not published yet. Without
-the variable the app has nothing of it: `app/src-silent` is used instead of `app/src-aloud`. The APK has `-aloud` in its name.
+The voice for books without audio comes from [Listen Read Speech](https://github.com/bsamsonov/listen-read-speech), the submodule `speech/`.
+`SPEECH_DIR=none app/build.sh` leaves it out, for any of the commands above: `app/src-silent` is used instead of `app/src-aloud`,
+and the name of a signed APK ends with `-silent`.
 
 ## Licenses
 

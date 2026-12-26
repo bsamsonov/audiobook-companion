@@ -27,3 +27,5 @@ jobs:
         run: app/build.sh release
       - name: Build the app bundle
         run: app/build.sh bundle
+      - name: Build without reading aloud
+        run: SPEECH_DIR=none app/build.sh api29

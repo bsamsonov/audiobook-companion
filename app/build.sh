@@ -5,16 +5,19 @@
 #   ./build.sh api29     build and check the dex against the Android 10 APIs (minSdk); needs platforms;android-29
 #   ./build.sh install   build + adb install -r
 #   ./build.sh release   build a zipaligned release APK; signed if RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE are set
-#                        (needs a clean tree and a tagged version of the kit)
+#                        (needs a clean tree and tagged versions of the kit and of the speech library)
 #   ./build.sh bundle    build the app bundle (AAB) for Google Play; signed with the same variables under the same conditions
-#   ./build.sh sources   pack the committed sources together with the kit
-# SPEECH_DIR=<folder speech of listen-read-speech> adds reading aloud to any of them; without it the app has nothing of it.
+#   ./build.sh sources   pack the committed sources together with the kit and the speech library
+# SPEECH_DIR=none leaves reading aloud out of any of them; SPEECH_DIR=<folder> takes another copy of listen-read-speech.
 set -euo pipefail
 if [[ -n "${APP_EXTENSION:-}" && "$APP_EXTENSION" != /* ]]; then
     APP_EXTENSION="$PWD/$APP_EXTENSION"
 fi
-if [[ -n "${SPEECH_DIR:-}" ]]; then
-    [ -d "$SPEECH_DIR/service/src" ] || { echo "SPEECH_DIR has no speech library: $SPEECH_DIR" >&2; exit 1; }
+SPEECH_DIR="${SPEECH_DIR:-$(dirname "$0")/../speech}"
+if [ "$SPEECH_DIR" = none ]; then
+    SPEECH_DIR=
+else
+    [ -d "$SPEECH_DIR/service/src" ] || { echo "No speech library in $SPEECH_DIR. Run: git submodule update --init" >&2; exit 1; }
     SPEECH_DIR="$(realpath "$SPEECH_DIR")"
     [ -z "${SPEECH_LIBS:-}" ] || SPEECH_LIBS="$(realpath "$SPEECH_LIBS")"
 fi
@@ -30,9 +33,10 @@ VERSION_CODE=$((BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3
 if [ "${1:-}" = "sources" ]; then
     # The archive GitHub makes for a release leaves submodules out.
     name="audiobook-companion-$VERSION"
-    rm -rf build/sources && mkdir -p "build/sources/$name/kit"
+    rm -rf build/sources && mkdir -p "build/sources/$name/kit" "build/sources/$name/speech"
     git -C .. archive HEAD | tar -x -C "build/sources/$name"
     git -C ../kit archive "$(git rev-parse HEAD:kit)" | tar -x -C "build/sources/$name/kit"
+    git -C ../speech archive "$(git rev-parse HEAD:speech)" | tar -x -C "build/sources/$name/speech"
     tar -C build/sources --owner=0 --group=0 --sort=name -czf "build/$name-sources.tar.gz" "$name"
     rm -rf build/sources
     echo "Sources: $(pwd)/build/$name-sources.tar.gz"
@@ -45,12 +49,14 @@ if [ -n "$RELEASE" ] && [ -n "${RELEASE_KEYSTORE:-}" ]; then
         echo "RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE must name existing files" >&2; exit 1; }
     RELEASE_KEYSTORE="$(realpath "$RELEASE_KEYSTORE")"
     RELEASE_KEYSTORE_PASS_FILE="$(realpath "$RELEASE_KEYSTORE_PASS_FILE")"
-    # The published sources are those of the commit, with the kit it names.
+    # The published sources are those of the commit, with the kit and the speech library it names.
     [ -z "$(git -C .. status --porcelain)" ] || {
-        echo "A signed release needs a clean tree and the kit of the commit (git submodule update)" >&2; exit 1; }
-    # Without its own .git the kit would answer with the tags of the app.
-    [ -e ../kit/.git ] && [ -n "$(git -C ../kit tag --points-at HEAD "v[0-9]*")" ] || {
-        echo "A signed release needs a version of the kit: a commit with a v* tag (git -C kit fetch --tags)" >&2; exit 1; }
+        echo "A signed release needs a clean tree with the submodules of the commit (git submodule update)" >&2; exit 1; }
+    # Without its own .git a submodule would answer with the tags of the app.
+    for part in ../kit ${SPEECH_DIR:+"$SPEECH_DIR"}; do
+        [ -e "$part/.git" ] && [ -n "$(git -C "$part" tag --points-at HEAD "v[0-9]*")" ] || {
+            echo "A signed release needs a version of $part: a commit with a v* tag (git fetch --tags there)" >&2; exit 1; }
+    done
 fi
 # Google Translate as a choice for the words the dictionary lacks. Its address is unofficial, which Google Play does not allow:
 # the bundle has MyMemory only.
@@ -70,12 +76,11 @@ if [ "$SEAM_SRC" = src-google ]; then
 fi
 # Reading aloud: the library knows nothing of the app, and the app knows only the class Aloud.
 ALOUD_SRC=src-silent
-ALOUD_NAME=
+VARIANT=-silent
 SPEECH_SOURCES=()
-if [ -n "${SPEECH_DIR:-}" ]; then
+if [ -n "$SPEECH_DIR" ]; then
     ALOUD_SRC=src-aloud
-    ALOUD_NAME=-aloud
-    SPEECH_LIBS="${SPEECH_LIBS:-$SPEECH_DIR/../bin/english-arm64}"
+    VARIANT=
     SPEECH_SOURCES=("$SPEECH_DIR"/{core,android,english,service}/src)
     EXTENSION_RES+=("$SPEECH_DIR/service/res")
     [ ! -d test-aloud ] || TESTS+=(test-aloud)
@@ -112,8 +117,8 @@ link_resources() {
     shift 2
     local manifest=AndroidManifest.xml
     local packages=(--extra-packages io.github.bsamsonov.listenreadkit.ui)
-    [ -z "${SPEECH_DIR:-}" ] || packages+=(--extra-packages io.github.bsamsonov.listenreadspeech.service)
-    if [ -n "$EXTENSION_MANIFEST$ALOUD_NAME" ]; then
+    [ -z "$SPEECH_DIR" ] || packages+=(--extra-packages io.github.bsamsonov.listenreadspeech.service)
+    if [ -n "$EXTENSION_MANIFEST$SPEECH_DIR" ]; then
         manifest="$dir/AndroidManifest.xml"
         local line
         while IFS= read -r line; do
@@ -121,7 +126,7 @@ link_resources() {
                 cat "$EXTENSION_MANIFEST"
                 printf '\n'
             fi
-            [[ -z "$ALOUD_NAME" || ! "$line" =~ ^[[:space:]]*\</application\> ]] || cat src-aloud/service.xml
+            [[ -z "$SPEECH_DIR" || ! "$line" =~ ^[[:space:]]*\</application\> ]] || cat src-aloud/service.xml
             printf '%s\n' "$line"
         done < AndroidManifest.xml > "$manifest"
     fi
@@ -202,9 +207,14 @@ if [ ! -f "$ASSET" ] || [ "$DICT" -nt "$ASSET" ] || [ ../kit/tools/build_dict.py
 fi
 rm -rf build/sample && mkdir -p build/sample && cp -r demo build/sample/
 ALOUD_ASSETS=()
-if [ -n "${SPEECH_DIR:-}" ]; then
+if [ -n "$SPEECH_DIR" ]; then
     mkdir -p build/speech-notices && cp "$SPEECH_DIR/notices/english.txt" build/speech-notices/speech-english.txt
+    cp "$SPEECH_DIR/LICENSE" build/speech-notices/speech-license.txt
     ALOUD_ASSETS=(-A build/speech-notices)
+    if [ -z "${SPEECH_LIBS:-}" ]; then
+        "$SPEECH_DIR/tools/get_libs.sh" english
+        SPEECH_LIBS="$SPEECH_DIR/bin/english-arm64"
+    fi
 fi
 link_resources build build/base.apk -A ../kit/assets -A ../kit/dicts -A ../kit/notices -A notices -A build/sample "${ALOUD_ASSETS[@]}"
 # Android's java.nio methods can have different return types from the host JDK (e.g. ByteBuffer.position).
@@ -214,7 +224,7 @@ mapfile -d '' java_sources < build/sources.list
 javac --release 17 --patch-module java.base=build/android-java -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/classes \
     "${java_sources[@]}"
 "$BT/d8" "$DEX_MODE" --min-api 29 --lib "$PLATFORM" --output build/dex "$SHERPA_JAR" $(find build/classes -name '*.class')
-if [ -z "${SPEECH_DIR:-}" ] && grep -q 'listenreadspeech' build/dex/classes.dex; then
+if [ -z "$SPEECH_DIR" ] && grep -q 'listenreadspeech' build/dex/classes.dex; then
     echo "Error: a build without reading aloud must have nothing of its library." >&2
     exit 1
 fi
@@ -237,7 +247,7 @@ for abi in arm64-v8a armeabi-v7a x86 x86_64; do
         : > "build/apk/lib/$abi/libempty.so"
     fi
     # The voice needs the instructions of newer arm64 processors, so other CPUs go without it.
-    if [ -n "${SPEECH_DIR:-}" ] && [ "$abi" = arm64-v8a ]; then
+    if [ -n "$SPEECH_DIR" ] && [ "$abi" = arm64-v8a ]; then
         cp "$SPEECH_LIBS/libptts_ffi.so" "$SPEECH_LIBS/libphononspeech.so" "build/apk/lib/$abi/"
         # Rust writes the folders of the one who built it into the library.
         if grep -aqE '/(home|Users)/' "build/apk/lib/$abi/libptts_ffi.so" "build/apk/lib/$abi/libphononspeech.so"; then
@@ -266,7 +276,7 @@ if [ "${1:-}" = "bundle" ]; then
   "compression": {"uncompressedGlob": ["assets/**.mp3"]}
 }
 EOF
-    bundle="build/audiobook-companion-$VERSION$ALOUD_NAME.aab"
+    bundle="build/audiobook-companion-$VERSION$VARIANT.aab"
     java -jar "deps/bundletool-all-$BUNDLETOOL.jar" build-bundle --modules=build/base.zip --config=build/bundle.json --output="$bundle"
     if [ -n "${RELEASE_KEYSTORE:-}" ]; then
         alias="$(keytool -list -keystore "$RELEASE_KEYSTORE" -storepass:file "$RELEASE_KEYSTORE_PASS_FILE" | sed -n 's/^\([^,]*\),.*PrivateKeyEntry.*/\1/p' | head -1)"
@@ -283,7 +293,7 @@ if [ "${1:-}" = "release" ]; then
         echo "APK: $(pwd)/build/app-release-unsigned.apk"
         exit 0
     fi
-    apk="build/audiobook-companion-$VERSION$ALOUD_NAME.apk"
+    apk="build/audiobook-companion-$VERSION$VARIANT.apk"
     "$BT/apksigner" sign --ks "$RELEASE_KEYSTORE" --ks-pass "file:$RELEASE_KEYSTORE_PASS_FILE" --out "$apk" build/app-release-unsigned.apk
     "$BT/apksigner" verify --print-certs "$apk"
     echo "APK: $(pwd)/$apk"

@@ -27,5 +27,5 @@ final class Aloud {
     static void only(Context c, AloudVoice voice) { SpeechVoice.only(c, voice); }
 
     /** Assets with the licenses of what the voice brings. */
-    static List<String> notices() { return List.of("speech-english.txt"); }
+    static List<String> notices() { return List.of("speech-license.txt", "speech-english.txt"); }
 }
