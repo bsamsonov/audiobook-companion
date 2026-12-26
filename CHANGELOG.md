@@ -2,7 +2,7 @@
 
 ## 0.10.0 (2026-12-26)
 
-- **The translation from ChatGPT comes to the card by itself.** Tap **ChatGPT** on the card, tap **Copy** at the short translation there and go back: it stands first on the card, chosen, and is kept as your own translation. **Undo** beside it brings the card back. The app looks at the clipboard only after you tap **ChatGPT** and leaves alone what does not look like a translation.
+- **The translation from ChatGPT comes to the card by itself.** Tap **ChatGPT** on the card, tap **Copy** at the short translation there and go back: it stands first on the card, chosen, and is kept as your own translation. **Undo** beside it brings the card back. The app looks at the clipboard only after you tap **ChatGPT** and leaves alone what does not look like a translation. You can turn this off in **Settings**, "Translation copied in ChatGPT".
 
 ## 0.9.3 (2026-12-26)
 
