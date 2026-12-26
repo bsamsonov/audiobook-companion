@@ -18,12 +18,13 @@ record AloudAbout(long modified, long size, boolean english, String title, Strin
 
     private static String oneLine(String text) { return text == null ? "" : Words.strip(text.replaceAll("[\\t\\r\\n]+", " ")); }
 
-    String line() { return modified + "\t" + size + "\t" + (english ? 1 : 0) + "\t" + title + "\t" + author; }
+    /** 2 is "not English". The versions up to 0.13.0 wrote 0 there and also for an English book whose file names another language. */
+    String line() { return modified + "\t" + size + "\t" + (english ? 1 : 2) + "\t" + title + "\t" + author; }
 
-    /** Null if it is not one. */
+    /** Null if it is not one, or an old "no", which is to be asked again. */
     static AloudAbout ofLine(String line) {
         String[] f = line == null ? new String[0] : line.split("\t", -1);
-        if (f.length != 5 || !f[2].matches("[01]") || line.indexOf('\n') >= 0) return null;
+        if (f.length != 5 || !f[2].matches("[12]") || line.indexOf('\n') >= 0) return null;
         try {
             return new AloudAbout(Long.parseLong(f[0]), Long.parseLong(f[1]), f[2].equals("1"), f[3], f[4]);
         } catch (NumberFormatException e) {

@@ -34,7 +34,7 @@ final class AloudAboutTest {
 
         String words = "The girl was in the house and she said that it is not the same for her. ".repeat(20);
         eq(new AloudAbout(1, 2, true, "Emma", "Jane Austen"), of(fb2("en", "Emma", words), "Emma.fb2"));
-        eq(false, of(fb2("ru", "Emma", words), "Emma.fb2").english());
+        eq(true, of(fb2("ru", "Emma", words), "Emma.fb2").english());
         eq(new AloudAbout(1, 2, false, "", ""), of(zip("photo.jpg", "not a book"), "Photos.zip"));
         fails("%PDF-1.7", "Emma.fb2");
         fails(Arrays.copyOf(zip("photo.jpg", "not a book"), 20), "Photos.zip");

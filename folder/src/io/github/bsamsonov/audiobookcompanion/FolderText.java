@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadkit.core.Words;
 import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.Books;
 
@@ -43,10 +44,20 @@ final class FolderText {
     /** A silent folder keeps the caller waiting here (ADR 029): it is not an error of the text. */
     static Result read(Source source, String name) {
         Parsed<Result> parsed = parse(source, in -> {
-            Book book = Books.open(in, name);
+            Book book = open(in, name);
             return new Result(State.READ, book, Sentences.of(book), null);
         });
         return parsed.state == State.READ ? parsed.value : new Result(parsed.state, null, null, parsed.error);
+    }
+
+    /**
+     * The book of the file. English words make it English whatever language the file names: the word card and the sentences go by
+     * the language of the book.
+     */
+    static Book open(InputStream in, String name) throws IOException {
+        Book book = Books.open(in, name);
+        if (Words.isEnglish(book.lang) || !AloudText.english(book)) return book;
+        return new Book(book.title, book.author, "en", book.blocks, book.toc);
     }
 
     /** What the library shows: a book whose text does not open is there too, under the name of its folder. */
