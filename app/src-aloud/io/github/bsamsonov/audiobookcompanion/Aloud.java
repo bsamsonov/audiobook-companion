@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import android.content.Context;
+
 import io.github.bsamsonov.listenreadspeech.service.Voice;
 
 import java.util.List;
@@ -10,6 +12,12 @@ final class Aloud {
 
     /** False on a processor too weak for the voice. */
     static boolean available() { return Voice.supported(); }
+
+    /** Off the main thread. Null in the build without the voice. */
+    static AloudVoice voice(Context c, String key, String title, AloudBook book) { return new SpeechVoice(c, key, title, book); }
+
+    /** The book on the screen is another one: what is read in another voice ends. Null for a book with audio. */
+    static void only(Context c, AloudVoice voice) { SpeechVoice.only(c, voice); }
 
     /** Assets with the licenses of what the voice brings. */
     static List<String> notices() { return List.of("speech-english.txt"); }

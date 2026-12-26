@@ -113,6 +113,7 @@ public class ReadAlongActivity extends ThemedActivity {
         ReadyMap ready;
         /** A book without audio: the fields of the sound are empty then. */
         AloudBook aloud;
+        AloudVoice voice;
         DocumentFolder documents;
         /** See {@link TextChange#print}. */
         long textPrint;
@@ -159,9 +160,10 @@ public class ReadAlongActivity extends ThemedActivity {
     private AloudKeeper aloudPlaces;
     private final AloudKeeper.Screen aloudScreen = new AloudKeeper.Screen() {
         @Override public boolean ready() { return placeScreen.ready(); }
-        @Override public void taken(int percent) { Toast.makeText(ReadAlongActivity.this, getString(R.string.place_taken, percent + "%"), Toast.LENGTH_LONG).show(); }
-        @Override public void forgotten() { placeScreen.forgotten(); }
+        @Override public void taken(int percent) { Toast.makeText(ReadAlongActivity.this, getString(R.string.place_taken, percent + "%"), Toast.LENGTH_LONG).show(); follow(); }
+        @Override public void forgotten() { placeScreen.forgotten(); follow(); }
         @Override public void replaced() { readAgain(); }
+        private void follow() { if (loaded != null && loaded.voice != null) loaded.voice.move(aloudPlaces.place()); }
     };
     private SpeechModel speech;
     private final Runnable liveListener = this::liveChanged, speechListener = this::startLive;
@@ -350,7 +352,7 @@ public class ReadAlongActivity extends ThemedActivity {
                     resumeAfterCard = wantedBeforeCard();
                     cardStop = stopPlace();
                 }
-                player.pause();
+                pauseSound();
                 updateControls();
                 // End the list's own gesture before the finger starts to drag across words.
                 MotionEvent cancel = MotionEvent.obtain(e);
@@ -625,12 +627,13 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy() {
+        if (voiceDialog != null) voiceDialog.dismiss();   // the download goes on
         destroyed = true;
         if (screen == this) screen = null;
         speech.removeListener(speechListener);
         stopFinding(true);
         if (speedDialog != null) {
-            restoreSpeed();
+            restoreSpeed(loaded == null ? null : loaded.voice);
             speedDialog.dismiss();
         }
         closeContents();
@@ -874,6 +877,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.book = l.aloud.book();
         l.sentences = l.aloud.sentences();
         l.title = l.book.title == null || l.book.title.isBlank() ? l.folder : l.book.title;
+        l.voice = Aloud.voice(getApplicationContext(), l.key, l.title, l.aloud);
         return l;
     }
 
@@ -1104,6 +1108,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!l.syncWarning.isEmpty()) Toast.makeText(this, l.syncWarning, Toast.LENGTH_LONG).show();
         l.syncWarning = "";   // once, not after every turn of the phone
         showEmpty(false);
+        Aloud.only(this, l.voice);
         if (l.aloud == null) {
             aloudPlaces.leave();
             places.open(l.key, l.names, l.documents, l.place);
@@ -1346,7 +1351,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** Whether Continue in the card starts the voice; a search that goes on behind the card does not start it before that. */
     private boolean wantedBeforeCard() {
-        if (!maker.finding()) return player.wanted();
+        if (!maker.finding()) return soundWanted();
         return playWhenFound.take(player.pauses());
     }
 
@@ -1562,16 +1567,15 @@ public class ReadAlongActivity extends ThemedActivity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(getColor(R.color.kit_surface));
-        String value = PlaybackSpeed.text(player.speed());
+        String value = PlaybackSpeed.text(soundSpeed());
         Button speed = addMenuRow(panel, getString(R.string.speed_menu, value), () -> {
             menuDialog = null;   // the dismiss listener comes later, and the speed dialog must not wait for it
             dialog.dismiss();
             chooseSpeed();
         });
         speed.setContentDescription(getString(R.string.speed_value, value));
-        boolean sound = bookReady() && loaded.aloud == null;
-        speed.setEnabled(sound);
-        speed.setAlpha(sound ? 1f : 0.4f);
+        speed.setEnabled(bookReady());
+        speed.setAlpha(bookReady() ? 1f : 0.4f);
         addMenuRow(panel, getString(R.string.kit_settings), () -> {
             dialog.dismiss();
             startActivity(new Intent(this, SettingsActivity.class));
@@ -1642,7 +1646,7 @@ public class ReadAlongActivity extends ThemedActivity {
                             if (maker.finding()) {
                                 playedBefore = true;
                                 playWhenFound.set(true, player.pauses());
-                            } else player.play();
+                            } else playSound();
                             updateControls();
                         }
                     });
@@ -1824,7 +1828,8 @@ public class ReadAlongActivity extends ThemedActivity {
      */
     private void chooseSpeed() {
         if (!bookReady() || speedDialog != null || menuDialog != null) return;
-        float old = player.speed();
+        AloudVoice voice = loaded.voice;
+        float old = soundSpeed();
         speedBeforePreview = old;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1832,7 +1837,7 @@ public class ReadAlongActivity extends ThemedActivity {
         TextView label = new TextView(this);
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         SeekBar bar = new SeekBar(this);
-        bar.setMax(PlaybackSpeed.STEPS);
+        bar.setMax(voice == null ? PlaybackSpeed.STEPS : AloudVoice.SPEED_STEPS);
         bar.setProgress(PlaybackSpeed.stepOf(old));
         bar.setContentDescription(getString(R.string.speed));
         label.setText(getString(R.string.speed_value, PlaybackSpeed.text(PlaybackSpeed.speedOf(bar.getProgress()))));
@@ -1842,7 +1847,7 @@ public class ReadAlongActivity extends ThemedActivity {
             @Override public void onProgressChanged(SeekBar b, int step, boolean fromUser) {
                 float s = PlaybackSpeed.speedOf(step);
                 label.setText(getString(R.string.speed_value, PlaybackSpeed.text(s)));
-                player.previewSpeed(s);
+                previewSpeed(voice, s);
             }
 
             @Override public void onStartTrackingTouch(SeekBar b) {}
@@ -1859,7 +1864,7 @@ public class ReadAlongActivity extends ThemedActivity {
         reset.setContentDescription(getString(R.string.speed_reset));
         reset.setOnClickListener(v -> {
             int normal = PlaybackSpeed.stepOf(1f);
-            if (bar.getProgress() == normal) player.previewSpeed(1f);
+            if (bar.getProgress() == normal) previewSpeed(voice, 1f);
             else bar.setProgress(normal);
         });
         Button plus = Ui.bigButton(this, false);
@@ -1874,13 +1879,15 @@ public class ReadAlongActivity extends ThemedActivity {
         box.addView(buttons);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.speed).setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    player.setSpeed(PlaybackSpeed.speedOf(bar.getProgress()));   // also snaps an old value that is not on the grid
+                    float chosen = PlaybackSpeed.speedOf(bar.getProgress());   // also snaps an old value that is not on the grid
+                    if (voice == null) player.setSpeed(chosen);
+                    else voice.setSpeed(chosen);
                     speedBeforePreview = null;
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .setOnDismissListener(d -> {
                     speedDialog = null;
-                    restoreSpeed();
+                    restoreSpeed(voice);
                 })
                 .create();
         dialog.setOnShowListener(d -> {
@@ -1895,9 +1902,14 @@ public class ReadAlongActivity extends ThemedActivity {
         dialog.show();
     }
 
-    private void restoreSpeed() {
+    private void previewSpeed(AloudVoice voice, float speed) {
+        if (voice == null) player.previewSpeed(speed);
+        else voice.previewSpeed(speed);
+    }
+
+    private void restoreSpeed(AloudVoice voice) {
         if (speedBeforePreview == null) return;
-        player.previewSpeed(speedBeforePreview);
+        previewSpeed(voice, speedBeforePreview);
         speedBeforePreview = null;
     }
 
@@ -1916,31 +1928,58 @@ public class ReadAlongActivity extends ThemedActivity {
     /** A book without audio goes there, and the text follows it; where to scroll it now is the caller's business. */
     private void moveAloud(Position to) {
         aloudPlaces.move(to);
+        if (loaded.voice != null) loaded.voice.move(to);
         autoScroll = false;   // the tick finds the new sentence without scrolling to it
         tick();
         setAutoScroll(true);
     }
 
+    private boolean soundWanted() { return loaded != null && loaded.voice != null ? loaded.voice.wanted() : player.wanted(); }
+
+    private float soundSpeed() { return loaded != null && loaded.voice != null ? loaded.voice.speed() : player.speed(); }
+
+    private void pauseSound() {
+        if (loaded != null && loaded.voice != null) loaded.voice.pause();
+        else player.pause();
+    }
+
+    private void playSound() {
+        if (loaded == null || loaded.voice == null) player.play();
+        else if (loaded.voice.download().ready()) loaded.voice.play(aloudPlaces.place());
+        else askForVoice();
+    }
+
+    private AlertDialog voiceDialog;
+
+    /** The first Play of a book without audio. */
+    private void askForVoice() {
+        if (voiceDialog != null && voiceDialog.isShowing()) return;
+        Loaded l = loaded;
+        voiceDialog = AloudVoiceDialog.show(this, l.voice.download(), () -> { if (started && loaded == l) playSound(); });
+    }
+
     private void toggle() {
-        if (!bookReady() || loaded.aloud != null) return;
+        if (!bookReady()) return;
         if (maker.finding()) {   // Play or Pause while the place is looked for: only whether it plays then
             playWhenFound.set(!playWhenFound.get(player.pauses()), player.pauses());
             updateControls();
             return;
         }
-        if (!player.wanted() && Compat.notificationsMissing(this)
+        if (!soundWanted() && Compat.notificationsMissing(this)
                 && !prefs.getBoolean(PREF_NOTIFICATIONS_ASKED, false)) {
             // Without it the book plays all the same, only the notification with the pause button is hidden
             prefs.edit().putBoolean(PREF_NOTIFICATIONS_ASKED, true).apply();
             Compat.requestNotifications(this, REQ_NOTIFICATIONS);
         }
-        player.toggle();
+        if (loaded.voice == null) player.toggle();
+        else if (soundWanted()) pauseSound();
+        else playSound();
         updateControls();
     }
 
     private void updateControls() {
         if (maker.finding() && player.moves() != movesWhenAsked) stopFinding(false);   // moved by a headset or the notification
-        boolean playing = maker.finding() ? playWhenFound.get(player.pauses()) : player.wanted();
+        boolean playing = maker.finding() ? playWhenFound.get(player.pauses()) : soundWanted();
         boolean ready = bookReady();
         // Called every tick: touch the buttons only when something about them changed
         boolean sync = canSeek();
@@ -1954,14 +1993,14 @@ public class ReadAlongActivity extends ThemedActivity {
             forward.setContentDescription(getString(sync ? R.string.sentence_forward : R.string.skip_forward_15));
             play.setText(Ui.withIcon(this, playing ? R.drawable.pause : R.drawable.play,
                     getString(playing ? R.string.pause : R.string.play)));
-            play.setEnabled(ready && loaded.aloud == null);   // the voice is not there yet
+            play.setEnabled(ready);
         // Without a map the buttons jump by 15 seconds instead of a sentence, so they are live whenever a book is
             back.setEnabled(ready);
             forward.setEnabled(ready);
             back.setAlpha(ready ? 1f : 0.4f);
             forward.setAlpha(ready ? 1f : 0.4f);
         }
-        String error = player.error();
+        String error = loaded != null && loaded.voice != null ? loaded.voice.error() : player.error();
         if (!error.isEmpty()) showStatus(shownError = error);
         else {
             if (!shownError.isEmpty() && shownError.contentEquals(status.getText())) showStatus(loaded == null ? "" : loaded.note);
@@ -1976,8 +2015,8 @@ public class ReadAlongActivity extends ThemedActivity {
         updateCover();
         updateWasHere();
         if (!bookReady() || loaded.map == null && loaded.aloud == null || loaded.sentences == null) return;
-        Position p = loaded.aloud != null ? null : loaded.map.heardAt(player.file(), player.ms());
-        int s = loaded.aloud != null ? lastSentence() : p == null ? -1 : loaded.sentences.indexOf(p);
+        Position p = loaded.voice != null ? loaded.voice.word() : loaded.aloud != null ? null : loaded.map.heardAt(player.file(), player.ms());
+        int s = p != null ? loaded.sentences.indexOf(p) : loaded.aloud != null ? lastSentence() : -1;
         hear(p);
         int audio = audioBlock();
         updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), list.getFirstVisiblePosition()));
@@ -2031,6 +2070,10 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The headset's and the buttons' skip over sentences. */
     private void skip(int direction) {
+        if (loaded != null && loaded.voice != null && loaded.voice.skip(direction)) {
+            setAutoScroll(true);
+            return;
+        }
         if (loaded != null && loaded.aloud != null) {
             int to = loaded.sentences.step(lastSentence(), direction);
             if (to < 0) return;
@@ -2081,6 +2124,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (loaded.aloud != null) {
             moveAloud(sentences.start(s));
             follow(true);
+            if (!soundWanted()) playSound();
             return;
         }
         if (loaded.heardBook != null) {
@@ -2301,7 +2345,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!selected && !card.isOpen()) {
             resumeAfterCard = wantedBeforeCard();
             cardStop = stopPlace();
-            player.pause();
+            pauseSound();
             updateControls();
         }
         if (!selected) Ui.buzz(list);
@@ -2367,8 +2411,11 @@ public class ReadAlongActivity extends ThemedActivity {
         else {
             if (!destroyed) places.ready();
             if (!destroyed) aloudPlaces.ready();
-            if (!destroyed && !player.wanted() && SettingsActivity.continueFromSentence(this)) backToSentenceStart(stop);
-            if (resumeAfterCard && !destroyed) player.play();
+            if (!destroyed && !soundWanted() && SettingsActivity.continueFromSentence(this)) {
+                if (loaded != null && loaded.voice != null) loaded.voice.move(aloudPlaces.place());
+                else backToSentenceStart(stop);
+            }
+            if (resumeAfterCard && !destroyed) playSound();
         }
         resumeAfterCard = false;
         updateControls();

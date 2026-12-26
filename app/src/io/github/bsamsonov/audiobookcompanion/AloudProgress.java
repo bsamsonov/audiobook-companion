@@ -38,6 +38,12 @@ final class AloudProgress {
         return true;
     }
 
+    /**
+     * Where the place goes when the voice begins its sentence {start, end}; -1: it stays. The sentences of the voice are not those of
+     * the screen, and a place inside one of them must not go back to its start.
+     */
+    static int heard(int start, int end, int now) { return now >= start && now < end ? -1 : start; }
+
     /** Takes the place of the file or forgets the one of the phone, if that is the choice; to write is up to the caller. listed: see {@link AloudPlace#choose}. */
     AloudPlace.Choice look(AloudPlace.Found found, boolean listed) {
         AloudPlace.Choice choice = AloudPlace.choose(local(), met(), found, listed, read);

@@ -23,6 +23,8 @@
     <string name="book_folder_missing">its folder was moved, renamed or deleted. Choose the book again in Books.</string>
     <string name="book_no_access">no access to the folder. Choose it again.</string>
     <string name="book_unread">its folder could not be read. Try again.</string>
+    <string name="aloud_voice">Voice for reading aloud</string>
+    <string name="aloud_voice_about">This book has no audio. The phone can read it aloud, also without the internet. The voice is downloaded once, 65 MB.</string>
     <string name="book_file_missing">the file was moved, renamed or deleted. Choose the book again in Books.</string>
     <string name="book_file_unread">the file could not be read. Try again.</string>
     <string name="book_file_broken">the file is damaged or is not a book.</string>

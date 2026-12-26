@@ -64,6 +64,11 @@ final class AloudProgressAndroidTest {
         eq(0, sentences.step(1, -1));   // the one before
         eq(-1, sentences.step(0, -1));   // before the first
         eq(-1, sentences.step(sentences.size() - 1, 1));   // after the last
+
+        eq(20, AloudProgress.heard(20, 30, 12));   // the voice came to the next sentence
+        eq(-1, AloudProgress.heard(20, 30, 24));   // it was sent into the middle of its sentence
+        eq(-1, AloudProgress.heard(20, 30, 20));
+        eq(20, AloudProgress.heard(20, 30, 30));   // a sentence back
         System.out.println("AloudProgressAndroidTest: OK");
     }
 

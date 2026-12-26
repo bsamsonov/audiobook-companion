@@ -23,6 +23,8 @@
     <string name="book_folder_missing">её папку перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
     <string name="book_no_access">нет доступа к папке. Выберите её заново.</string>
     <string name="book_unread">не удалось прочитать её папку. Повторите попытку.</string>
+    <string name="aloud_voice">Голос для чтения вслух</string>
+    <string name="aloud_voice_about">У этой книги нет аудио. Телефон может прочитать её вслух, в том числе без интернета. Голос скачивается один раз, 65 МБ.</string>
     <string name="book_file_missing">файл перенесли, переименовали или удалили. Выберите книгу заново в списке «Книги».</string>
     <string name="book_file_unread">файл не удалось прочитать. Повторите попытку.</string>
     <string name="book_file_broken">файл повреждён или это не книга.</string>
