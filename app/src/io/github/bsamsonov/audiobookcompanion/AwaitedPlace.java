@@ -16,9 +16,10 @@ final class AwaitedPlace {
     void send(Position goal, int jumps) {
         this.goal = goal;
         this.jumps = jumps;
+        arrived = false;   // that was another wait
     }
 
-    void forget() { goal = null; }
+    void forget() { send(null, 0); }
 
     /** The text is made anew: the same place has another number in it. */
     void move(UnaryOperator<Position> to) {

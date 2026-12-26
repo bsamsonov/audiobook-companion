@@ -40,6 +40,14 @@ final class AwaitedPlaceTest {
         a.move(p -> { throw new AssertionError(); });
         eq(null, a.get(6, true, () -> AFTER));
         eq(false, a.arrived());
+
+        a.send(GOAL, 7);
+        eq(null, a.get(7, true, () -> GOAL));
+        a.send(GOAL, 8);   // before anyone asked about the arrival
+        eq(false, a.arrived());
+        eq(null, a.get(8, true, () -> GOAL));
+        a.forget();
+        eq(false, a.arrived());
         System.out.println("AwaitedPlaceTest: OK");
     }
 }
