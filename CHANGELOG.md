@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2 (unreleased)
+
+- If a book chosen in **Books** does not open, a window over the list names the book and the reason. Before, a line above the text of the earlier book said so.
+
 ## 0.9.1 (2026-12-26)
 
 - The header of **Books** is as it was before 0.9.0: icons for the order, a refresh and the folder, and one small line with the folder and the order. The folder icon is the one button for a book or a folder of books.

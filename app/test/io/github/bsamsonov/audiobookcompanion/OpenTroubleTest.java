@@ -26,6 +26,11 @@ final class OpenTroubleTest {
         eq(R.string.folder_unread, OpenTrouble.whyChosen(new SecurityException("Permission Denial")));
         eq(R.string.folder_unread, OpenTrouble.whyChosen(new BookDocuments.MissingFolderException(null)));
         eq(R.string.folder_unread, OpenTrouble.whyChosen(new IOException("EIO (I/O error)")));
+        // LIB-18: in the window about a book of the list the reason is a sentence of its own
+        eq("Its folder was moved. Choose it again.", OpenTrouble.alone("its folder was moved. Choose it again."));
+        eq("\u0415\u0451", OpenTrouble.alone("\u0435\u0451"));
+        eq("The folder is still loading.", OpenTrouble.alone("The folder is still loading."));
+        eq("", OpenTrouble.alone(""));
         System.out.println("OpenTroubleTest: OK");
     }
 }

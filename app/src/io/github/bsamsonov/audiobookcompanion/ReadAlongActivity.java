@@ -681,7 +681,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (library != null) return;
         player.save();
         library = new LibraryDialog(this, prefs, () -> prefs.getString(PREF_TREE, ""),
-                this::chooseFolder, book -> selectBook(Uri.parse(book.access())), () -> library = null);
+                this::chooseFolder, book -> selectBook(Uri.parse(book.access()), false, book.title()), () -> library = null);
     }
 
     /**
@@ -714,7 +714,7 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         if (library != null) library.dismiss();   // it comes back if this is a folder of books
-        selectBook(tree, true);
+        selectBook(tree, true, null);
     }
 
     private void showLibraryFolder(Uri tree) {
@@ -737,10 +737,18 @@ public class ReadAlongActivity extends ThemedActivity {
         dialog.getWindow().setGravity(Gravity.CENTER);   // Samsung puts it at the bottom, far from the list
     }
 
-    private void selectBook(Uri access) { selectBook(access, false); }
+    /** The book chosen in Books did not open: back there, with the reason over the list. */
+    private void showBookNotOpened(String book, String why) {
+        showLibrary();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.book_not_opened, book)).setMessage(why)
+                .setPositiveButton(android.R.string.ok, null).show();
+        dialog.getWindow().setGravity(Gravity.CENTER);   // as the one about a folder
+    }
 
-    /** asFolder: chosen in the window of the system, so it may be a library. */
-    private void selectBook(Uri access, boolean asFolder) {
+    private void selectBook(Uri access) { selectBook(access, false, null); }
+
+    /** asFolder: chosen in the window of the system, so it may be a library. listed: the title of a book chosen in Books. */
+    private void selectBook(Uri access, boolean asFolder, String listed) {
         // A new selection of the current book also cancels any different load still in flight.
         // A second grant to the same playing folder must not interrupt playback.
         boolean wanted = player.wanted() || maker.finding() && playWhenFound.get(player.pauses());   // paused only for the search
@@ -759,7 +767,7 @@ public class ReadAlongActivity extends ThemedActivity {
             places.check();   // its text may be another one now
             return;
         }
-        open(access, asFolder);
+        open(access, asFolder, listed);
     }
 
     private boolean isCurrent(LoadGeneration request) {
@@ -769,9 +777,9 @@ public class ReadAlongActivity extends ThemedActivity {
     /** One folder has one queue, whatever grant it is opened with. */
     private static String queue(String access) { return String.valueOf(BookDocuments.identity(access)); }
 
-    private void open(Uri tree) { open(tree, false); }
+    private void open(Uri tree) { open(tree, false, null); }
 
-    private void open(Uri tree, boolean checkLibrary) {
+    private void open(Uri tree, boolean checkLibrary, String listed) {
         boolean first = loaded == null && loadingBook;   // the book of the last time is not open yet
         requestedAccess = tree.toString();
         loadingBook = true;
@@ -803,18 +811,19 @@ public class ReadAlongActivity extends ThemedActivity {
                     requestedAccess = loaded == null ? prefs.getString(PREF_TREE, "") : loaded.access;
                     generation = new LoadGeneration(requestedAccess);
                     if (loaded == null) showEmpty(true);
-                    if (checkLibrary) showStatus(loaded == null ? "" : loaded.note);
+                    if (checkLibrary || listed != null) showStatus(loaded == null ? "" : loaded.note);
                     else showTrouble(getString(R.string.book_failed, failed));
                     if (loaded != null && !loaded.access.equals(request.key)) {
                         if (loaded.outdated) open(Uri.parse(loaded.access));
                         else liveChanged();   // its copy may have been deleted meanwhile
                     }
                     if (first && !requestedAccess.isEmpty() && !requestedAccess.equals(request.key)) {
-                        if (!checkLibrary) Toast.makeText(this, getString(R.string.book_failed, failed), Toast.LENGTH_LONG).show();
+                        if (!checkLibrary && listed == null) Toast.makeText(this, getString(R.string.book_failed, failed), Toast.LENGTH_LONG).show();
                         open(Uri.parse(requestedAccess));
                     }
                     if (showFolder) showLibraryFolder(tree);
                     else if (checkLibrary) showNotOpened(silent, failed);
+                    else if (listed != null) showBookNotOpened(listed, OpenTrouble.alone(failed));
                     addChosenText();
                     return;
                 }

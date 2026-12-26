@@ -14,6 +14,7 @@
     <string name="start_language_offer">%s: скачать словарь</string>
     <string name="book_loading">Книга загружается…</string>
     <string name="book_failed">Не удалось открыть книгу: %s</string>
+    <string name="book_not_opened">Не удалось открыть «%s»</string>
     <string name="folder_not_opened">Папка не открыта</string>
     <string name="folder_no_audio">Нет аудио в папке «%s»</string>
     <string name="folder_no_audio_hint">Приложение искало в самой папке и в папках сразу внутри неё, но не глубже. Ничего не изменилось.</string>

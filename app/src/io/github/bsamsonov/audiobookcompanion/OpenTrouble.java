@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import java.util.Locale;
+
 /** What the reader is told when a book does not open. The message of an exception is for programmers and can be in any language. */
 final class OpenTrouble {
     private OpenTrouble() {}
@@ -20,5 +22,12 @@ final class OpenTrouble {
         return why == R.string.no_audio ? R.string.folder_no_audio_hint
                 : why == R.string.library_folder_loading ? why
                 : R.string.folder_unread;
+    }
+
+    /** A reason of {@link #why} on its own, in a window: there it does not go on after "Cannot open the book:". */
+    static String alone(String why) {
+        if (why.isEmpty()) return why;
+        int first = why.offsetByCodePoints(0, 1);
+        return why.substring(0, first).toUpperCase(Locale.getDefault()) + why.substring(first);
     }
 }
