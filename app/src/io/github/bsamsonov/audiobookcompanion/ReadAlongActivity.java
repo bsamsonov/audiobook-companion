@@ -190,11 +190,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private static ReadAlongActivity screen;
     /** The block of a heading the text is sent to, until the list is laid out there; -1: none. */
     private int headingAsked = -1;
-    /** The voice was sent to this place and its first word is not heard yet: the text waits here, not at the last word before. */
-    private Position awaited;
-    private int awaitedJumps;
-    /** The wait has just ended: the voice may be at a place far below the one shown. */
-    private boolean arrived;
+    private final AwaitedPlace awaited = new AwaitedPlace();
     private boolean night;
     private boolean destroyed;
     private boolean started;
@@ -1079,7 +1075,7 @@ public class ReadAlongActivity extends ThemedActivity {
             l.documents.text(TextChange.settled(loaded.documents.text(), l.documents.text(), loaded.textPrint == l.textPrint));
         }
         loaded = l;
-        awaited = null;
+        awaited.forget();
         next = null;
         grown = true;
         coverMoves = -1;
@@ -1433,7 +1429,7 @@ public class ReadAlongActivity extends ThemedActivity {
         int top = row == null ? 0 : row.getTop() - list.getListPaddingTop();
         Position moved = text.move(old, new Position(anchor, 0));
         int block = moved.block;
-        if (awaited != null) awaited = text.move(old, awaited);
+        awaited.move(p -> text.move(old, p));
         if (current >= 0) current = made.sentences.indexOf(text.move(old, l.sentences.start(current)));
         if (place >= 0) place = made.sentences.indexOf(text.move(old, l.sentences.start(place)));
         if (heardBlock >= 0) {
@@ -1991,8 +1987,7 @@ public class ReadAlongActivity extends ThemedActivity {
         updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), list.getFirstVisiblePosition()));
         // A jump from one gap of the map into another changes only the place
         int now = s >= 0 ? s : lastSentence();
-        boolean check = arrived;
-        arrived = false;
+        boolean check = awaited.arrived();
         if (s == current && now == place) {
             if (check && autoScroll && !card.isOpen()) follow(false);
             return;
@@ -2116,8 +2111,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** The player goes to {file, ms}, where the goal in the text is heard, and the text follows the voice again; where to scroll it now is the caller's business. */
     private void seekTo(long[] at, boolean play, Position goal) {
         player.seek((int) at[0], at[1]);
-        awaited = goal;
-        awaitedJumps = player.jumps();
+        awaited.send(goal, player.jumps());
         if (play && !player.wanted()) player.play();
         autoScroll = false;   // the tick finds the new sentence without scrolling to it
         tick();
@@ -2142,14 +2136,8 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The place the voice was sent to, until its first word is heard or the place is changed again; else null. */
     private Position awaited() {
-        if (awaited == null) return null;
-        Position heard = bookReady() && loaded.map != null ? loaded.map.at(player.file(), player.ms()) : null;
-        // On the way there the player already tells the time asked for, but it may land a little before it
-        if (player.jumps() != awaitedJumps || (player.settled() || player.ended()) && heard != null && heard.compareTo(awaited) >= 0) {
-            awaited = null;
-            arrived = true;
-        }
-        return awaited;
+        return awaited.get(player.jumps(), player.settled() || player.ended(),
+                () -> bookReady() && loaded.map != null ? loaded.map.at(player.file(), player.ms()) : null);
     }
 
     /** The paragraph the voice is in, in a gap of the map the one of the last word before; -1 when there is none yet. */
