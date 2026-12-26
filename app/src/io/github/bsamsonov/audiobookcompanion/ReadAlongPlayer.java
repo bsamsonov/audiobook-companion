@@ -34,7 +34,7 @@ import java.util.List;
  * player is given the file from the frame at or before the time, see {@link SoundFile}, and the position shown is the
  * time of that frame plus what the player counts from there.
  */
-final class ReadAlongPlayer {
+final class ReadAlongPlayer implements VoiceSearch.Voice {
     private static final String TAG = "AudiobookCompanion";
     static final String PREFS = "readalong";
     private static final long SAVE_MS = 5000;
@@ -162,14 +162,14 @@ final class ReadAlongPlayer {
     // ---------------------------------------------------------------- state
 
     boolean playing() { return wantPlay && !lostTransient; }
-    boolean wanted() { return wantPlay; }
+    @Override public boolean wanted() { return wantPlay; }
     boolean ended() { return place.ended(duration()); }
     /** The place is beyond the end of a file not all there; {@link #ms} may tell that end. */
     boolean unreached() { return place.unreached(settled() ? ms() : PlayerPlace.ON_THE_WAY); }
     /** See {@link PlayerPlace#moves}. */
-    int moves() { return place.moves(); }
+    @Override public int moves() { return place.moves(); }
     /** Counts the pauses asked for from outside the screen and the headphones unplugged, also when the voice was stopped already. */
-    int pauses() { return pauses; }
+    @Override public int pauses() { return pauses; }
     /** See {@link PlayerPlace#jumps}. */
     int jumps() { return place.jumps(); }
     /** The player stands at its place; false while it is on the way there and {@link #ms} tells the place asked for. */
@@ -210,7 +210,7 @@ final class ReadAlongPlayer {
 
     // ---------------------------------------------------------------- commands
 
-    void play() {
+    @Override public void play() {
         if (!loaded()) return;
         // The service first: from Android 15 on a background app is not given the focus without one
         try {
@@ -241,7 +241,7 @@ final class ReadAlongPlayer {
         changed();
     }
 
-    void pause() {
+    @Override public void pause() {
         if (!wantPlay && !lostTransient) return;
         wantPlay = false;
         lostTransient = false;
