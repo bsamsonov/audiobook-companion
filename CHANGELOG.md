@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1 (2026-12-26)
+
+- **Opus and Ogg files with a cover play.** A cover inside such a file is a second stream beside the sound, and Android then found no sound at all: "Cannot play the file", and no text from it. The app now reads the sound past the cover; the file itself is not changed.
+
+## 0.10.0 (2026-12-26)
+
+- **The translation from ChatGPT comes to the card by itself.** Tap **ChatGPT** on the card, tap **Copy** at the short translation there and go back: it stands first on the card, chosen, and is kept as your own translation. **Undo** beside it brings the card back. The app looks at the clipboard only after you tap **ChatGPT** and leaves alone what does not look like a translation. You can turn this off in **Settings**, "Translation copied in ChatGPT".
+
 ## 0.9.3 (2026-12-26)
 
 - **ChatGPT gives a short translation to copy.** After the explanation, as before, its answer ends with a small block with nothing but the translation and a **Copy** button: copy it, go back to the card, tap the pencil and paste it.

@@ -622,7 +622,8 @@ final class MapMaker {
                     extractor.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
                 }
             } else {
-                extractor.setDataSource(app, j.uris.get(file), null);
+                Uri uri = j.uris.get(file);
+                if (!OggSound.open(app, uri, extractor::setDataSource)) extractor.setDataSource(app, uri, null);
             }
         } catch (IOException | RuntimeException e) {
             extractor.release();

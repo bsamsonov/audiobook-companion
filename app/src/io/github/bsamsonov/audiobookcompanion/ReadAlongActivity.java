@@ -617,6 +617,7 @@ public class ReadAlongActivity extends ThemedActivity {
         aloudPlaces.show(aloudScreen);
         if (loaded != null && loaded.outdated && !loadingBook) open(Uri.parse(loaded.access));   // the last try failed
         else liveChanged();   // it may have grown behind a dark screen
+        card.setInsertsCopied(ChatGptSettings.insertsCopied(this));
         card.onStart();
         current = -2;   // forces the sentence to be found anew and the text to be put in place
         main.removeCallbacks(ticker);
