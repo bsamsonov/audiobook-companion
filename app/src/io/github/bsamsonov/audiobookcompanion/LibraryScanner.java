@@ -180,7 +180,8 @@ final class LibraryScanner {
         if (!titled) title = BookDocuments.name(cr, access);   // as the reading screen calls it
         if (title.isEmpty() || author.isEmpty()) {
             try (MediaMetadataRetriever media = new MediaMetadataRetriever()) {
-                media.setDataSource(context, BookDocuments.document(access, audio.id()));
+                Uri uri = BookDocuments.document(access, audio.id());
+                if (!OggSound.open(context, uri, media::setDataSource)) media.setDataSource(context, uri);
                 if (title.isEmpty()) title = value(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
                 if (author.isEmpty()) author = value(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR));
                 if (author.isEmpty()) author = value(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST));

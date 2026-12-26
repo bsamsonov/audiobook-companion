@@ -239,7 +239,7 @@ final class BookDocuments {
 
     static long audioDuration(Context context, Uri uri) {
         try (MediaMetadataRetriever media = new MediaMetadataRetriever()) {
-            media.setDataSource(context, uri);
+            if (!OggSound.open(context, uri, media::setDataSource)) media.setDataSource(context, uri);
             return Long.parseLong(media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
         } catch (Exception e) {
             Log.w("AudiobookCompanion", "audio duration: " + Trace.of(e));

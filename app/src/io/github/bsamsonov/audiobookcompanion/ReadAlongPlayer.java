@@ -73,6 +73,8 @@ final class ReadAlongPlayer {
     /** The frame index of the file {@link #indexUri}, null if that is not an MP3 or could not be read. */
     private Uri indexUri;
     private Mp3Index indexed;
+    /** The sound of the same file if there is a cover or something else beside it, else null: see {@link OggAudio}. */
+    private OggAudio oggAudio;
     /** The time of the byte the player's data source starts at (0 for a file played as it is). */
     private long baseMs;
     /** The time of the file at which the player is to be opened again when its data source ends (see {@link Mp3Part}); -1: the file ends with it. */
@@ -386,6 +388,7 @@ final class ReadAlongPlayer {
         indexAnew = true;
         indexUri = null;
         indexed = null;
+        oggAudio = null;
     }
 
     /** Opens the current file at its place; it starts when ready if the owner wants it. */
@@ -412,11 +415,13 @@ final class ReadAlongPlayer {
                 Log.w(TAG, "index: " + Trace.of(e));
             }
             Mp3Index result = ix;
+            OggAudio ogg = ix == null ? OggSound.find(app, uri) : null;
             main.post(() -> {
                 if (gen != openGen) return;
                 indexingUri = null;
                 indexUri = uri;
                 indexed = result;
+                oggAudio = ogg;
                 open();
             });
         });
@@ -545,6 +550,8 @@ final class ReadAlongPlayer {
                     Log.d(TAG, "open at " + from + " ms: a frame starts at " + baseMs + " ms");
                     player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset() + part.offset(), part.length());
                 }
+            } else if (oggAudio != null && uris.get(file()).equals(indexUri)) {
+                OggSound.open(app, uris.get(file()), oggAudio, player::setDataSource);
             } else {
                 player.setDataSource(app, uris.get(file()));
             }
