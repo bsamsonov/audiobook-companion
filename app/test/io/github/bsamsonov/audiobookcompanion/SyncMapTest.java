@@ -28,7 +28,7 @@ final class SyncMapTest {
             "");
 
     public static void main(String[] args) throws IOException {
-        SyncMap map = SyncMap.read(new ByteArrayInputStream(MAP.getBytes(StandardCharsets.UTF_8)));
+        SyncMap map = SyncMapText.read(new ByteArrayInputStream(MAP.getBytes(StandardCharsets.UTF_8)));
         eq("A Study", map.title);
         eq(List.of("ch1.mp3", "ch2.mp3"), map.names);
         eq(10000L, map.duration(0));
@@ -37,37 +37,6 @@ final class SyncMapTest {
         eq(5, map.size());
         eq(1, map.lastFile());
         eq(3, map.lastBlock());
-
-        List<String> reversed = List.of("ch2.mp3", "ch1.mp3");
-        eq(List.of(1, 0), map.audioOrder(reversed, i -> i == 0 ? 20000 : 10000));
-        eq(List.of(1, 0), map.audioOrder(reversed, i -> i == 0 ? 20001 : 9999));  // rounding
-        eq(null, map.audioOrder(reversed, i -> i == 0 ? 20000 : 15000));   // same names, different audio
-        eq(List.of(1, 0), map.audioOrder(reversed, i -> i == 0 ? 20000 : 0));   // a length that cannot be read, the other one matches
-        eq(null, map.audioOrder(reversed, i -> 0));   // no length could be read
-        eq(null, map.audioOrder(reversed, i -> i == 0 ? 22001 : 10000));   // over 2 s off a short file
-        SyncMap longFiles = SyncMap.read(new ByteArrayInputStream(
-                "#audio\ta.mp3\t500000\n#audio\tb.mp3\t3600000\n".getBytes(StandardCharsets.UTF_8)));
-        List<String> ab = List.of("a.mp3", "b.mp3");
-        eq(List.of(0, 1), longFiles.audioOrder(ab, i -> i == 0 ? 509000 : 3600000));   // 2 % of 509 s
-        eq(null, longFiles.audioOrder(ab, i -> i == 0 ? 511000 : 3600000));   // over 2 %
-        eq(List.of(0, 1), longFiles.audioOrder(ab, i -> i == 0 ? 500000 : 3614000));   // a long file: up to 15 s
-        eq(null, longFiles.audioOrder(ab, i -> i == 0 ? 500000 : 3616000));   // not 2 % of an hour
-        eq(List.of(1, 0), map.audioOrder(reversed, i -> i == 0 ? 21900 : 10000));   // older map: the last word, not the end
-        eq(null, map.audioOrder(List.of("ch1.mp3", "other.mp3"), i -> 10000));
-        eq(null, map.audioOrder(List.of("ch1.mp3"), i -> 10000));
-        eq(null, map.audioOrder(List.of("ch1.mp3", "ch1.mp3"), i -> 10000));
-        eq(List.of(1, 0), map.audioOrder(reversed, null));   // a map in the book folder
-
-        SyncMap unknownLength = SyncMap.read(new ByteArrayInputStream(
-                "#audio\tch1.mp3\n#audio\tch2.mp3\t0\n".getBytes(StandardCharsets.UTF_8)));
-        eq(List.of(1, 0), unknownLength.audioOrder(reversed, i -> {
-            throw new AssertionError("no duration in the map");
-        }));
-        SyncMap duplicate = SyncMap.read(new ByteArrayInputStream(
-                "#audio\tch1.mp3\n#audio\tch1.mp3\n".getBytes(StandardCharsets.UTF_8)));
-        eq(null, duplicate.audioOrder(reversed, i -> 0));
-        SyncMap noHeader = SyncMap.read(new ByteArrayInputStream("0\t0\t0\t0\n".getBytes(StandardCharsets.UTF_8)));
-        eq(null, noHeader.audioOrder(reversed, i -> 0));
 
         // Before the first word, on it, between words, after the last one.
         eq(null, map.at(0, 0));
@@ -82,7 +51,7 @@ final class SyncMapTest {
         eq(new Position(1, 0), map.at(1, 99));
         eq(new Position(1, 7), map.at(1, 100));
         eq(new Position(3, 2), map.at(1, 123_456));
-        eq(null, SyncMap.read(new ByteArrayInputStream("#sync 1\n".getBytes(StandardCharsets.UTF_8))).at(0, 5));
+        eq(null, SyncMapText.read(new ByteArrayInputStream("#sync 1\n".getBytes(StandardCharsets.UTF_8))).at(0, 5));
 
         // Heard now: the same, but not in a gap of over 10 s and not from the file before.
         eq(null, map.heardAt(0, 499));

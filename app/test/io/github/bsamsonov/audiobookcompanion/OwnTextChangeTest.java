@@ -14,9 +14,9 @@ final class OwnTextChangeTest {
 
     public static void main(String[] args) {
         // A check of the folder that comes before the screen has heard of the copy reads the book again; the sound plays on
-        eq(true, TextChange.readAgain(null, true, null, List.of(SOUND, COPY), AUDIO));
+        eq(true, TextChange.changed(null, List.of(SOUND, COPY), AUDIO));
         // With the copy known nothing is read again
-        eq(false, TextChange.readAgain(null, true, COPY.file(), List.of(SOUND, COPY), AUDIO));
+        eq(false, TextChange.changed(COPY.file(), List.of(SOUND, COPY), AUDIO));
 
         // Another text beside our copy, also one that would be taken before it, is no change
         List<FolderCopy.Document> two = new ArrayList<>(List.of(SOUND, COPY, SECOND));

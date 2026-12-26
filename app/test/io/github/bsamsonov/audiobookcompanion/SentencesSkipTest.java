@@ -27,7 +27,7 @@ final class SentencesSkipTest {
 
     private static SyncMap map(String words) throws IOException {
         String text = "#sync\t1\n#audio\ta.mp3\t60000\n#audio\tb.mp3\t60000\n" + words.replace(' ', '\t');
-        return SyncMap.read(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+        return SyncMapText.read(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static void skip(SyncMap map, Listened<?> sound, int file, long ms, int direction, int toFile, long toMs) {
@@ -86,7 +86,7 @@ final class SentencesSkipTest {
         skip(map, null, 0, 59_999, -1, 0, 10_000);
         skip(map, null, 1, 3000, 1, 1, 6000);
         // The length of the first file is not known: only the time in this file counts
-        map = SyncMap.read(new ByteArrayInputStream(("#sync\t1\n#audio\ta.mp3\t0\n#audio\tb.mp3\t60000\n"
+        map = SyncMapText.read(new ByteArrayInputStream(("#sync\t1\n#audio\ta.mp3\t0\n#audio\tb.mp3\t60000\n"
                 + words.replace(' ', '\t')).getBytes(StandardCharsets.UTF_8)));
         skip(map, null, 1, 2500, -1, 0, 10_000);
         skip(map, null, 1, 2501, -1, 0, 58_000);
