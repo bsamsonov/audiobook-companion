@@ -58,6 +58,8 @@ final class AloudProgressAndroidTest {
         one.move(last, 6);
         one.written(one.local());
         AloudProgress restored = new AloudProgress(prefs(a), KEY, text, B);   // from the backup of the phone, the file of the place was not copied
+        eq(null, AloudProgress.met(prefs(a), KEY, B));   // the same for a book that is being opened
+        eq(restored.met(), AloudProgress.met(prefs(a), KEY, B));
         eq(AloudPlace.Choice.WRITE, restored.look(null, true));   // it was not deleted
         eq(last, restored.place());
         restored.written(restored.local());

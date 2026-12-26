@@ -814,13 +814,14 @@ public class ReadAlongActivity extends ThemedActivity {
         showEmpty(loaded == null);
         showStatus(getString(R.string.book_loading));
         String parent = Aloud.available() ? AloudShelf.parent(AloudShelf.prefs(this), requestedAccess) : null;
+        String met = parent == null ? null : AloudKeeper.get(this).met(AloudShelf.key(BookDocuments.identity(requestedAccess)));
         WORKER.execute(queue(requestedAccess), () -> {
             if (request != generation) return;   // another choice was made while this one waited
             Loaded l = null;
             String error = null, empty = null;
             boolean libraryFolder = false;
             try {
-                l = parent != null ? readAloud(tree, Uri.parse(parent)) : read(tree, checkLibrary);
+                l = parent != null ? readAloud(tree, Uri.parse(parent), met) : read(tree, checkLibrary);
                 libraryFolder = l == null;
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "load: " + Trace.of(e));
@@ -869,11 +870,11 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     /** Off the main thread: a book without audio. */
-    private Loaded readAloud(Uri file, Uri parent) throws IOException {
+    private Loaded readAloud(Uri file, Uri parent, String met) throws IOException {
         Loaded l = new Loaded();
         l.access = file.toString();
         l.key = AloudShelf.key(BookDocuments.identity(l.access));
-        l.aloudMet = AloudShelf.prefs(this).getString(l.key + AloudShelf.MET, null);
+        l.aloudMet = met;
         l.aloud = AloudBook.read(getApplicationContext().getContentResolver(), file, parent);
         l.folder = AloudPlace.baseName(l.aloud.name());
         l.book = l.aloud.book();

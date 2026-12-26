@@ -18,6 +18,14 @@ final class AloudOrders {
     /** Whether it reads or will in a moment; paused is what the service tells. */
     boolean sounds(boolean paused) { return wish == null ? !paused : wish; }
 
+    /**
+     * The same of one book, also before it has begun: a pause may be on its way already then.
+     *
+     * @param last  the book was told to play last
+     * @param reads the service reads it
+     */
+    boolean sounds(boolean last, boolean reads, boolean paused) { return asked && last ? sounds(false) : reads && sounds(paused); }
+
     void play() {
         asked = true;
         finished = false;

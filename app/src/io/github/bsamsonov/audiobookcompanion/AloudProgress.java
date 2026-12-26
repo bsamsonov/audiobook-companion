@@ -25,7 +25,11 @@ final class AloudProgress {
     AloudPlace local() { return AloudPlace.ofLine(prefs.getString(key + AloudShelf.PLACE, null)); }
 
     /** Null on a phone restored from a backup: it has not met the file, and must not take a missing one for deleted. */
-    String met() { return phone.equals(prefs.getString(key + AloudShelf.MET_BY, null)) ? prefs.getString(key + AloudShelf.MET, null) : null; }
+    String met() { return met(prefs, key, phone); }
+
+    static String met(SharedPreferences prefs, String key, String phone) {
+        return phone.equals(prefs.getString(key + AloudShelf.MET_BY, null)) ? prefs.getString(key + AloudShelf.MET, null) : null;
+    }
 
     boolean read() { return read; }
 

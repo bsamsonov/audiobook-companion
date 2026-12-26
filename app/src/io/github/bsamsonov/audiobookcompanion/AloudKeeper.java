@@ -57,6 +57,12 @@ final class AloudKeeper {
         prefs = AloudShelf.prefs(app);
     }
 
+    /** {@link AloudProgress#met} of a book that is not open yet; to be asked before its folder is read. */
+    String met(String key) {
+        try { return AloudProgress.met(prefs, key, PlaceKeeper.get(app).phone()); }
+        catch (IOException e) { return null; }   // then the place is not kept either
+    }
+
     /** @param met what {@link AloudProgress#met} was before the folder of the book was read */
     void open(String access, String key, AloudBook book, String met) throws IOException {
         if (open != null && open.key.equals(key) && open.book == book) return;   // the screen was built anew

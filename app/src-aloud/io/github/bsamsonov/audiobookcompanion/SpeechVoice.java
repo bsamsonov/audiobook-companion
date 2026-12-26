@@ -82,7 +82,7 @@ final class SpeechVoice implements AloudVoice {
     private boolean reads() { return SpeechService.text() == reading; }
     private boolean waits() { return ORDERS.asked() && last == this; }
 
-    @Override public boolean wanted() { return waits() || reads() && ORDERS.sounds(SpeechService.paused()); }
+    @Override public boolean wanted() { return ORDERS.sounds(last == this, reads(), SpeechService.paused()); }
 
     @Override public Position word() {
         Span word = reads() && !ORDERS.moving() ? SpeechService.word() : null;
@@ -90,14 +90,14 @@ final class SpeechVoice implements AloudVoice {
     }
 
     @Override public void play(Position from) {
-        if (waits()) return;
+        if (wanted()) return;
         try {
-            if (reads()) {
-                if (wanted()) return;
+            if (reads() && !waits()) {
                 SpeechService.toggle(app);
                 ORDERS.wish(true);
                 return;
             }
+            // Also when it was paused before it began: the service leaves out the earlier order and its pause
             SpeechService.keeper((k, t, sentence) -> keep(t, sentence));
             SpeechService.listen(CHANGED);
             SpeechService.play(app, ENGLISH, reading, key, from == null ? 0 : ORDERS.from(at(from), reading.script.size()), percent());
@@ -111,7 +111,7 @@ final class SpeechVoice implements AloudVoice {
     @Override public void pause() {
         if (!wanted()) return;
         SpeechService.pause(app);
-        if (reads()) ORDERS.wish(false);
+        ORDERS.wish(false);
     }
 
     @Override public boolean skip(int direction) {

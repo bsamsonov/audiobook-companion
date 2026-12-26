@@ -70,6 +70,21 @@ public class AloudOrdersTest {
         o.wish(true);
         o.changed(false, true, true, true);
         check(!o.sounds(true), "refused: another app has the sound");
+
+        o = new AloudOrders();
+        check(!o.sounds(true, false, false), "nothing is read");
+        o.play();
+        check(o.sounds(true, false, false) && !o.sounds(false, false, false), "it will in a moment, and only this book");
+        o.wish(false);
+        check(!o.sounds(true, false, false), "paused before it began");
+        o.changed(false, true, false, false);
+        check(!o.sounds(true, true, false), "it began, the pause is still on its way");
+        o.changed(false, true, true, false);
+        check(!o.sounds(true, true, true) && o.sounds(true, true, false), "obeyed, then resumed from the notification");
+        o.play();
+        o.wish(false);
+        o.play();
+        check(o.sounds(true, false, false), "Continue before it began");
     }
 
     private static void moved() {
