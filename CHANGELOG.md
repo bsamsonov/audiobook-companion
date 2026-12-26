@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-26)
 
 - **Words are saved to AnkiDroid only.** The app no longer keeps a file of words of its own: "To file" on the card and "Transfer to Anki" in the settings are gone. Without AnkiDroid the card has no save button, and **Settings** offers to install it. If AnkiDroid refuses a word, the card says why and you can tap **To Anki** again. **Before you update:** words saved only to the file go to Anki with Settings → "Transfer to Anki" of version 0.11.0. The update deletes nothing: `audiobook_companion_words.tsv` in Downloads stays, and AnkiDroid can import it (Import, "Text file"; its first line, the names of the columns, comes as a note too).
 - **Four voices to read aloud.** **Settings**, "Read aloud", "Voice": two American and two British, a woman and a man each, with a sample to hear. A voice is 0.3 MB more, and the one you had reads until the new one is here. It takes over from the sentence you hear.
 - The files of the voices can be deleted there.
+- The voices are a little louder, and all four equally loud.
 - The translation copied in ChatGPT no longer comes to the card by itself, and its setting is gone: the app does not read the clipboard. The **ChatGPT** button and the short block to copy in its answer stay: tap the pencil on the card and paste it.
 - The question to **ChatGPT** is shorter and easier to take in before you send it. The block to copy in the answer now has up to four main translations, the one that fits the sentence first.
 
