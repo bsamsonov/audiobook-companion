@@ -99,6 +99,8 @@ final class LibraryScanner {
                 if (aloud != null) partial |= !add(books, aloud, tree, tree, AloudBooks.of(found.children, true), late);
                 first = SystemClock.elapsedRealtime() - started;
                 if (!late.isEmpty() && !books.isEmpty() && !Thread.currentThread().isInterrupted()) {
+                    // A book chosen there ends the scan, and the dates of these are to stay
+                    saveDiscoveries(discovered, aloud);
                     known.accept(rootName, new ArrayList<>(books.values()));
                 }
                 for (Late text : late) partial |= !add(books, aloud, tree, text.parent, List.of(text.file), null);
@@ -133,12 +135,16 @@ final class LibraryScanner {
             }
         }
         if (!Thread.currentThread().isInterrupted()) {
-            BookPlaces.applyDiscoveries(prefs, discovered);
-            if (aloud != null) aloud.saveDiscoveries();
+            saveDiscoveries(discovered, aloud);
         }
         Log.i(TAG, "library: " + books.size() + " books in " + (SystemClock.elapsedRealtime() - started) + " ms, the known ones in " + first
                 + " ms, files read for the language: " + late.size());
         return new Result(rootName, rootEmpty, rootFailed, partial, new ArrayList<>(books.values()));
+    }
+
+    private void saveDiscoveries(SharedPreferences.Editor discovered, AloudScan aloud) {
+        BookPlaces.applyDiscoveries(prefs, discovered);
+        if (aloud != null) aloud.saveDiscoveries();
     }
 
     <T> T ask(String what, Uri access, Callable<T> call) throws IOException {
