@@ -3,6 +3,10 @@ package io.github.bsamsonov.audiobookcompanion;
 /** What the voice was told and has not done yet: its service obeys a moment later and tells the old place until then. */
 final class AloudOrders {
     private boolean asked, sounded, finished;
+    /** The book before was told to stop: its end says nothing of the one asked for after it. */
+    private boolean stopping;
+    /** Whether it should sound, while the service has not obeyed a pause or its end; null: it has. */
+    private Boolean wish;
     /** The sentence it was moved to and has not reached; -1: none. */
     private int aimed = -1;
 
@@ -11,16 +15,26 @@ final class AloudOrders {
     /** On its way to another sentence: what it tells of the word is about the one before. */
     boolean moving() { return aimed >= 0; }
 
+    /** Whether it reads or will in a moment; paused is what the service tells. */
+    boolean sounds(boolean paused) { return wish == null ? !paused : wish; }
+
     void play() {
         asked = true;
         finished = false;
+        wish = null;
         aimed = -1;
     }
 
+    /** A pause or the end of one was sent. */
+    void wish(boolean sound) { wish = sound; }
+
     void move(int sentence) { aimed = sentence; }
 
-    void stop() {
+    /** @param idle nothing is read, so nobody will tell of the end */
+    void stop(boolean idle) {
         asked = sounded = finished = false;
+        stopping = !idle;
+        wish = null;
         aimed = -1;
     }
 
@@ -33,7 +47,12 @@ final class AloudOrders {
 
     /** @param reads whether the book is the one that was asked for */
     void changed(boolean idle, boolean reads, boolean paused, boolean failed) {
+        if (idle && stopping) {
+            stopping = false;
+            return;
+        }
         if (idle || reads) asked = false;
+        if (idle || failed || wish != null && wish != paused) wish = null;
         if (idle) {
             aimed = -1;
             if (sounded) finished = !failed;   // a pause that ends after a while was silent before

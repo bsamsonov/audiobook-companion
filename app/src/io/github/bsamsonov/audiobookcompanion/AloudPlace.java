@@ -31,9 +31,13 @@ record AloudPlace(String stamp, int block, int offset, int place, int length, St
 
     static AloudPlace of(String phone, long now, AloudText text, Position p) {
         int place = text.place(p);
+        return new AloudPlace(phone + ":" + now, p.block, p.offset, place, text.text.length(), words(text.text, place));
+    }
+
+    private static String words(String text, int place) {
         List<String> words = new ArrayList<>();
-        for (Matcher m = BookWords.WORD.matcher(text.text).region(place, text.text.length()); words.size() < WORDS && m.find();) words.add(BookWords.norm(m.group()));
-        return new AloudPlace(phone + ":" + now, p.block, p.offset, place, text.text.length(), String.join(" ", words));
+        for (Matcher m = BookWords.WORD.matcher(text).region(place, text.length()); words.size() < WORDS && m.find();) words.add(BookWords.norm(m.group()));
+        return String.join(" ", words);
     }
 
     /** The name of the file for the book: {@code Emma.fb2.zip} has {@code Emma.place.tsv}. */
@@ -48,7 +52,7 @@ record AloudPlace(String stamp, int block, int offset, int place, int length, St
     /** The place in this text; null if the text is empty. */
     Position in(AloudText text) {
         if (text.text.isEmpty()) return null;
-        if (length == text.text.length() && place == text.place(new Position(block, offset))) return text.position(place);
+        if (length == text.text.length() && place == text.place(new Position(block, offset)) && words.equals(words(text.text, place))) return text.position(place);
         int near = length == 0 ? 0 : (int) ((long) place * text.text.length() / length);
         String[] all = words.isEmpty() ? new String[0] : words.split(" ");
         int at = nearest(text.text, all, all.length, near);

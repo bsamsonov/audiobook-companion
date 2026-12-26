@@ -61,7 +61,7 @@ final class SpeechVoice implements AloudVoice {
     static void only(Context c, AloudVoice voice) {
         if (last == null || last == voice) return;
         if (last.reads()) keep(last.reading, SpeechService.sentence());   // the service tells it later, when the book is gone
-        ORDERS.stop();
+        ORDERS.stop(SpeechService.state() == SpeechService.State.IDLE);
         AloudKeeper.get(last.app).sounding(false);   // nobody listens to the end of it
         last = null;
         SpeechService.stop(c.getApplicationContext());
@@ -83,7 +83,7 @@ final class SpeechVoice implements AloudVoice {
     private boolean reads() { return SpeechService.text() == reading; }
     private boolean waits() { return ORDERS.asked() && last == this; }
 
-    @Override public boolean wanted() { return waits() || reads() && !SpeechService.paused(); }
+    @Override public boolean wanted() { return waits() || reads() && ORDERS.sounds(SpeechService.paused()); }
 
     @Override public Position word() {
         Span word = reads() && !ORDERS.moving() ? SpeechService.word() : null;
@@ -94,7 +94,9 @@ final class SpeechVoice implements AloudVoice {
         if (waits()) return;
         try {
             if (reads()) {
-                if (SpeechService.paused()) SpeechService.toggle(app);
+                if (wanted()) return;
+                SpeechService.toggle(app);
+                ORDERS.wish(true);
                 return;
             }
             SpeechService.keeper((k, t, sentence) -> keep(t, sentence));
@@ -107,7 +109,11 @@ final class SpeechVoice implements AloudVoice {
         }
     }
 
-    @Override public void pause() { if (wanted()) SpeechService.pause(app); }
+    @Override public void pause() {
+        if (!wanted()) return;
+        SpeechService.pause(app);
+        if (reads()) ORDERS.wish(false);
+    }
 
     @Override public boolean skip(int direction) {
         if (!reads()) return false;

@@ -22,8 +22,45 @@ public class AloudOrdersTest {
         o.changed(true, false, false, true);
         check(!o.asked(), "refused");
         o.play();
-        o.stop();
+        o.stop(true);
         check(!o.asked(), "stopped before it began");
+        next();
+        pauses();
+    }
+
+    /** From a book that is read to another one, and Play at once. */
+    private static void next() {
+        AloudOrders o = new AloudOrders();
+        o.changed(false, true, false, false);
+        o.stop(false);
+        o.play();
+        o.move(30);
+        o.changed(true, false, false, false);
+        check(o.asked() && o.moving(), "the end of the book before");
+        o.changed(false, true, false, false);
+        check(!o.asked() && !o.told(0) && o.told(30), "it goes where it was moved before it began");
+        o.stop(false);
+        o.changed(true, false, false, false);
+        o.play();
+        o.changed(true, false, false, true);
+        check(!o.asked(), "refused after a quiet end");
+    }
+
+    /** The word card opened and closed before the service has paused. */
+    private static void pauses() {
+        AloudOrders o = new AloudOrders();
+        o.changed(false, true, false, false);
+        check(o.sounds(false) && !o.sounds(true), "as the service tells");
+        o.wish(false);
+        check(!o.sounds(false), "a pause on its way");
+        o.wish(true);
+        o.changed(false, true, true, false);
+        check(o.sounds(true), "and Continue after it");
+        o.changed(false, true, false, false);
+        check(o.sounds(false) && !o.sounds(true), "obeyed");
+        o.wish(true);
+        o.changed(false, true, true, true);
+        check(!o.sounds(true), "refused: another app has the sound");
     }
 
     private static void moved() {
@@ -57,7 +94,7 @@ public class AloudOrdersTest {
         o.changed(true, false, false, true);
         check(o.from(9, 10) == 9, "nor is a failure");
         o.changed(false, true, false, false);
-        o.stop();
+        o.stop(false);
         o.changed(true, false, false, false);
         check(o.from(9, 10) == 9, "nor is another book");
     }

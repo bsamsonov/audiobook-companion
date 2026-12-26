@@ -113,6 +113,7 @@ public class ReadAlongActivity extends ThemedActivity {
         ReadyMap ready;
         /** A book without audio: the fields of the sound are empty then. */
         AloudBook aloud;
+        String aloudMet;
         AloudVoice voice;
         DocumentFolder documents;
         /** See {@link TextChange#print}. */
@@ -872,6 +873,7 @@ public class ReadAlongActivity extends ThemedActivity {
         Loaded l = new Loaded();
         l.access = file.toString();
         l.key = AloudShelf.key(BookDocuments.identity(l.access));
+        l.aloudMet = AloudShelf.prefs(this).getString(l.key + AloudShelf.MET, null);
         l.aloud = AloudBook.read(getApplicationContext().getContentResolver(), file, parent);
         l.folder = AloudPlace.baseName(l.aloud.name());
         l.book = l.aloud.book();
@@ -1118,7 +1120,7 @@ public class ReadAlongActivity extends ThemedActivity {
         } else {
             places.leave();
             if (player.key() != null) player.unload();
-            try { aloudPlaces.open(l.access, l.key, l.aloud); }
+            try { aloudPlaces.open(l.access, l.key, l.aloud, l.aloudMet); }
             catch (IOException e) { Log.w(TAG, "number of the phone: " + Trace.of(e)); }   // no room on the phone: the place is not kept
         }
         startLive();

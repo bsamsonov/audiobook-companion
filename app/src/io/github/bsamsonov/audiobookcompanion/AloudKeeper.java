@@ -9,6 +9,7 @@ import android.util.Log;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Carries the place of the open book without audio between the phone and the file beside the book, as {@link PlaceKeeper} does
@@ -56,12 +57,17 @@ final class AloudKeeper {
         prefs = AloudShelf.prefs(app);
     }
 
-    void open(String access, String key, AloudBook book) throws IOException {
+    /** @param met what {@link AloudProgress#met} was before the folder of the book was read */
+    void open(String access, String key, AloudBook book, String met) throws IOException {
         if (open != null && open.key.equals(key) && open.book == book) return;   // the screen was built anew
         leave();
         open = new Open(key, BookDocuments.documentId(Uri.parse(access)), book,
                 new AloudProgress(prefs, key, book.text(), PlaceKeeper.get(app).phone()));
         if (book.look() == null) return;
+        if (!Objects.equals(met, open.progress.met())) {   // the place was written meanwhile, and the book may have been read with the one before
+            check();
+            return;
+        }
         if (open.progress.look(book.look().found(), book.file() != null) == AloudPlace.Choice.WRITE) publish();
     }
 

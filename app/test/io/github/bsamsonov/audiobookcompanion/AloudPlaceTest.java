@@ -55,6 +55,10 @@ final class AloudPlaceTest {
         String again = "Don't open the old door before the morning.", other = "Nothing of note happened there for many days.";
         eq(new Position(2, 0), AloudPlace.of(A, 1, text(again, other, again, other), new Position(2, 0)).in(text(again, other, again, other, other)));
         eq(new Position(0, 0), AloudPlace.of(A, 1, text(again, other, again, other), new Position(0, 0)).in(text(again, other, again, other, other)));
+        // Two paragraphs of one length have changed places
+        String one = "The first of them is about a very old house.", two = "The other one tells of nobody in particular.";
+        eq(one.length(), two.length());
+        eq(new Position(1, 0), AloudPlace.of(A, 1, text(one, two), new Position(0, 0)).in(text(two, one)));
         // Not there: about as far as it was
         eq(0, place.in(text(other, other.replace("Nothing", "Little"))).block);
         eq(new Position(0, 0), new AloudPlace(A + ":1", 0, 0, 0, 0, "").in(book));
