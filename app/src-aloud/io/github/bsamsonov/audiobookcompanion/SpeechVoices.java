@@ -26,6 +26,7 @@ final class SpeechVoices implements VoiceChoice.Files {
     private final Context app;
     private final Map<Integer, Voice> voices = new LinkedHashMap<>();
     private final VoiceChoice choice;
+    private boolean deleting;
 
     static SpeechVoices get(Context c) {
         if (only == null) only = new SpeechVoices(c.getApplicationContext());
@@ -74,22 +75,26 @@ final class SpeechVoices implements VoiceChoice.Files {
 
     /** All files of all voices; what is read ends first, its place is kept. The choice stays. @param then whether they are gone */
     void delete(Consumer<Boolean> then) {
-        cancelAll();
+        if (deleting) return;
         SpeechVoice.only(app, null);
         if (SpeechService.state() == SpeechService.State.IDLE) {
             then.accept(deleteNow());
             return;
         }
+        deleting = true;
         SpeechService.listen(new Runnable() {
             @Override public void run() {
                 if (SpeechService.state() != SpeechService.State.IDLE) return;
                 SpeechService.unlisten(this);
+                deleting = false;
                 then.accept(deleteNow());
             }
         });
     }
 
+    /** False also when a reading was asked for meanwhile: the library keeps what is needed. */
     private boolean deleteNow() {
+        cancelAll();   // one begun while the reading was ending
         try {
             boolean gone = true;
             for (PhononVoice v : PhononVoices.ALL) if (v.model() != PhononModel.MODEL) gone &= Voice.delete(app, v.model());

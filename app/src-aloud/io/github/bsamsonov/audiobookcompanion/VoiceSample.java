@@ -35,7 +35,7 @@ final class VoiceSample {
     boolean failed(String address) { return address.equals(failed); }
 
     void play(String address) {
-        release();
+        silence();   // the focus stays: between two samples a book must not begin to sound
         failed = null;
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             fail(address);
@@ -73,10 +73,14 @@ final class VoiceSample {
     }
 
     private void release() {
+        silence();
+        audio.abandonAudioFocusRequest(focus);
+    }
+
+    private void silence() {
         playing = null;
         if (player == null) return;
         player.release();
         player = null;
-        audio.abandonAudioFocusRequest(focus);
     }
 }

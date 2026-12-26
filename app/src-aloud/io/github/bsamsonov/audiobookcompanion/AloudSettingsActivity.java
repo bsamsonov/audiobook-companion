@@ -27,6 +27,7 @@ public final class AloudSettingsActivity extends ThemedActivity {
     private View files, voice;
     private TextView filesValue, voiceValue;
     private AlertDialog window;
+    private VoiceDialog picker;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -56,13 +57,17 @@ public final class AloudSettingsActivity extends ThemedActivity {
 
         voiceValue = value(R.string.aloud_choice);
         voice = row(R.string.aloud_choice, voiceValue, null);
-        voice.setOnClickListener(v -> { if (free()) window = VoiceDialog.show(this); });
+        voice.setOnClickListener(v -> { 
+            if (!free()) return;
+            picker = new VoiceDialog(this, this::refresh);
+            window = picker.dialog;
+        });
         content.addView(voice);
 
         filesValue = value(R.string.aloud_files_missing);
         files = row(R.string.aloud_files, filesValue, null);
         files.setOnClickListener(v -> {
-            if (free()) window = download.ready() ? askToDelete() : AloudVoiceDialog.show(this, download, R.string.aloud_files_about, () -> {});
+            if (free()) window = voices.shared() && !download.running() ? askToDelete() : AloudVoiceDialog.show(this, download, R.string.aloud_files_about, () -> {});
         });
         content.addView(files);
 
@@ -108,6 +113,7 @@ public final class AloudSettingsActivity extends ThemedActivity {
 
     @Override protected void onStop() {
         download.unlisten(listener);
+        if (picker != null) picker.silence();
         super.onStop();
     }
 
@@ -122,12 +128,12 @@ public final class AloudSettingsActivity extends ThemedActivity {
     }
 
     private void refresh() {
-        int shown = AloudShelf.on(AloudShelf.prefs(this)) ? View.VISIBLE : View.GONE;
+        int shown = AloudShelf.showsVoices(AloudShelf.prefs(this)) ? View.VISIBLE : View.GONE;
         voice.setVisibility(shown);
         files.setVisibility(shown);
         PhononVoice wanted = PhononVoices.of(voices.choice().wanted());
         voiceValue.setText(wanted.name() + " · " + (voices.choice().coming(wanted.number()) ? voices.text(wanted.number()) : getString(VoiceDialog.about(wanted))));
-        if (download.ready()) filesValue.setText(R.string.aloud_files_ready);
+        if (voices.shared() && !download.running()) filesValue.setText(R.string.aloud_files_ready);
         else if (download.text().isEmpty()) filesValue.setText(R.string.aloud_files_missing);
         else filesValue.setText(download.text());
     }

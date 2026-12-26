@@ -27,6 +27,8 @@ final class AloudShelf {
     private AloudShelf() {}
 
     static boolean on(SharedPreferences prefs) { return prefs.getBoolean(ON, false); }
+    /** The settings of the voices are there only while there is something to read with them. */
+    static boolean showsVoices(SharedPreferences prefs) { return on(prefs); }
     static void turn(SharedPreferences prefs, boolean on) { prefs.edit().putBoolean(ON, on).apply(); }
 
     /** The book asked for has no audio, and reading aloud was turned off meanwhile: the screen goes to the last one with audio. */

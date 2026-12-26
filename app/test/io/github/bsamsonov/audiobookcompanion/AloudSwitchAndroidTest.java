@@ -21,6 +21,11 @@ final class AloudSwitchAndroidTest {
         AloudShelf.turn(prefs, false);
         eq(false, AloudShelf.on(prefs));
         eq("file", values.get(AloudShelf.OPEN));   // what was read stays
+        eq(false, AloudShelf.showsVoices(prefs));
+        AloudShelf.turn(prefs, true);
+        eq(true, AloudShelf.showsVoices(prefs));
+        AloudShelf.turn(prefs, false);
+        eq(false, AloudShelf.showsVoices(prefs));
         System.out.println("AloudSwitchAndroidTest: OK");
     }
 

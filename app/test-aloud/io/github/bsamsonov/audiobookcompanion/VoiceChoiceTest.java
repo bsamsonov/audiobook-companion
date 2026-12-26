@@ -45,6 +45,7 @@ final class VoiceChoiceTest {
         fails();
         changesMind();
         filesGone();
+        ownFilesDidNotCome();
         System.out.println("VoiceChoiceTest: OK");
     }
 
@@ -138,6 +139,22 @@ final class VoiceChoiceTest {
         eq(2, p.choice.chosen());
         p.choice.choose(4);
         eq("read 2, read 4", p.done());
+    }
+
+    /** The large files are here, those of the chosen voice are not: it cannot read, so there is nothing to wait with. */
+    private static void ownFilesDidNotCome() {
+        Phone p = new Phone();
+        p.choice.choose(2);
+        p.running = 2;
+        p.here.add(1);
+        p.choice.choose(3);
+        eq("read 2, read 3, cancel 2, start 3", p.done());
+        eq(3, p.choice.chosen());
+        p.end();   // it failed
+        p.choice.choose(4);
+        eq("read 4, start 4", p.done());
+        p.choice.choose(1);
+        eq("read 1, cancel 4", p.done());
     }
 
     private static void eq(Object want, Object is) {

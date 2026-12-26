@@ -30,12 +30,14 @@ final class VoiceDialog {
     private final SpeechVoices voices;
     private final VoiceSample sample;
     private final List<Row> rows = new ArrayList<>();
-    private final AlertDialog dialog;
+    private final Runnable chose;
+    /** Shown from the start. */
+    final AlertDialog dialog;
 
-    static AlertDialog show(Activity a) { return new VoiceDialog(a).dialog; }
-
-    private VoiceDialog(Activity a) {
+    /** @param chose for the screen under it: a voice that is here already makes no download to listen to */
+    VoiceDialog(Activity a, Runnable chose) {
         activity = a;
+        this.chose = chose;
         voices = SpeechVoices.get(a);
         voices.choice().forget();
         sample = new VoiceSample(a, this::refresh);
@@ -59,6 +61,9 @@ final class VoiceDialog {
         dialog.show();
     }
 
+    /** The screen is left. */
+    void silence() { sample.stop(); }
+
     private LinearLayout row(PhononVoice v) {
         ImageButton play = Ui.iconButton(activity, R.drawable.play, R.string.aloud_choice);
         play.setOnClickListener(b -> {
@@ -74,6 +79,7 @@ final class VoiceDialog {
         name.setOnClickListener(b -> {
             voices.choice().choose(v.number());
             refresh();
+            chose.run();
         });
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);

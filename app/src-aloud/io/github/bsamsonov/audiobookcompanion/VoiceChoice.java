@@ -46,18 +46,17 @@ final class VoiceChoice {
         if (wanted() == voice) return;
         cancel();
         if (voice == chosen) return;
-        if (files.shared() && !files.ready(voice)) {
+        if (files.ready(chosen) && !files.ready(voice)) {
             coming = voice;
             files.start(voice);
             return;
         }
         int before = chosen;
-        boolean running = files.running(before);   // the large download the reader agreed to goes on with the other voice
+        boolean running = files.running(before);
         take(voice);
-        if (running) {
-            files.cancel(before);
-            files.start(voice);
-        }
+        if (running) files.cancel(before);
+        // The large download the reader agreed to goes on with the other voice; once it is over, only a small one is left
+        if ((running || files.shared()) && !files.ready(voice)) files.start(voice);
     }
 
     /** The one on its way is not wanted any more. */
