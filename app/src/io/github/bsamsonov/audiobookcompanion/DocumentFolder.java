@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 import static android.provider.DocumentsContract.Document.*;
 
 /** The folder of a book, with the document IDs returned by the storage provider. */
-final class DocumentFolder implements FolderCopy.Folder {
+final class DocumentFolder implements OpenedBook.Folder {
     private final ContentResolver cr;
     private final Uri tree;
     private final List<String> audio;
@@ -32,8 +32,7 @@ final class DocumentFolder implements FolderCopy.Folder {
         own = new OwnCopy(text);
     }
 
-    /** The book is read with the added text, and this is its copy in the folder; null if it is not there. */
-    void own(FolderCopy.Document copy) { own.own(copy); }
+    @Override public void own(FolderCopy.Document copy) { own.own(copy); }
 
     /** The text file the book was read from, as it was then; null if there was none. */
     BookDocuments.Document text() { return own.text(); }

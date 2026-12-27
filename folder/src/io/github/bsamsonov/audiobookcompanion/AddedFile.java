@@ -1,8 +1,12 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadkit.text.Book;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The file of a text added to a book, in the folder the app keeps for it: one text there, the unfinished one apart. {@link AddedText}
@@ -19,6 +23,12 @@ class AddedFile {
     static File of(File dir) {
         File[] files = dir.listFiles((d, name) -> !name.endsWith(".tmp"));
         return files == null || files.length == 0 ? null : files[0];
+    }
+
+    static BookWords words(Book book) {
+        List<String> texts = new ArrayList<>();
+        for (var block : book.blocks) texts.add(block.text);
+        return new BookWords(texts);
     }
 
     static synchronized void copy(File source, File destination, File noBackup) throws IOException {

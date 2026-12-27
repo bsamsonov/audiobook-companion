@@ -50,10 +50,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -81,29 +78,10 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final int REACH_X = 40, REACH_Y = 8;
 
     /** The book as the screen needs it. */
-    private static final class Loaded {
-        String access, key, title, folder, note = "", syncWarning = "";
-        Book book;
-        Sentences sentences;
-        SyncMap map;
-        /** The map made on this phone, when the book comes without one. */
-        LiveMap live;
-        /** The first words of the chapters, to be found in the sound; only with live. */
-        int[] chapters;
-        /** The words heard, when there is no text; book, sentences and map are made of them and replaced as they grow. */
-        HeardText heard;
-        HeardBook heardBook;
-        /** The reader has added the text; it is read from inside the app. */
-        boolean added;
-        /** The added text is to be copied to the folder, see {@link TextCopy}. */
-        boolean toCopy;
-        /** How the text file of the folder was read; null if there is none, or the reader's own text took its place. */
-        FolderText.State folderText;
+    private static final class Loaded extends OpenedBook {
+        String access, note = "", syncWarning = "";
         /** A text was added: this one is to be read again, also if another book was being opened then. */
         boolean outdated;
-        /** Where live or heard is kept. */
-        File liveFile;
-        FolderCopy folderCopy;
         /** The place found in the folder; null after it was looked at, or if it could not be read. */
         FolderPlace.Look place;
         /** A book without audio: the fields of the sound are empty then. */
@@ -113,26 +91,7 @@ public class ReadAlongActivity extends ThemedActivity {
         AloudVoice reader;
         ShownVoice voice;
         DocumentFolder documents;
-        /** See {@link TextChange#print}. */
-        long textPrint;
         List<Uri> audio = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        long[] sizes = {};
-
-        Listened<?> sound() { return live != null ? live : heard; }
-
-        /** The sound and the text go on their own. */
-        void noMap() {
-            live = null;
-            liveFile = null;
-            folderCopy = null;
-            chapters = null;
-        }
-
-        /** {@link SyncMap#timeOf}; in a text made of the sound also of a sentence whose first word follows a place not heard yet. */
-        long[] timeOf(Position p) {
-            return heardBook == null ? map.timeOf(p) : heardBook.gapOf(p.block) != null ? null : heardBook.timeOf(p);
-        }
     }
 
     /** Survives the restart of the screen (day and night); the book is parsed once. */
@@ -896,7 +855,7 @@ public class ReadAlongActivity extends ThemedActivity {
         l.folder = AloudPlace.baseName(l.aloud.name());
         l.book = l.aloud.book();
         l.sentences = l.aloud.sentences();
-        l.title = l.book.title == null || l.book.title.isBlank() ? l.folder : l.book.title;
+        l.titled();
         l.reader = Aloud.voice(getApplicationContext(), l.key, l.title, l.aloud);
         l.voice = new ReadVoice(l.reader, aloudPlaces::place);
         return l;
@@ -919,82 +878,40 @@ public class ReadAlongActivity extends ThemedActivity {
         BookDocuments.Folder folder = BookDocuments.folder(documents);
         List<BookDocuments.Document> audio = folder.audio();
         if (audio.isEmpty()) throw new BookDocuments.NoAudioException(l.folder);
-        List<String> byName = folder.names();
-        l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, byName);
+        l.key = BookDocuments.positionKey(getApplicationContext(), tree, prefs, folder.names());
         l.voice = new SoundVoice(player, l.key, () -> l.map, () -> l.sentences);
-
-        BookPlaces.retryText(getApplicationContext(), prefs, l.key);
-        List<FolderCopy.Document> listed = DocumentFolder.listed(documents);
-        TextCopy.Found found = AddedText.textCopy(this, l.key, new DocumentFolder(cr, tree, byName, folder.text())).look(listed);
-        File added = found.look() == TextCopy.Look.INSIDE || found.look() == TextCopy.Look.OWN ? AddedText.of(this, l.key) : null;
-        if (added != null) {
-            try (InputStream in = new FileInputStream(added)) {
-                l.book = FolderText.open(in, added.getName());
-                l.sentences = Sentences.of(l.book);
-                l.added = true;
-            } catch (IOException | RuntimeException e) {   // the sound opens without it
-                Log.w(TAG, "added text: " + Trace.of(e));
-            }
-        }
-        if (l.added) Log.d(TAG, "the text was added by the reader");
-        else if (folder.text() != null) {
-            String id = folder.text().id();
-            FolderText.Result text = FolderText.read(() -> cr.openInputStream(BookDocuments.document(tree, id)), folder.text().name());
-            l.folderText = text.state();
-            l.book = text.book();
-            l.sentences = text.sentences();
-            if (l.book == null) {
-                Log.w(TAG, "text of the folder: " + Trace.of(text.error()));
-                // The line of the status gives way to the progress of the recognition: said once as a message too
-                l.note = l.syncWarning = getString(text.state() == FolderText.State.BROKEN ? R.string.text_broken : R.string.text_unread);
-            }
-        } else if (!SpeechModel.supported(this)) {
-            l.note = getString(R.string.no_text);
-        }
-
-        l.textPrint = TextChange.print(l.book);
-        if (l.book != null) {
-            l.note = l.syncWarning.isEmpty() ? getString(R.string.no_sync) : l.syncWarning;
-        }
-        l.names = folder.names();
-        l.sizes = folder.sizes();
         l.audio = BookDocuments.uris(tree, audio);
-        l.documents = new DocumentFolder(cr, tree, l.names, folder.text());
-        if (l.added && found.look() == TextCopy.Look.OWN) l.documents.own(found.copy());
-        l.toCopy = l.added && found.look() == TextCopy.Look.INSIDE;
+        l.documents = new DocumentFolder(cr, tree, folder.names(), folder.text());
+        BookPlaces.retryText(getApplicationContext(), prefs, l.key);
+        l.open(folder, DocumentFolder.listed(documents), l.documents, getFilesDir(), getNoBackupFilesDir(), opening);
+        l.note = noteOf(l.told);
+        // The line of the status gives way to the progress of the recognition: said once as a message too
+        if (l.told.trouble()) l.syncWarning = l.note;
         try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
         catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
-        if (l.book != null) {
-            BookWords words = AddedText.words(l.book);
-            if (!words.english()) leaveOtherText(l, words);
-            else {
-                l.live = new LiveMap(words, l.folder, l.names, folder.sizes());
-                l.chapters = Chapters.words(words, l.book.toc);
-                l.liveFile = KeptFiles.map(getFilesDir(), l.key);
-                LiveMap live = l.live;
-                l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
-                        () -> new LiveMap(words, l.folder, l.names, live.sizes));
-                restore(l);
-                leaveOtherText(l.folderCopy);
-                if (l.folderCopy.takesHeard(live)) addHeard(l, words);
-                // Nothing can be added to it here, but a map that is there already serves this phone too
-                if (!SpeechModel.supported(this) && l.live.snapshot().size() == 0) l.noMap();
-            }
-        }
-        if (folder.text() == null && added == null) leaveOtherText(l, new BookWords(List.of()));
-        if (l.book == null && (l.folderText == null || l.folderText.writesDown()) && SpeechModel.supported(this)) {
-            l.heard = new HeardText(l.folder, l.names, folder.sizes());
-            l.liveFile = KeptFiles.heard(getFilesDir(), l.key);
-            HeardText heard = l.heard;
-            l.folderCopy = new FolderCopy(l.documents, l.liveFile, getNoBackupFilesDir(),
-                    () -> new HeardText(l.folder, l.names, heard.sizes));
-            restore(l);
-            put(l, assemble(l));
-        }
-        String bookTitle = l.book == null ? "" : l.book.title;
-        l.title = bookTitle == null || bookTitle.isBlank() ? l.folder : bookTitle;
         return l;
     }
+
+    private String noteOf(OpenedBook.Note told) {
+        return switch (told) {
+            case NONE -> "";
+            case NO_SYNC -> getString(R.string.no_sync);
+            case NO_TEXT -> getString(R.string.no_text);
+            case BROKEN -> getString(R.string.text_broken);
+            case UNREAD -> getString(R.string.text_unread);
+        };
+    }
+
+    private final OpenedBook.App opening = new OpenedBook.App() {
+        @Override public boolean recognizes() { return SpeechModel.supported(ReadAlongActivity.this); }
+        @Override public HeardBook.Labels labels() { return heardLabels(); }
+        @Override public void restore(FolderCopy copy, Listened<?> sound) throws IOException { MapMaker.restore(copy, sound); }
+        @Override public void leaveOtherText(FolderCopy copy) throws IOException { MapMaker.leaveOtherText(copy); }
+        @Override public void log(String what, Exception error) {
+            if (error == null) Log.d(TAG, what);
+            else Log.w(TAG, what + ": " + Trace.of(error));
+        }
+    };
 
     /** After the book is shown: it does not wait for the folder to take the file. */
     private void copyText(Loaded l) {
@@ -1016,40 +933,6 @@ public class ReadAlongActivity extends ThemedActivity {
                 });
             }
         });
-    }
-
-    /** The map of the text the book had before is not kept as its map any more. words: of the text now, empty if there is none. */
-    private void leaveOtherText(Loaded l, BookWords words) {
-        long[] sizes = l.sizes;
-        Context app = getApplicationContext();
-        leaveOtherText(new FolderCopy(l.documents, KeptFiles.map(app.getFilesDir(), l.key), app.getNoBackupFilesDir(),
-                () -> new LiveMap(words, l.folder, l.names, sizes)));
-    }
-
-    private static void leaveOtherText(FolderCopy map) {
-        try { MapMaker.leaveOtherText(map); }
-        catch (IOException e) { Log.w(TAG, "map of the earlier text: " + Trace.of(e)); }
-    }
-
-    /** What was heard before the text came is found in it at once. */
-    private void addHeard(Loaded l, BookWords words) {
-        HeardText heard = new HeardText(l.folder, l.names, l.sizes);
-        File file = KeptFiles.heard(getFilesDir(), l.key);
-        try {
-            MapMaker.restore(new FolderCopy(l.documents, file, getNoBackupFilesDir(), () -> new HeardText(l.folder, l.names, l.sizes)), heard);
-            LiveMap map = TextChange.withHeard(l.live, heard, new LiveMap(words, l.folder, l.names, l.sizes));
-            if (map != l.live) {
-                Log.d(TAG, "words heard before: " + map.snapshot().size() + " of " + heard.wordCount() + " found in the text");
-                l.live = map;
-                synchronized (FolderCopy.lock(l.liveFile)) { KeptFiles.write(map, l.liveFile, getNoBackupFilesDir()); }
-            }
-            l.folderCopy.heardTaken();
-        } catch (IOException e) { Log.w(TAG, "words heard before: " + Trace.of(e)); }
-    }
-
-    private static void restore(Loaded l) {
-        try { MapMaker.restore(l.folderCopy, l.sound()); }
-        catch (IOException e) { Log.w(TAG, "saved map: " + Trace.of(e)); }
     }
 
     /** The book goes away: the card must not bring it back with its Continue. */
@@ -1327,20 +1210,12 @@ public class ReadAlongActivity extends ThemedActivity {
 
     // ---------------------------------------------------------------- the text made of the sound
 
-    private record Assembled(HeardBook text, Sentences sentences) {}
     /** Made on the worker, waits for a quiet moment. */
-    private Assembled next;
+    private OpenedBook.Assembled next;
     private boolean scrolling;
     private final RemakePace remake = new RemakePace();
     private final TextCover textCover = new TextCover();
     private final WayBack wayBack = new WayBack();
-
-    private Assembled assemble(Loaded l) {
-        long[] durations = new long[l.names.size()];
-        for (int i = 0; i < durations.length; i++) durations[i] = l.heard.duration(i);
-        HeardBook text = HeardBook.of(l.folder, l.names, durations, l.heard.snapshot(), heardLabels());
-        return new Assembled(text, Sentences.of(text.book));
-    }
 
     private HeardBook.Labels heardLabels() {
         return new HeardBook.Labels() {
@@ -1352,19 +1227,12 @@ public class ReadAlongActivity extends ThemedActivity {
         };
     }
 
-    private static void put(Loaded l, Assembled made) {
-        l.heardBook = made.text;
-        l.book = made.text.book;
-        l.map = made.text.map;
-        l.sentences = made.sentences;
-    }
-
     /** Called every tick. */
     private void growText() {
         Loaded l = loaded;
         if (l == null || l.heard == null || !bookReady()) return;
         if (next != null && calm()) {
-            Assembled made = next;
+            OpenedBook.Assembled made = next;
             next = null;
             replaceText(l, made);
         }
@@ -1374,13 +1242,13 @@ public class ReadAlongActivity extends ThemedActivity {
         remake.began();
         ASSEMBLER.execute(() -> {
             long t = android.os.SystemClock.elapsedRealtime();
-            Assembled made = null;
+            OpenedBook.Assembled made = null;
             try {
-                made = assemble(l);
+                made = l.assemble(heardLabels());
             } catch (RuntimeException e) {
                 Log.e(TAG, "assembly: " + Trace.of(e));
             }
-            Assembled result = made;
+            OpenedBook.Assembled result = made;
             main.post(() -> {
                 if (loaded != l) {
                     remake.dropped();
@@ -1407,8 +1275,8 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     /** The numbers of the blocks change, what is on the screen stays where it is: all places go over by their time. */
-    private void replaceText(Loaded l, Assembled made) {
-        HeardBook old = l.heardBook, text = made.text;
+    private void replaceText(Loaded l, OpenedBook.Assembled made) {
+        HeardBook old = l.heardBook, text = made.text();
         int first = list.getFirstVisiblePosition(), anchor = -1;
         for (int i = 0; i < list.getChildCount(); i++) {
             if (old.gapOf(first + i) != null) continue;
@@ -1420,8 +1288,8 @@ public class ReadAlongActivity extends ThemedActivity {
         Position moved = text.move(old, new Position(anchor, 0));
         int block = moved.block;
         awaited.move(p -> text.move(old, p));
-        if (current >= 0) current = made.sentences.indexOf(text.move(old, l.sentences.start(current)));
-        if (place >= 0) place = made.sentences.indexOf(text.move(old, l.sentences.start(place)));
+        if (current >= 0) current = made.sentences().indexOf(text.move(old, l.sentences.start(current)));
+        if (place >= 0) place = made.sentences().indexOf(text.move(old, l.sentences.start(place)));
         if (heardBlock >= 0) {
             Position heard = text.move(old, new Position(heardBlock, heardStart));
             heardBlock = heard.block;
@@ -1429,7 +1297,7 @@ public class ReadAlongActivity extends ThemedActivity {
             heardStart = heard.offset;
         }
         attach(null);
-        put(l, made);
+        l.put(made);
         chapterBlock = KEEP;
         if (row != null) top -= above(moved);
         tape.notifyDataSetChanged();
@@ -1632,7 +1500,7 @@ public class ReadAlongActivity extends ThemedActivity {
             @Override public void forget() {
                 l.documents.own(null);   // the folder has not the text the book was read with any more
                 BookPlaces.textChosen(prefs, l.key);
-                leaveOtherText(l, new BookWords(List.of()));
+                l.leaveText(l.documents, app.getFilesDir(), app.getNoBackupFilesDir(), opening);
                 AddedText.removeMap(app, l.key);
             }
 

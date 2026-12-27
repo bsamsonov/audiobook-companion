@@ -6,7 +6,6 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 
-import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.Books;
 
 import java.io.File;
@@ -15,8 +14,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.List;
 
 /** The text of a book chosen later for a folder with audio only: a copy inside the app, one folder for each book. */
 final class AddedText extends AddedFile {
@@ -66,12 +63,6 @@ final class AddedText extends AddedFile {
         }
         heard.into(live);
         return belongs(heard, live) ? live : null;
-    }
-
-    static BookWords words(Book book) {
-        List<String> texts = new ArrayList<>();
-        for (var block : book.blocks) texts.add(block.text);
-        return new BookWords(texts);
     }
 
     /** Leaves a sign that a text is being added to this book; it goes away when {@link #add} ends, in whatever way. */
