@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -26,7 +27,7 @@ final class PlaceKeeperAndroidTest {
 
     private static final class Folder implements FolderCopy.Folder {
         final Map<String, byte[]> files = new LinkedHashMap<>();
-        boolean silent;
+        boolean silent, readOnly;
 
         Folder() { for (String name : NAMES) files.put(name, new byte[1]); }
 
@@ -37,14 +38,18 @@ final class PlaceKeeperAndroidTest {
             return all;
         }
         @Override public byte[] read(String id) { return files.get(id); }
-        @Override public String create(String name, String mime) {
+        @Override public String create(String name, String mime) throws IOException {
+            if (readOnly) throw new IOException("read only");
             files.put(name, new byte[0]);
             return name;
         }
-        @Override public void write(String id, byte[] bytes) { files.put(id, bytes); }
+        @Override public void write(String id, byte[] bytes) throws IOException {
+            if (readOnly) throw new IOException("read only");
+            files.put(id, bytes);
+        }
         @Override public String rename(String id, String name) { throw new AssertionError(); }
         @Override public void delete(String id) { files.remove(id); }
-        @Override public boolean writable() { return true; }
+        @Override public boolean writable() { return !readOnly; }
 
         /** "file:ms" in the folder, "none" without the file. */
         String place() throws IOException {
@@ -64,10 +69,11 @@ final class PlaceKeeperAndroidTest {
     /** The phone: the voice, the screen and the clock. */
     private static final class World implements PlaceKeeper.Voice, PlaceKeeper.Screen, PlaceKeeper.Outside {
         private record Later(Runnable task, long at) {}
+        private record Task(String key, Runnable run) {}
 
         final Map<String, Object> saved = new HashMap<>();
         final SharedPreferences prefs = prefs(saved);
-        final Queue<Runnable> tasks = new ArrayDeque<>();
+        final Queue<Task> tasks = new ArrayDeque<>();
         final List<Later> later = new ArrayList<>();
         final List<String> said = new ArrayList<>(), errors = new ArrayList<>();
         final Folder folder = new Folder(), other = new Folder();
@@ -97,9 +103,13 @@ final class PlaceKeeperAndroidTest {
         @Override public void moveTo(int file, long ms) {
             this.file = file;
             this.ms = ms;
+            jumps++;
             said.add("moved " + file + ":" + ms);
         }
-        @Override public void save() { BookPlaces.save(prefs, key, file, ms, NAMES); }
+        @Override public void save() {
+            if (key == null) throw new AssertionError("no book in the player");
+            BookPlaces.save(prefs, key, file, ms, NAMES);
+        }
 
         // The screen
         @Override public boolean ready() { return !card; }
@@ -109,18 +119,27 @@ final class PlaceKeeperAndroidTest {
         int lists;
 
         // The clock and the worker
-        @Override public void queue(String key, Runnable task) { tasks.add(task); }
+        @Override public void queue(String key, Runnable task) { tasks.add(new Task(key, task)); }
         @Override public void later(Runnable task, long ms) { later.add(new Later(task, time + ms)); }
         @Override public void cancel(Runnable task) { later.removeIf(l -> l.task == task); }
         @Override public void note(String what) {}
         @Override public void failed(String what, Exception e) { errors.add(what); }
+
+        /** The books whose tasks wait for the worker. */
+        List<String> waiting() { return tasks.stream().map(Task::key).toList(); }
+
+        /** The worker finishes, but the main thread has not come to what it hands over. */
+        World read() {
+            while (!tasks.isEmpty()) tasks.remove().run.run();
+            return this;
+        }
 
         /** The worker finishes, and what it hands over is done. */
         World work() { return pass(0); }
 
         World pass(long ms) {
             for (long until = time + ms; ; ) {
-                while (!tasks.isEmpty()) tasks.remove().run();
+                read();
                 Later next = null;
                 for (Later l : later) if (l.at <= until && (next == null || l.at < next.at)) next = l;
                 if (next == null) {
@@ -156,6 +175,15 @@ final class PlaceKeeperAndroidTest {
             return this;
         }
 
+        /** The reader moves the book that stands, without listening to it. */
+        World jump(int file, long ms) {
+            this.file = file;
+            this.ms = ms;
+            jumps++;
+            listener.changed();
+            return this;
+        }
+
         World at(int file, long ms) {
             boolean next = file != this.file;
             this.file = file;
@@ -181,6 +209,8 @@ final class PlaceKeeperAndroidTest {
         writes();
         otherBook();
         takes();
+        takesUnlessListenedHere();
+        notWritten();
         waitsForTheCard();
         forgets();
         fails();
@@ -217,6 +247,12 @@ final class PlaceKeeperAndroidTest {
         eq("1:30000", folder.place());
         eq(0, w.later.size());
 
+        // The voice tells of something else than the next file: nothing to write
+        w.play();
+        w.listener.changed();
+        eq(List.of(), w.waiting());
+        w.pause().pass(5000);
+
         // The screen goes away: at once; and so at a pause without a screen
         w.ms = 30_000;
         w.play().at(1, 50_000);
@@ -226,6 +262,32 @@ final class PlaceKeeperAndroidTest {
         w.at(1, 70_000).pause().work();
         eq("1:70000", folder.place());
         eq("", w.said());
+
+        // A pause, and the screen goes away before its five seconds are over: written once
+        w.screen().play().at(1, 80_000).pause();
+        w.keeper.hide(w);
+        eq(List.of("book"), w.waiting());
+        w.work();
+        eq("1:80000", folder.place());
+        eq(0, w.later.size());
+
+        // Moved while it stands, and not saved yet: found when the folder is looked at
+        w.screen().jump(1, 95_000);
+        w.keeper.check();
+        w.work();
+        eq("1:95000", folder.place());
+        eq("", w.said());
+
+        // The player has lost the book: its clock stops, and the player has nothing to save
+        w.play();
+        w.key = null;
+        w.listener.changed();
+        eq(0, w.later.size());
+        w.keeper.hide(w);
+        w.work();
+        eq("1:95000", folder.place());
+        w.key = "book";
+        w.pause();
 
         // The next screen came before this one went away: the keeper stays with it
         w.screen();
@@ -241,20 +303,59 @@ final class PlaceKeeperAndroidTest {
     private static void otherBook() throws IOException {
         for (boolean aloud : new boolean[]{false, true}) {
             World w = new World();
-            w.open("book", w.folder).screen().play().at(1, 40_000);
-            if (aloud) {
-                w.keeper.leave();
-                w.work();
-            } else {
-                w.keeper.open("other", NAMES, w.other, null);
-                w.work();
-            }
+            BookPlaces.save(w.prefs, "other", 1, 20_000, NAMES);
+            w.open("book", w.folder).screen().play().at(1, 2000).work();
+            w.ms = 40_000;
+            leave(w, aloud);
+            eq(List.of("book"), w.waiting());
+            w.work();
             eq("1:40000", w.folder.place());
             eq(0, w.later.size());
-            w.at(1, 50_000).pause().pass(20 * MINUTE);   // the voice still tells of it
+            // The voice still tells of it
+            w.at(2, 50_000);
+            eq(0, w.later.size());
+            w.pause().pass(20 * MINUTE);
             eq("1:40000", w.folder.place());
             eq("none", w.other.place());
+
+            // Its pause is not one of the next book
+            w = new World();
+            w.open("book", w.folder).screen().play().at(1, 40_000).pause();
+            leave(w, aloud);
+            w.work();
+            eq(0, w.later.size());
+
+            // The voice goes from one to the other without a stop between them
+            w = new World();
+            w.open("book", w.folder).screen().play().at(1, 40_000);
+            leave(w, aloud);
+            if (aloud) w.keeper.open("other", NAMES, w.other, null);
+            w.key = "other";
+            w.at(0, 1000).at(0, 6 * MINUTE).pass(5 * MINUTE);
+            eq("0:" + 6 * MINUTE, w.other.place());
+
+            // What was heard of it does not count for the next one: that was listened to elsewhere, and the place is taken
+            w = new World();
+            BookPlaces.save(w.prefs, "other", 1, 20_000, NAMES);
+            w.other.elsewhere(2, 5000);
+            w.open("book", w.folder).screen().play().at(1, 40_000);
+            if (aloud) w.keeper.leave();
+            w.keeper.open("other", NAMES, w.other, FolderPlace.look(w.other, BookPlaces.shared(w.prefs, "other")));
+            eq(new BookPlaces.Place(2, 5000), BookPlaces.read(w.prefs, "other", NAMES));
+            eq("taken 2:5000", w.said());   // and the voice, still with the first book, is not moved
         }
+        // Nothing is open: nobody asks
+        World w = new World();
+        w.open("book", w.folder).screen();
+        w.keeper.leave();
+        w.work();
+        w.keeper.check();
+        eq(List.of(), w.waiting());
+    }
+
+    private static void leave(World w, boolean aloud) {
+        if (aloud) w.keeper.leave();
+        else w.keeper.open("other", NAMES, w.other, null);
     }
 
     /** The book was listened to on another phone. */
@@ -266,8 +367,12 @@ final class PlaceKeeperAndroidTest {
         eq("1:60000", w.file + ":" + w.ms);
         eq("", w.said());
 
-        // While it is open here
+        // Between that and the screen
+        w.folder.elsewhere(1, 90_000);
         w.screen();
+        eq("moved 1:90000, taken 1:90000", w.said());
+
+        // While it is open here
         w.folder.elsewhere(2, 5000);
         w.keeper.check();
         w.work();
@@ -276,6 +381,22 @@ final class PlaceKeeperAndroidTest {
         w.keeper.check();
         w.work();
         eq("", w.said());
+
+        // Opened again while the voice has it: only as above, when the voice stands
+        w.folder.elsewhere(1, 8000);
+        w.keeper.open("book", NAMES, w.folder, FolderPlace.look(w.folder, BookPlaces.shared(w.prefs, "book")));
+        eq("", w.said());
+        eq(new BookPlaces.Place(2, 5000), BookPlaces.read(w.prefs, "book", NAMES));
+        w.keeper.check();
+        int lists = w.lists;
+        // What was asked for before is of the earlier opening
+        w.keeper.open("book", NAMES, w.folder, null);
+        w.work();
+        eq("", w.said());
+        eq(lists, w.lists);
+        w.keeper.check();
+        w.work();
+        eq("moved 1:8000, taken 1:8000", w.said());
 
         // Not from under a playing voice, nor after a jump of the reader
         w.folder.elsewhere(0, 7000);
@@ -290,11 +411,17 @@ final class PlaceKeeperAndroidTest {
         w.jumps++;
         w.work();
         eq("", w.said());
+        w.keeper.check();
+        w.read().jumps++;   // the folder is read, but the answer has not come
+        w.work();
+        eq("", w.said());
         // Nor for a book that is not open any more
         w.keeper.check();
+        lists = w.lists;
         w.key = "other";
         w.work();
         eq("", w.said());
+        eq(lists, w.lists);
         // Without a screen nobody asks
         w = new World();
         w.open("book", w.folder);
@@ -306,6 +433,76 @@ final class PlaceKeeperAndroidTest {
         w.folder.elsewhere(2, 5000);
         w.pause().pass(5000);
         eq("1:30000", w.folder.place());
+        eq("", w.said());
+    }
+
+    /** The place of another phone is written over only after listening here, and a jump is not that. */
+    private static void takesUnlessListenedHere() throws IOException {
+        // Written since: what was heard before does not count any more
+        World w = new World();
+        w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
+        eq("1:40000", w.folder.place());
+        w.folder.elsewhere(2, 5000);
+        w.keeper.check();
+        w.work();
+        eq("moved 2:5000, taken 2:5000", w.said());
+
+        // Play and a pause at the same place, then a jump
+        w.play().pause().pass(5000);
+        w.jump(1, 9000);
+        w.folder.elsewhere(0, 7000);
+        w.keeper.check();
+        w.work();
+        eq("moved 0:7000, taken 0:7000", w.said());
+
+        // The screen goes away: the place of the other phone stays in the folder for the next look
+        w.jump(1, 9000);
+        w.folder.elsewhere(2, 8000);
+        w.keeper.hide(w);
+        w.work();
+        eq("2:8000", w.folder.place());
+        w.screen();
+        eq("moved 2:8000, taken 2:8000", w.said());
+
+        // Listened to, but back at the beginning, which is no place to keep: once the other one is taken, that listening is over
+        w = new World();
+        w.open("book", w.folder).screen().play().at(0, 5000).pause().jump(0, 0);
+        w.folder.elsewhere(2, 5000);
+        w.keeper.check();
+        w.work();
+        eq("moved 2:5000, taken 2:5000", w.said());
+        w.jump(1, 9000);
+        w.folder.elsewhere(0, 7000);
+        w.keeper.check();
+        w.work();
+        eq("moved 0:7000, taken 0:7000", w.said());
+
+        // The beginning is taken too: a file that comes before it later does not become the place
+        w = new World();
+        w.folder.elsewhere(0, 0);
+        w.open("book", w.folder);
+        eq(new BookPlaces.Place(1, 0), BookPlaces.read(w.prefs, "book", List.of("00.mp3", "01.mp3", "02.mp3", "03.mp3")));
+    }
+
+    /** A folder that cannot be written to, and a file of a newer version. */
+    private static void notWritten() throws IOException {
+        World w = new World();
+        w.folder.readOnly = true;
+        w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
+        eq("none", w.folder.place());
+        eq(List.of(), w.errors);
+        eq(new BookPlaces.Place(1, 40_000), BookPlaces.read(w.prefs, "book", NAMES));
+
+        w = new World();
+        byte[] newer = "#place\t2\nsomething\n".getBytes(StandardCharsets.UTF_8);
+        w.folder.files.put(FolderPlace.NAME, newer);
+        w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
+        eq(true, w.folder.files.get(FolderPlace.NAME) == newer);
+        int lists = w.lists;
+        w.keeper.check();
+        w.work();
+        eq(true, w.folder.files.get(FolderPlace.NAME) == newer);
+        eq(lists + 1, w.lists);   // looked at once: there is nothing to write
         eq("", w.said());
     }
 
@@ -326,6 +523,30 @@ final class PlaceKeeperAndroidTest {
         eq(lists + 1, w.lists);
         w.keeper.ready();
         eq("", w.said());
+        eq(lists + 1, w.lists);
+        // The folder is asked again, and the card is closed before it answers: the earlier answer is old
+        w.folder.elsewhere(1, 5000);
+        w.card = true;
+        w.keeper.check();
+        w.work();
+        w.folder.elsewhere(0, 9000);
+        w.keeper.check();
+        w.card = false;
+        w.keeper.ready();
+        eq("", w.said());
+        w.work();
+        eq("moved 0:9000, taken 0:9000", w.said());
+        // A pause for a word: the place is written, the screen is left alone
+        w.play().at(0, 20_000).pause();
+        w.card = true;
+        lists = w.lists;
+        w.pass(5000);
+        eq("0:20000", w.folder.place());
+        eq(lists, w.lists);
+        w.card = false;
+        w.play().at(0, 30_000).pause().pass(5000);
+        eq("0:30000", w.folder.place());
+        eq(lists + 1, w.lists);
         // Another book came meanwhile
         w.folder.elsewhere(1, 5000);
         w.card = true;
@@ -347,6 +568,47 @@ final class PlaceKeeperAndroidTest {
         w.work();
         eq("moved 0:0, forgotten", w.said());
         eq(new BookPlaces.Place(0, 0), BookPlaces.read(w.prefs, "book", NAMES));
+
+        // The same for a place that was taken from another phone
+        w = new World();
+        w.folder.elsewhere(1, 60_000);
+        w.open("book", w.folder).screen();
+        w.folder.delete(FolderPlace.NAME);
+        w.keeper.check();
+        w.work();
+        eq("moved 0:0, forgotten", w.said());
+
+        // While another book was open: the voice, still with that one, is not moved
+        w = new World();
+        w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
+        w.open("other", w.other).work();
+        w.folder.delete(FolderPlace.NAME);
+        w.open("book", w.folder);
+        eq("forgotten", w.said());
+        eq("0:0", w.file + ":" + w.ms);
+
+        // At the beginning already: nothing to tell
+        w = new World();
+        w.open("book", w.folder).screen().play().at(1, 40_000).work().at(0, 0).pause().pass(5000);
+        eq("0:0", w.folder.place());
+        w.folder.delete(FolderPlace.NAME);
+        w.keeper.check();
+        w.work();
+        eq("", w.said());
+
+        // What was heard before it was deleted is over: after a jump the place of another phone is taken
+        w = new World();
+        w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
+        w.play().at(1, 50_000).pause().jump(1, 40_000);
+        w.folder.delete(FolderPlace.NAME);
+        w.keeper.check();
+        w.work();
+        eq("moved 0:0, forgotten", w.said());
+        w.jump(1, 9000);
+        w.folder.elsewhere(2, 5000);
+        w.keeper.check();
+        w.work();
+        eq("moved 2:5000, taken 2:5000", w.said());
     }
 
     /** The folder does not answer: the place stays on the phone and is written the next time. */
