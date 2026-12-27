@@ -209,10 +209,11 @@ if [ "${1:-}" = "screen" ]; then
         esac
     done
     link_resources build/screen build/screen/app.apk -A test-screen/assets
-    find "${SOURCES[@]}" build/screen/gen -name '*.java' > build/screen/sources.list
+    # The voice of the tests stands in the place of the class Aloud of the app, with the speech library and without it
+    find "${SOURCES[@]}" build/screen/gen test-screen/voice -name '*.java' ! -path "$ALOUD_SRC/*/Aloud.java" > build/screen/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/screen/classes @build/screen/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "build/screen/classes:build/screen/libs/*:$PLATFORM" -d build/screen/tests \
-        $(find test-screen -name '*.java')
+        $(find test-screen -name '*.java' ! -path 'test-screen/voice/*')
     printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\nandroid_custom_package=io.github.bsamsonov.audiobookcompanion\n' \
         "$PWD/build/screen/app.apk" "$PWD/$([ -f build/screen/AndroidManifest.xml ] && echo build/screen/)AndroidManifest.xml" \
         > build/screen/tests/com/android/tools/test_config.properties

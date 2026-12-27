@@ -26,6 +26,19 @@ final class TestFolders extends DocumentsProvider {
     private static final String TOP = "top";
 
     private File top;
+    /** The storage lets nothing be written and says so in the flags of the documents. */
+    static boolean readOnly;
+    /** The flags promise writing, and it fails all the same, with this kind of error: a FileNotFoundException or a SecurityException. */
+    static Class<? extends Exception> writeError;
+    /** How many times a document was asked to be written or made and was refused. */
+    static int refused;
+
+    private static void allowWriting() throws FileNotFoundException {
+        if (!readOnly && writeError == null) return;
+        refused++;
+        if (writeError == SecurityException.class) throw new SecurityException("not allowed to write");
+        throw new FileNotFoundException("cannot write");
+    }
 
     /** Robolectric asks for a table without a Bundle, which Android and its DocumentsProvider do no more. */
     public static final class Door extends ContentProvider {
@@ -55,6 +68,9 @@ final class TestFolders extends DocumentsProvider {
         info.readPermission = info.writePermission = android.Manifest.permission.MANAGE_DOCUMENTS;
         TestFolders made = Robolectric.buildContentProvider(Door.class).create(info).get().folders;
         made.top = top;
+        readOnly = false;
+        writeError = null;
+        refused = 0;
         return made;
     }
 
@@ -80,7 +96,7 @@ final class TestFolders extends DocumentsProvider {
                 case Document.COLUMN_MIME_TYPE -> type(f);
                 case Document.COLUMN_SIZE -> f.length();
                 case Document.COLUMN_LAST_MODIFIED -> f.lastModified();
-                case Document.COLUMN_FLAGS -> f.isDirectory() ? Document.FLAG_DIR_SUPPORTS_CREATE
+                case Document.COLUMN_FLAGS -> readOnly ? 0 : f.isDirectory() ? Document.FLAG_DIR_SUPPORTS_CREATE
                         : Document.FLAG_SUPPORTS_WRITE | Document.FLAG_SUPPORTS_DELETE | Document.FLAG_SUPPORTS_RENAME;
                 default -> null;
             });
@@ -118,10 +134,12 @@ final class TestFolders extends DocumentsProvider {
     }
 
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal cancel) throws FileNotFoundException {
+        if (mode.contains("w")) allowWriting();
         return ParcelFileDescriptor.open(existing(id), ParcelFileDescriptor.parseMode(mode));
     }
 
     @Override public String createDocument(String parent, String mime, String name) throws FileNotFoundException {
+        allowWriting();
         File f = new File(existing(parent), name);
         try {
             if (!(mime.equals(Document.MIME_TYPE_DIR) ? f.mkdir() : f.createNewFile())) throw new FileNotFoundException("already there: " + name);

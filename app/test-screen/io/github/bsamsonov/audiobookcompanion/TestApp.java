@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Dialog;
 import android.app.Notification;
 import android.content.Context;
 import android.content.Intent;
@@ -25,6 +26,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.android.controller.ServiceController;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowMediaPlayer;
 import org.robolectric.shadows.ShadowMessageQueue;
 import org.robolectric.shadows.util.DataSource;
@@ -123,7 +125,10 @@ final class TestApp {
         ((ShadowMessageQueue) Shadow.extract(Looper.getMainLooper().getQueue())).reset();   // nothing asked for later comes
         screen = null;
         service = null;
+        ShadowDialog.reset();
+        boolean voice = Aloud.onPhone;   // the phone, not the process, has it
         TestProcess.startAnew();
+        Aloud.onPhone = voice;
     }
 
     /** The screen is gone for good, the player stays. */
@@ -281,6 +286,80 @@ final class TestApp {
         settle();
     }
 
+    /** A finger on a row of a list, the contents or the books, whose own text is not what takes the press. */
+    void choose(String text) {
+        View v = find(one -> says(one, text) && row(one) != null);
+        if (v == null) throw new AssertionError("no row \"" + text + "\" among " + shown());
+        View row = row(v);
+        if (row.getParent() instanceof ListView list && !row.hasOnClickListeners()) {
+            int at = list.getPositionForView(row);
+            list.performItemClick(row, at, list.getItemIdAtPosition(at));
+        } else row.performClick();
+        settle();
+    }
+
+    /** The one that takes a press on this view. */
+    private static View row(View v) {
+        while (v != null && !v.hasOnClickListeners() && !(v.getParent() instanceof ListView)) v = v.getParent() instanceof View up ? up : null;
+        return v;
+    }
+
+    private ListView text() {
+        ListView list = (ListView) collectScreen().stream().filter(v -> v instanceof ListView && v.isShown()).findFirst().orElse(null);
+        if (list == null) throw new AssertionError("no text of a book among " + shown());
+        return list;
+    }
+
+    private Collection<View> collectScreen() {
+        List<View> views = new ArrayList<>();
+        collect(activity().getWindow().getDecorView(), views);
+        return views;
+    }
+
+    /** A finger drags the text of the book up by so many of its heights, a half at a time, and rests before it leaves. */
+    void scroll(float heights) {
+        ListView list = text();
+        int[] at = new int[2];
+        list.getLocationInWindow(at);
+        float x = at[0] + list.getWidth() / 2f, from = at[1] + list.getHeight() * 0.8f;
+        for (float left = heights; left > 0; left -= 0.5f) {
+            float to = from - list.getHeight() * Math.min(left, 0.5f);
+            long down = SystemClock.uptimeMillis();
+            motion(down, MotionEvent.ACTION_DOWN, x, from);
+            for (int i = 1; i <= 10; i++) {
+                pass(50);
+                motion(down, MotionEvent.ACTION_MOVE, x, from + (to - from) * i / 10);
+            }
+            for (int i = 0; i < 5; i++) {
+                pass(50);
+                motion(down, MotionEvent.ACTION_MOVE, x, to);
+            }
+            motion(down, MotionEvent.ACTION_UP, x, to);
+            settle();
+        }
+        pass(500);
+    }
+
+    private void motion(long down, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        activity().dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    /** The text of the book from the line at the top of the screen on. */
+    String inSight() {
+        ListView list = text();
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (!(list.getChildAt(i) instanceof TextView row) || row.getLayout() == null) continue;
+            int y = list.getListPaddingTop() - row.getTop() - row.getTotalPaddingTop();
+            if (y >= row.getLayout().getHeight()) continue;
+            int from = y > 0 ? row.getLayout().getLineStart(row.getLayout().getLineForVertical(y)) : 0;
+            all.append(row.getText().toString().substring(from)).append('\n');
+        }
+        return all.toString();
+    }
+
     // ---------------------------------------------------------------- back
 
     /** The manifest of the app asks for the Back of Android 13; Robolectric does not pass it on. */
@@ -315,8 +394,11 @@ final class TestApp {
         }
     }
 
+    /** The window on top first, the contents or another dialog, then the screen. */
     private Collection<View> all() {
         List<View> views = new ArrayList<>();
+        Dialog top = ShadowDialog.getLatestDialog();
+        if (top != null && top.isShowing()) collect(top.getWindow().getDecorView(), views);
         collect(activity().getWindow().getDecorView(), views);
         return views;
     }
