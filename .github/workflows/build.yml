@@ -31,6 +31,7 @@ jobs:
         run: SPEECH_DIR=none app/build.sh api29
   screen:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:

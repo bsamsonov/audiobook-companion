@@ -109,7 +109,7 @@ fetch() { # file, SHA-256, address of its folder
         echo "Downloading $(basename "$1")"
         mkdir -p "$(dirname "$1")"
         new="$1.part"
-        curl -fsSL --retry 3 -o "$new" "$3/$(basename "$1")"
+        curl -fsSL --retry 3 --retry-max-time 300 -o "$new" "$3/$(basename "$1")"
     fi
     echo "$2  $new" | sha256sum -c --quiet - || { echo "Wrong SHA-256: $new. Delete the file and build again." >&2; exit 1; }
     [ "$new" = "$1" ] || mv "$new" "$1"
