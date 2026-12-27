@@ -15,7 +15,8 @@ It still has the package of the app, so the compiler does not close its insides.
 - **The place.** `SavedPlaces` — what is saved under the key of a book; `FolderPlace` — the file beside the book and who is right, the
   phone or the file; `PlayerPlace`, `PlayedSince`, `Relative` — the place while the voice plays.
 - **A book without audio.** `AloudBooks`, `AloudAbout`, `AloudText`, `AloudPlace` — the same for a book that is read aloud.
-- **The list.** `LibraryCatalog`, `LibraryFilter`, `BookState`, `SameBook`.
+- **The list.** `LibraryList` — what is shown while the folder is read; `KeptList` — the same from the disk, after a restart;
+  `LibraryCatalog`, `LibraryFilter`, `BookState`, `SameBook`.
 
 Not here: Android's documents and settings (`BookDocuments`, `DocumentFolder`, `BookPlaces`, `AloudShelf`), the player, who asks the
 folder and when (`PlaceKeeper`, `AloudKeeper`, `MapMaker`), the screen. Older tests are in `app/test`, new ones in `folder/test`.

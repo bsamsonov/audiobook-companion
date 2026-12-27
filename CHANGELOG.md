@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (2026-12-27)
 
-- **Books** has no grey band behind the clock at the top of the screen.
+- **Books opens much faster with many books without audio.** The first pages of a book tell its language now, not all of it. The books already known are there at once and can be opened while new ones are looked at, and the list of your last visit is on the screen at once, also after the app was closed.
 - **Reading aloud finds English books whose file names another language.** The words of the book decide now, so such a book is in **Books** too. A tap on a word opens the card in it, also when the book has audio.
+- **Books** has no grey band behind the clock at the top of the screen.
 
 ## 0.13.0 (2026-12-26)
 
