@@ -1,0 +1,427 @@
+# What the module shows to the app, written by "app/build.sh update-api". Do not edit.
+
+public class io.github.bsamsonov.listenreadfolder.AddedFile
+    public AddedFile()
+    public static void begin(java.io.File, java.io.File) throws java.io.IOException
+    public static boolean belongs(io.github.bsamsonov.listenreadheard.HeardText, io.github.bsamsonov.listenreadheard.LiveMap)
+    public static void copy(java.io.File, java.io.File, java.io.File) throws java.io.IOException
+    public static boolean interrupted(java.io.File, java.io.File)
+    public static boolean isBook(String)
+    public static java.io.File of(java.io.File)
+    public static void replace(java.io.File, java.io.File, String, java.io.File, Runnable) throws java.io.IOException
+    public static java.io.File unfinished(java.io.File, java.io.File)
+    public static io.github.bsamsonov.listenreadheard.BookWords words(io.github.bsamsonov.listenreadkit.text.Book)
+
+public record io.github.bsamsonov.listenreadfolder.AloudAbout(long modified, long size, boolean english, String title, String author)
+    public String line()
+    public static io.github.bsamsonov.listenreadfolder.AloudAbout of(io.github.bsamsonov.listenreadfolder.FolderText.Result, long, long) throws java.io.IOException
+    public static io.github.bsamsonov.listenreadfolder.AloudAbout quick(io.github.bsamsonov.listenreadfolder.FolderText.Source, String, long, long)
+    public static io.github.bsamsonov.listenreadfolder.AloudAbout remembered(Object, long, long, boolean)
+
+public final class io.github.bsamsonov.listenreadfolder.AloudBooks
+    public static java.util.List<io.github.bsamsonov.listenreadfolder.BookFiles.Document> of(java.util.List<io.github.bsamsonov.listenreadfolder.BookFiles.Document>, boolean)
+
+public record io.github.bsamsonov.listenreadfolder.AloudPlace(String stamp, int block, int offset, int place, int length, String words)
+    public static final String SAVED = ".place"
+    public static String baseName(String)
+    public byte[] bytes()
+    public static io.github.bsamsonov.listenreadfolder.AloudPlace.Choice choose(io.github.bsamsonov.listenreadfolder.AloudPlace, String, io.github.bsamsonov.listenreadfolder.AloudPlace.Found, boolean, boolean)
+    public static String fileName(String)
+    public io.github.bsamsonov.listenreadheard.Position in(io.github.bsamsonov.listenreadfolder.AloudText)
+    public String line()
+    public static io.github.bsamsonov.listenreadfolder.AloudPlace of(String, long, io.github.bsamsonov.listenreadfolder.AloudText, io.github.bsamsonov.listenreadheard.Position)
+    public static io.github.bsamsonov.listenreadfolder.AloudPlace ofLine(String)
+    public static io.github.bsamsonov.listenreadfolder.AloudPlace.Found parse(byte[])
+    public int percent()
+
+public enum io.github.bsamsonov.listenreadfolder.AloudPlace.Choice
+    NOTHING
+    WRITE
+    TAKE
+    FORGET
+
+public record io.github.bsamsonov.listenreadfolder.AloudPlace.Found(io.github.bsamsonov.listenreadfolder.AloudPlace copy, boolean foreign)
+
+public final class io.github.bsamsonov.listenreadfolder.AloudText
+    public final String text
+    public AloudText(io.github.bsamsonov.listenreadkit.text.Book)
+    public java.util.List<int[]> paragraphs()
+    public int place(io.github.bsamsonov.listenreadheard.Position)
+    public io.github.bsamsonov.listenreadheard.Position position(int)
+
+public class io.github.bsamsonov.listenreadfolder.BookFiles
+    public BookFiles()
+    public static boolean audio(io.github.bsamsonov.listenreadfolder.BookFiles.Document)
+    public static io.github.bsamsonov.listenreadfolder.BookFiles.Folder folder(java.util.List<io.github.bsamsonov.listenreadfolder.BookFiles.Document>)
+    public static io.github.bsamsonov.listenreadfolder.BookFiles.FolderKind folderKind(java.util.List<io.github.bsamsonov.listenreadfolder.BookFiles.Document>, java.util.function.Function<io.github.bsamsonov.listenreadfolder.BookFiles.Document, java.util.List<io.github.bsamsonov.listenreadfolder.BookFiles.Document>>, boolean)
+    public static int naturalOrder(String, String)
+    public static int textRank(io.github.bsamsonov.listenreadfolder.BookFiles.Document)
+
+public record io.github.bsamsonov.listenreadfolder.BookFiles.Document(String id, String name, String mime, long modified, long size)
+    public boolean directory()
+
+public record io.github.bsamsonov.listenreadfolder.BookFiles.Folder(java.util.List<io.github.bsamsonov.listenreadfolder.BookFiles.Document> audio, io.github.bsamsonov.listenreadfolder.BookFiles.Document text)
+    public java.util.List<String> names()
+    public long[] sizes()
+
+public enum io.github.bsamsonov.listenreadfolder.BookFiles.FolderKind
+    BOOK
+    LIBRARY
+    EMPTY
+
+public static final class io.github.bsamsonov.listenreadfolder.BookFiles.FolderLoadingException extends java.io.IOException
+    public FolderLoadingException()
+
+public static final class io.github.bsamsonov.listenreadfolder.BookFiles.MissingFolderException extends java.io.IOException
+    public MissingFolderException(Throwable)
+
+public static final class io.github.bsamsonov.listenreadfolder.BookFiles.NoAudioException extends java.io.IOException
+    public final String folder
+    public NoAudioException(String)
+
+public record io.github.bsamsonov.listenreadfolder.BookState(io.github.bsamsonov.listenreadfolder.BookState.Status status, boolean aloud, int percent, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Progress progress)
+    public static io.github.bsamsonov.listenreadfolder.BookState of(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity, java.util.Map<String, ?>)
+
+public enum io.github.bsamsonov.listenreadfolder.BookState.Status
+    CURRENT
+    OPENED
+    NEW
+
+public final class io.github.bsamsonov.listenreadfolder.FolderAnswers
+    public static boolean exists(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity, java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity>, io.github.bsamsonov.listenreadfolder.FolderAnswers.Question)
+    public static boolean missing(Throwable)
+
+public interface io.github.bsamsonov.listenreadfolder.FolderAnswers.Question
+    public abstract void ask(int) throws java.io.IOException
+
+public final class io.github.bsamsonov.listenreadfolder.FolderCalls
+    public FolderCalls()
+    public <T> T ask(Object, long, java.util.concurrent.Callable<T>) throws java.io.IOException
+
+public static final class io.github.bsamsonov.listenreadfolder.FolderCalls.NoAnswerException extends java.io.IOException
+
+public final class io.github.bsamsonov.listenreadfolder.FolderCopy
+    public FolderCopy(io.github.bsamsonov.listenreadfolder.FolderCopy.Folder, java.io.File, java.io.File, java.util.function.Supplier<io.github.bsamsonov.listenreadheard.Listened<?>>)
+    public static void clearMark(java.io.File, java.io.File)
+    public static void drop(java.io.File, java.io.File)
+    public void heardTaken() throws java.io.IOException
+    public void leaveOtherText() throws java.io.IOException
+    public static Object lock(java.io.File)
+    public static void migrateLocalFiles(java.io.File, java.io.File)
+    public static boolean ownName(String)
+    public void restore(io.github.bsamsonov.listenreadheard.Listened<?>) throws java.io.IOException
+    public boolean takesHeard(io.github.bsamsonov.listenreadheard.Listened<?>)
+
+public record io.github.bsamsonov.listenreadfolder.FolderCopy.Document(String id, String name, String mime, long modified, long size)
+    public io.github.bsamsonov.listenreadfolder.BookFiles.Document file()
+
+public interface io.github.bsamsonov.listenreadfolder.FolderCopy.Folder
+    public default boolean allAudio(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>)
+    public abstract String create(String, String) throws java.io.IOException
+    public abstract void delete(String) throws java.io.IOException
+    public default void fill(String, java.io.InputStream) throws java.io.IOException
+    public abstract java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document> list() throws java.io.IOException
+    public default java.io.InputStream open(String) throws java.io.IOException
+    public abstract byte[] read(String) throws java.io.IOException
+    public abstract String rename(String, String) throws java.io.IOException
+    public default boolean sameText(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>)
+    public default boolean whole(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>)
+    public abstract boolean writable() throws java.io.IOException
+    public abstract void write(String, byte[]) throws java.io.IOException
+
+public final class io.github.bsamsonov.listenreadfolder.FolderPlace
+    public static final String NOT_MET = ""
+    public static final long SAME_MS = 1000L
+    public static io.github.bsamsonov.listenreadfolder.FolderPlace.Choice choose(io.github.bsamsonov.listenreadfolder.FolderPlace.Local, io.github.bsamsonov.listenreadfolder.FolderPlace.Look, String, boolean, java.util.List<String>)
+    public static io.github.bsamsonov.listenreadfolder.FolderPlace.Look look(io.github.bsamsonov.listenreadfolder.FolderCopy.Folder, java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>, java.util.Map<String, Long>) throws java.io.IOException
+    public static io.github.bsamsonov.listenreadfolder.FolderPlace.Look look(io.github.bsamsonov.listenreadfolder.FolderCopy.Folder, java.util.Map<String, Long>) throws java.io.IOException
+    public static boolean same(io.github.bsamsonov.listenreadfolder.SavedPlaces.Place, io.github.bsamsonov.listenreadfolder.SavedPlaces.Place)
+    public static java.util.Map<String, Long> seen(String)
+    public static String text(java.util.Map<String, Long>)
+    public static void write(io.github.bsamsonov.listenreadfolder.FolderCopy.Folder, io.github.bsamsonov.listenreadfolder.FolderPlace.Found, io.github.bsamsonov.listenreadfolder.FolderPlace.Copy) throws java.io.IOException
+
+public enum io.github.bsamsonov.listenreadfolder.FolderPlace.Choice
+    NOTHING
+    WRITE
+    TAKE
+    FORGET
+
+public record io.github.bsamsonov.listenreadfolder.FolderPlace.Copy(java.util.Map<String, Long> seen, long time, int file, int count, long ms, String name)
+    public io.github.bsamsonov.listenreadfolder.SavedPlaces.Place in(java.util.List<String>)
+    public static io.github.bsamsonov.listenreadfolder.FolderPlace.Copy of(String, long, io.github.bsamsonov.listenreadfolder.SavedPlaces.Place, java.util.List<String>)
+
+public record io.github.bsamsonov.listenreadfolder.FolderPlace.Found(String document, io.github.bsamsonov.listenreadfolder.FolderPlace.Copy copy, boolean foreign)
+
+public record io.github.bsamsonov.listenreadfolder.FolderPlace.Local(boolean saved, io.github.bsamsonov.listenreadfolder.SavedPlaces.Place place, io.github.bsamsonov.listenreadfolder.FolderPlace.Shared shared, String met)
+
+public record io.github.bsamsonov.listenreadfolder.FolderPlace.Look(io.github.bsamsonov.listenreadfolder.FolderPlace.Found found, java.util.Set<String> listed, boolean writable, java.util.Map<String, Long> shared)
+
+public record io.github.bsamsonov.listenreadfolder.FolderPlace.Shared(java.util.Map<String, Long> seen, int file, int count, String name, long ms)
+
+public final class io.github.bsamsonov.listenreadfolder.FolderText
+    public static io.github.bsamsonov.listenreadfolder.FolderText.Shown metadata(io.github.bsamsonov.listenreadfolder.FolderText.Source, String)
+    public static io.github.bsamsonov.listenreadkit.text.Book open(java.io.InputStream, String) throws java.io.IOException
+    public static io.github.bsamsonov.listenreadfolder.FolderText.Result read(io.github.bsamsonov.listenreadfolder.FolderText.Source, String)
+
+public record io.github.bsamsonov.listenreadfolder.FolderText.Result(io.github.bsamsonov.listenreadfolder.FolderText.State state, io.github.bsamsonov.listenreadkit.text.Book book, io.github.bsamsonov.listenreadheard.Sentences sentences, Exception error)
+
+public record io.github.bsamsonov.listenreadfolder.FolderText.Shown(io.github.bsamsonov.listenreadfolder.FolderText.State state, io.github.bsamsonov.listenreadkit.text.Books.Metadata metadata, Exception error)
+
+public interface io.github.bsamsonov.listenreadfolder.FolderText.Source
+    public abstract java.io.InputStream open() throws java.io.IOException
+
+public enum io.github.bsamsonov.listenreadfolder.FolderText.State
+    READ
+    BROKEN
+    UNREAD
+    public boolean writesDown()
+
+public final class io.github.bsamsonov.listenreadfolder.HeardKeeper<J extends io.github.bsamsonov.listenreadfolder.HeardKeeper.Job>
+    public static final long RETRY_MS = 1000L
+    public HeardKeeper(Object, io.github.bsamsonov.listenreadfolder.HeardKeeper.Outside)
+    public void discard(java.io.File)
+    public boolean due()
+    public J job()
+    public void keep()
+    public void keep(J)
+    public void leave(io.github.bsamsonov.listenreadfolder.FolderCopy) throws java.io.IOException
+    public boolean leftBehind(J)
+    public boolean minutePassed(J)
+    public void open(J, Runnable)
+    public boolean owing()
+    public void publish(J)
+    public void restore(io.github.bsamsonov.listenreadfolder.FolderCopy, io.github.bsamsonov.listenreadheard.Listened<?>) throws java.io.IOException
+    public boolean retired(io.github.bsamsonov.listenreadheard.Listened<?>)
+    public void save(J)
+    public void working(J)
+
+public static class io.github.bsamsonov.listenreadfolder.HeardKeeper.Job
+    public boolean discarded
+    public final String key
+    public final io.github.bsamsonov.listenreadheard.Listened<?> sound
+    public boolean unsaved
+    public Job(String, io.github.bsamsonov.listenreadheard.Listened<?>, java.io.File, io.github.bsamsonov.listenreadfolder.FolderCopy)
+
+public interface io.github.bsamsonov.listenreadfolder.HeardKeeper.Outside
+    public abstract void changed()
+    public abstract void failed(String, Exception)
+    public abstract void later(Runnable, long)
+    public abstract long now()
+    public abstract void queue(String, Runnable)
+    public abstract void write(io.github.bsamsonov.listenreadheard.Listened<?>, java.io.File) throws java.io.IOException
+
+public final class io.github.bsamsonov.listenreadfolder.KeptFiles
+    public static java.io.File heard(java.io.File, String)
+    public static java.io.File map(java.io.File, String)
+    public static java.io.File texts(java.io.File, String)
+    public static void write(io.github.bsamsonov.listenreadheard.Listened<?>, java.io.File, java.io.File) throws java.io.IOException
+
+public record io.github.bsamsonov.listenreadfolder.KeptList(String name, boolean whole, java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry> books)
+    public static io.github.bsamsonov.listenreadfolder.KeptList read(java.io.File, String)
+    public void write(java.io.File, String) throws java.io.IOException
+
+public final class io.github.bsamsonov.listenreadfolder.LibraryCatalog
+    public static String details(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Repeated, io.github.bsamsonov.listenreadkit.core.BookList.Sort)
+    public static java.util.List<String> movedCandidates(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity, String, java.util.Map<String, ?>, java.util.function.Function<String, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity>)
+    public static java.util.List<String> movedCopies(java.util.List<String>, java.util.Map<String, ?>, String)
+    public static String movedPositionSource(java.util.List<String>, java.util.Map<String, ?>, java.util.List<String>)
+    public static String positionKey(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity, String, java.util.Map<String, ?>, java.util.function.Function<String, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity>)
+    public static java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry> visible(java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry>, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity, String, java.util.Map<String, ?>, io.github.bsamsonov.listenreadkit.core.BookList.Sort)
+
+public record io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity identity, String access, String key, String folder, String title, String author, long discovered, long modified, io.github.bsamsonov.listenreadfolder.LibraryCatalog.Kind kind, String parent)
+    public Entry(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity, String, String, String, String, String, long, long)
+
+public record io.github.bsamsonov.listenreadfolder.LibraryCatalog.Identity(String authority, String documentId)
+
+public enum io.github.bsamsonov.listenreadfolder.LibraryCatalog.Kind
+    AUDIO
+    TEXT
+
+public record io.github.bsamsonov.listenreadfolder.LibraryCatalog.Progress(int file, long ms, boolean saved, long opened)
+
+public record io.github.bsamsonov.listenreadfolder.LibraryCatalog.Repeated(java.util.Set<String> titles, java.util.Set<String> folders)
+    public static io.github.bsamsonov.listenreadfolder.LibraryCatalog.Repeated of(java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry>)
+
+public record io.github.bsamsonov.listenreadfolder.LibraryFilter(boolean audio, boolean text)
+    public boolean all()
+    public java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry> of(java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry>)
+    public static io.github.bsamsonov.listenreadfolder.LibraryFilter of(boolean, String)
+    public String saved()
+    public boolean shows(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Kind)
+    public io.github.bsamsonov.listenreadfolder.LibraryFilter toggled(io.github.bsamsonov.listenreadfolder.LibraryCatalog.Kind)
+
+public final class io.github.bsamsonov.listenreadfolder.LibraryList
+    public LibraryList()
+    public java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry> books()
+    public void done(String, java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry>, boolean)
+    public boolean kept(io.github.bsamsonov.listenreadfolder.KeptList)
+    public String name()
+    public boolean part(String, java.util.List<io.github.bsamsonov.listenreadfolder.LibraryCatalog.Entry>)
+    public boolean reading()
+    public boolean saysReading()
+    public void start(String, boolean)
+    public boolean wantsKept()
+
+public class io.github.bsamsonov.listenreadfolder.OpenedBook
+    public boolean added
+    public io.github.bsamsonov.listenreadkit.text.Book book
+    public int[] chapters
+    public String folder
+    public io.github.bsamsonov.listenreadfolder.FolderCopy folderCopy
+    public io.github.bsamsonov.listenreadfolder.FolderText.State folderText
+    public io.github.bsamsonov.listenreadheard.HeardText heard
+    public io.github.bsamsonov.listenreadheard.HeardBook heardBook
+    public String key
+    public io.github.bsamsonov.listenreadheard.LiveMap live
+    public java.io.File liveFile
+    public io.github.bsamsonov.listenreadheard.SyncMap map
+    public java.util.List<String> names
+    public io.github.bsamsonov.listenreadheard.Sentences sentences
+    public long textPrint
+    public String title
+    public boolean toCopy
+    public io.github.bsamsonov.listenreadfolder.OpenedBook.Note told
+    public OpenedBook()
+    public final io.github.bsamsonov.listenreadfolder.OpenedBook.Assembled assemble(io.github.bsamsonov.listenreadheard.HeardBook.Labels)
+    public final void leaveText(io.github.bsamsonov.listenreadfolder.OpenedBook.Folder, java.io.File, java.io.File, io.github.bsamsonov.listenreadfolder.OpenedBook.App)
+    public final void open(io.github.bsamsonov.listenreadfolder.BookFiles.Folder, java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>, io.github.bsamsonov.listenreadfolder.OpenedBook.Folder, java.io.File, java.io.File, io.github.bsamsonov.listenreadfolder.OpenedBook.App)
+    public final void put(io.github.bsamsonov.listenreadfolder.OpenedBook.Assembled)
+    public final io.github.bsamsonov.listenreadheard.Listened<?> sound()
+    public final long[] timeOf(io.github.bsamsonov.listenreadheard.Position)
+    public final void titled()
+
+public interface io.github.bsamsonov.listenreadfolder.OpenedBook.App
+    public abstract io.github.bsamsonov.listenreadheard.HeardBook.Labels labels()
+    public abstract void leaveOtherText(io.github.bsamsonov.listenreadfolder.FolderCopy) throws java.io.IOException
+    public abstract void log(String, Exception)
+    public abstract boolean recognizes()
+    public abstract void restore(io.github.bsamsonov.listenreadfolder.FolderCopy, io.github.bsamsonov.listenreadheard.Listened<?>) throws java.io.IOException
+
+public record io.github.bsamsonov.listenreadfolder.OpenedBook.Assembled(io.github.bsamsonov.listenreadheard.HeardBook text, io.github.bsamsonov.listenreadheard.Sentences sentences)
+
+public interface io.github.bsamsonov.listenreadfolder.OpenedBook.Folder extends io.github.bsamsonov.listenreadfolder.FolderCopy.Folder
+    public abstract void own(io.github.bsamsonov.listenreadfolder.FolderCopy.Document)
+
+public enum io.github.bsamsonov.listenreadfolder.OpenedBook.Note
+    NONE
+    NO_SYNC
+    NO_TEXT
+    BROKEN
+    UNREAD
+    public boolean trouble()
+
+public final class io.github.bsamsonov.listenreadfolder.OwnCopy
+    public OwnCopy(io.github.bsamsonov.listenreadfolder.BookFiles.Document)
+    public io.github.bsamsonov.listenreadfolder.OwnCopy.View check(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>)
+    public void copying()
+    public void ended()
+    public io.github.bsamsonov.listenreadfolder.OwnCopy.View listed(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>, long)
+    public void own(io.github.bsamsonov.listenreadfolder.FolderCopy.Document)
+    public void removed()
+    public boolean removing()
+    public io.github.bsamsonov.listenreadfolder.BookFiles.Document text()
+    public void text(io.github.bsamsonov.listenreadfolder.BookFiles.Document)
+
+public record io.github.bsamsonov.listenreadfolder.OwnCopy.View(io.github.bsamsonov.listenreadfolder.BookFiles.Document opened, java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document> files)
+
+public final class io.github.bsamsonov.listenreadfolder.Phone
+    public String number() throws java.io.IOException
+    public static io.github.bsamsonov.listenreadfolder.Phone of(java.io.File)
+
+public final class io.github.bsamsonov.listenreadfolder.PlayedSince
+    public PlayedSince()
+    public int mark()
+    public void reset()
+    public boolean since(int, long)
+    public void started(int, long)
+    public void stopped(int, long)
+    public void written(int)
+
+public final class io.github.bsamsonov.listenreadfolder.PlayerPlace
+    public static final long ON_THE_WAY = -1L
+    public PlayerPlace()
+    public boolean add(long)
+    public void at(long)
+    public void close()
+    public boolean ended(long)
+    public void failed()
+    public int file()
+    public boolean finished(long)
+    public int jumps()
+    public int moves()
+    public long ms()
+    public void open(io.github.bsamsonov.listenreadfolder.SavedPlaces.Place, int)
+    public boolean opened()
+    public io.github.bsamsonov.listenreadfolder.Relative pending()
+    public boolean play(long)
+    public boolean resolve(long)
+    public void seek(int, long, long, boolean)
+    public void seek(io.github.bsamsonov.listenreadfolder.Relative, long)
+    public io.github.bsamsonov.listenreadfolder.Relative skip(long, long, long, boolean)
+    public long start(long)
+    public boolean startOver(long)
+    public io.github.bsamsonov.listenreadfolder.SavedPlaces.Place toSave(long)
+    public boolean unreached(long)
+
+public final class io.github.bsamsonov.listenreadfolder.Relative
+    public final int file
+    public final boolean fromEnd
+    public final long offset
+    public boolean isDone()
+    public long ms()
+
+public record io.github.bsamsonov.listenreadfolder.SameBook(boolean access, boolean folder, boolean writes, boolean wanted)
+    public boolean stays(boolean, boolean, boolean)
+
+public class io.github.bsamsonov.listenreadfolder.SavedPlaces
+    public static final String COUNT = ".count"
+    public static final String FILE = ".file"
+    public static final String MOVED = ".moved"
+    public static final String MS = ".ms"
+    public static final String NAME = ".name"
+    public static final String OPENED = ".opened"
+    public static final String PREFS = "readalong"
+    public SavedPlaces()
+    public static boolean hasPosition(java.util.Map<String, ?>, String)
+    public static boolean missing(String, int, java.util.List<String>)
+    public static io.github.bsamsonov.listenreadfolder.LibraryCatalog.Progress progress(java.util.Map<String, ?>, String)
+    public static io.github.bsamsonov.listenreadfolder.SavedPlaces.Place resolve(int, long, String, int, java.util.List<String>)
+
+public record io.github.bsamsonov.listenreadfolder.SavedPlaces.Place(int file, long ms)
+
+public final class io.github.bsamsonov.listenreadfolder.TextChange
+    public static boolean allAudio(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>, java.util.List<String>)
+    public static boolean changed(io.github.bsamsonov.listenreadfolder.BookFiles.Document, java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>, java.util.List<String>)
+    public static long print(io.github.bsamsonov.listenreadkit.text.Book)
+    public static io.github.bsamsonov.listenreadfolder.BookFiles.Document settled(io.github.bsamsonov.listenreadfolder.BookFiles.Document, io.github.bsamsonov.listenreadfolder.BookFiles.Document, boolean)
+    public static boolean whole(io.github.bsamsonov.listenreadfolder.BookFiles.Document, java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>, java.util.List<String>)
+    public static io.github.bsamsonov.listenreadheard.LiveMap withHeard(io.github.bsamsonov.listenreadheard.LiveMap, io.github.bsamsonov.listenreadheard.HeardText, io.github.bsamsonov.listenreadheard.LiveMap) throws java.io.IOException
+
+public final class io.github.bsamsonov.listenreadfolder.TextCopy
+    public TextCopy(io.github.bsamsonov.listenreadfolder.FolderCopy.Folder, java.io.File, java.io.File)
+    public io.github.bsamsonov.listenreadfolder.FolderCopy.Document copy() throws java.io.IOException
+    public io.github.bsamsonov.listenreadfolder.TextCopy.Found look(java.util.List<io.github.bsamsonov.listenreadfolder.FolderCopy.Document>)
+    public boolean remove()
+
+public record io.github.bsamsonov.listenreadfolder.TextCopy.Found(io.github.bsamsonov.listenreadfolder.TextCopy.Look look, io.github.bsamsonov.listenreadfolder.FolderCopy.Document copy)
+
+public enum io.github.bsamsonov.listenreadfolder.TextCopy.Look
+    FOLDER
+    INSIDE
+    OWN
+    DELETED
+
+public final class io.github.bsamsonov.listenreadfolder.TextRemoval
+    public static void start(io.github.bsamsonov.listenreadfolder.TextRemoval.Book, java.util.concurrent.Executor, java.util.concurrent.Executor)
+
+public interface io.github.bsamsonov.listenreadfolder.TextRemoval.Book
+    public abstract boolean begin()
+    public abstract void end()
+    public abstract void failed()
+    public abstract void forget()
+    public abstract boolean open()
+    public abstract void outdate()
+    public abstract boolean remove()
+    public abstract void reopen()
+    public abstract boolean shown()
+    public abstract void stop()

@@ -1,0 +1,175 @@
+# What the module shows to the app, written by "app/build.sh update-api". Do not edit.
+
+public final class io.github.bsamsonov.listenreadheard.BookWords
+    public static final java.util.regex.Pattern WORD
+    public BookWords(java.util.List<String>)
+    public boolean english()
+    public static boolean english(java.util.List<String>)
+    public int indexFrom(int, int)
+    public static String norm(String)
+    public static Boolean surelyEnglish(java.util.List<String>)
+
+public final class io.github.bsamsonov.listenreadheard.ChapterSearch
+    public static final int PROBE_PIECES = 3
+    public ChapterSearch(io.github.bsamsonov.listenreadheard.LiveMap, int[])
+    public io.github.bsamsonov.listenreadheard.ChapterSearch.Target first(int, java.util.function.IntPredicate, java.util.function.UnaryOperator<io.github.bsamsonov.listenreadheard.Listened.Point>)
+    public io.github.bsamsonov.listenreadheard.ChapterSearch.Target next(int, long, java.util.function.IntPredicate, java.util.function.UnaryOperator<io.github.bsamsonov.listenreadheard.Listened.Point>)
+    public static boolean over(int, int, int, long)
+
+public record io.github.bsamsonov.listenreadheard.ChapterSearch.Target(int word, io.github.bsamsonov.listenreadheard.Listened.Point from)
+
+public final class io.github.bsamsonov.listenreadheard.ChapterVoice
+    public static io.github.bsamsonov.listenreadheard.ChapterVoice.Goal of(io.github.bsamsonov.listenreadheard.SyncMap, io.github.bsamsonov.listenreadheard.LiveMap, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>, io.github.bsamsonov.listenreadkit.text.TocEntry, boolean, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>)
+    public static boolean silent(io.github.bsamsonov.listenreadheard.SyncMap, io.github.bsamsonov.listenreadheard.LiveMap, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>, io.github.bsamsonov.listenreadkit.text.TocEntry, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>)
+
+public record io.github.bsamsonov.listenreadheard.ChapterVoice.Goal(io.github.bsamsonov.listenreadkit.text.TocEntry chapter, long[] at)
+
+public final class io.github.bsamsonov.listenreadheard.Chapters
+    public static String clock(io.github.bsamsonov.listenreadheard.SyncMap, long[])
+    public static io.github.bsamsonov.listenreadkit.text.TocEntry current(java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>, int)
+    public static int named(int, boolean, int, long, int)
+    public static int refold(java.util.List<io.github.bsamsonov.listenreadkit.text.TocTree.Node>, int, io.github.bsamsonov.listenreadkit.text.TocTree, java.util.function.ToIntFunction<io.github.bsamsonov.listenreadkit.text.TocEntry>)
+    public static String startClock(io.github.bsamsonov.listenreadheard.SyncMap, io.github.bsamsonov.listenreadheard.LiveMap, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>, io.github.bsamsonov.listenreadkit.text.TocEntry)
+    public static boolean textOnly(io.github.bsamsonov.listenreadheard.SyncMap, io.github.bsamsonov.listenreadheard.LiveMap, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>, io.github.bsamsonov.listenreadkit.text.TocEntry)
+    public static int[] words(io.github.bsamsonov.listenreadheard.BookWords, java.util.List<io.github.bsamsonov.listenreadkit.text.TocEntry>)
+
+public final class io.github.bsamsonov.listenreadheard.EndTitle
+    public static final long OVER_MS = 100L
+    public static long again(java.util.List<io.github.bsamsonov.listenreadheard.HeardText.Part>, int, long)
+    public static long by(io.github.bsamsonov.listenreadheard.Listened<?>, int, long, long)
+
+public final class io.github.bsamsonov.listenreadheard.HeardBook
+    public final io.github.bsamsonov.listenreadkit.text.Book book
+    public final io.github.bsamsonov.listenreadheard.SyncMap map
+    public long ahead(int, long)
+    public int entryAt(long[])
+    public io.github.bsamsonov.listenreadheard.HeardBook.Gap gapAt(int, long)
+    public io.github.bsamsonov.listenreadheard.HeardBook.Gap gapOf(int)
+    public io.github.bsamsonov.listenreadheard.Position move(io.github.bsamsonov.listenreadheard.HeardBook, io.github.bsamsonov.listenreadheard.Position)
+    public static io.github.bsamsonov.listenreadheard.HeardBook of(String, java.util.List<String>, long[], java.util.List<io.github.bsamsonov.listenreadheard.HeardText.Part>, io.github.bsamsonov.listenreadheard.HeardBook.Labels)
+    public io.github.bsamsonov.listenreadheard.Position place(int, long)
+    public long[] timeOf(io.github.bsamsonov.listenreadheard.Position)
+    public long[] timeOf(io.github.bsamsonov.listenreadkit.text.TocEntry)
+    public boolean unmade(int, long)
+
+public record io.github.bsamsonov.listenreadheard.HeardBook.Gap(int block, int file, long from, long to)
+
+public interface io.github.bsamsonov.listenreadheard.HeardBook.Labels
+    public abstract String file(int)
+    public abstract String gap(long)
+
+public final class io.github.bsamsonov.listenreadheard.HeardBytes
+    public static String[] decoded(String[])
+
+public final class io.github.bsamsonov.listenreadheard.HeardRun
+    public static final long LITTLE_MS = 200L
+    public HeardRun(io.github.bsamsonov.listenreadheard.Listened<?>, int, long, long)
+    public HeardRun(io.github.bsamsonov.listenreadheard.Listened<?>, int, long, long, long)
+    public void broken(long)
+    public void fileEnded(long, long)
+    public boolean hear(long, String[], float[], float[], int, long)
+    public void joined(long)
+    public int lastPlace()
+    public java.util.List<io.github.bsamsonov.listenreadheard.HeardText.Word> latest()
+    public static boolean nothingAfter(io.github.bsamsonov.listenreadheard.Listened<?>, int, long, long, long)
+    public static long passedOver(io.github.bsamsonov.listenreadheard.Listened<?>, int, long, long, long)
+    public void settle(long)
+    public int size()
+    public void upTo(long)
+
+public final class io.github.bsamsonov.listenreadheard.HeardText extends io.github.bsamsonov.listenreadheard.Listened<io.github.bsamsonov.listenreadheard.HeardText.Stretch>
+    public final String title
+    public HeardText(String, java.util.List<String>, long[])
+    public static String escape(String)
+    public int fill(io.github.bsamsonov.listenreadheard.LiveMap)
+    public String head()
+    public void into(io.github.bsamsonov.listenreadheard.LiveMap)
+    public boolean read(java.io.InputStream) throws java.io.IOException
+    public java.util.List<io.github.bsamsonov.listenreadheard.HeardText.Part> snapshot()
+    public static String unescape(String)
+    public int wordCount()
+    public void write(java.io.OutputStream) throws java.io.IOException
+
+public record io.github.bsamsonov.listenreadheard.HeardText.Part(int file, long from, long to, boolean toEnd, java.util.List<io.github.bsamsonov.listenreadheard.HeardText.Word> words)
+
+public static final class io.github.bsamsonov.listenreadheard.HeardText.Stretch extends io.github.bsamsonov.listenreadheard.Listened.Stretch
+
+public record io.github.bsamsonov.listenreadheard.HeardText.Word(String before, String text, String after, long start, long first, long last)
+
+public abstract class io.github.bsamsonov.listenreadheard.Listened<S extends io.github.bsamsonov.listenreadheard.Listened.Stretch>
+    public static final long JOIN_MS = 60L
+    public final java.util.List<String> names
+    public final long[] sizes
+    public io.github.bsamsonov.listenreadheard.Listened.Point before(int, long, long)
+    public long between(int, long, io.github.bsamsonov.listenreadheard.Listened.Point)
+    public boolean counted(int, long)
+    public long covered()
+    public boolean covers(int, long)
+    public long duration(int)
+    public boolean endsAt(int, long)
+    public int files()
+    public boolean follows(long[], int, long)
+    public abstract String head()
+    public long heardTo(int, long)
+    public io.github.bsamsonov.listenreadheard.Listened.Point missing(int, long)
+    public long nextFrom(int, long)
+    public abstract boolean read(java.io.InputStream) throws java.io.IOException
+    public final boolean sameAudio(io.github.bsamsonov.listenreadheard.Listened.AudioLine, int)
+    public void setDuration(int, long)
+    public abstract void write(java.io.OutputStream) throws java.io.IOException
+
+public record io.github.bsamsonov.listenreadheard.Listened.AudioLine(String name, String size, String duration)
+    public static boolean is(String)
+    public long ms()
+    public static io.github.bsamsonov.listenreadheard.Listened.AudioLine parse(String)
+
+public record io.github.bsamsonov.listenreadheard.Listened.Point(int file, long ms)
+
+public static class io.github.bsamsonov.listenreadheard.Listened.Stretch
+
+public final class io.github.bsamsonov.listenreadheard.LiveMap extends io.github.bsamsonov.listenreadheard.Listened<io.github.bsamsonov.listenreadheard.LiveMap.Stretch>
+    public LiveMap(io.github.bsamsonov.listenreadheard.BookWords, String, java.util.List<String>, long[])
+    public io.github.bsamsonov.listenreadheard.BookWords book()
+    public io.github.bsamsonov.listenreadheard.Listened.Point guess(int, java.util.function.IntToLongFunction, java.util.function.UnaryOperator<io.github.bsamsonov.listenreadheard.Listened.Point>)
+    public String head()
+    public boolean read(java.io.InputStream) throws java.io.IOException
+    public void rebuild()
+    public io.github.bsamsonov.listenreadheard.SyncMap snapshot()
+    public io.github.bsamsonov.listenreadheard.Listened.Point timeOf(int)
+    public boolean validOtherText(java.io.InputStream, String, int) throws java.io.IOException
+    public void write(java.io.OutputStream) throws java.io.IOException
+
+public record io.github.bsamsonov.listenreadheard.LiveMap.Head(int words, long fingerprint)
+    public static boolean is(String)
+    public static io.github.bsamsonov.listenreadheard.LiveMap.Head parse(String)
+
+public static final class io.github.bsamsonov.listenreadheard.LiveMap.Stretch extends io.github.bsamsonov.listenreadheard.Listened.Stretch
+
+public final class io.github.bsamsonov.listenreadheard.Position implements Comparable<io.github.bsamsonov.listenreadheard.Position>
+    public final int block
+    public final int offset
+    public Position(int, int)
+    public int compareTo(io.github.bsamsonov.listenreadheard.Position)
+    public boolean equals(Object)
+    public int hashCode()
+    public String toString()
+
+public final class io.github.bsamsonov.listenreadheard.Sentences
+    public static boolean canSeek(io.github.bsamsonov.listenreadheard.SyncMap, io.github.bsamsonov.listenreadheard.Sentences)
+    public io.github.bsamsonov.listenreadheard.Position end(int)
+    public int indexOf(io.github.bsamsonov.listenreadheard.Position)
+    public static io.github.bsamsonov.listenreadheard.Sentences of(io.github.bsamsonov.listenreadkit.text.Book)
+    public static long[] restart(long[], long[], long)
+    public io.github.bsamsonov.listenreadkit.core.Words selection(String, int, io.github.bsamsonov.listenreadkit.core.Words, io.github.bsamsonov.listenreadheard.Position)
+    public int size()
+    public long[] skip(io.github.bsamsonov.listenreadheard.SyncMap, java.util.function.Function<io.github.bsamsonov.listenreadheard.Position, long[]>, io.github.bsamsonov.listenreadheard.Listened<?>, int, long, int)
+    public io.github.bsamsonov.listenreadheard.Position start(int)
+    public int step(int, int)
+
+public final class io.github.bsamsonov.listenreadheard.SyncMap
+    public io.github.bsamsonov.listenreadheard.Position at(int, long)
+    public boolean complete()
+    public io.github.bsamsonov.listenreadheard.Position heardAt(int, long)
+    public boolean knows(io.github.bsamsonov.listenreadheard.Position)
+    public int size()
+    public long[] timeOf(io.github.bsamsonov.listenreadheard.Position)

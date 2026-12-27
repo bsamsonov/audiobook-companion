@@ -13,7 +13,8 @@ public abstract class Listened<S extends Listened.Stretch> {
     /** A run starts at the MP3 frame before the place it is asked for. */
     public static final long JOIN_MS = 60;
 
-    static class Stretch {
+    /** Only its name is public, for {@code Listened<?>}: what it holds is for this module. */
+    public static class Stretch {
         final int file;
         final long from;
         long to;

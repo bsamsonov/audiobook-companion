@@ -26,7 +26,7 @@ public final class HeardText extends Listened<HeardText.Stretch> {
         }
     }
 
-    static final class Stretch extends Listened.Stretch {
+    public static final class Stretch extends Listened.Stretch {
         private final List<List<Word>> chunks = new ArrayList<>();
         private int count;
         private Part snapshot;

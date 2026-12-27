@@ -15,7 +15,7 @@ import java.util.List;
  * The stretches do not overlap and are kept in playing order. Thread-safe; the screen reads {@link #snapshot()}.
  */
 public final class LiveMap extends Listened<LiveMap.Stretch> {
-    static final class Stretch extends Listened.Stretch {
+    public static final class Stretch extends Listened.Stretch {
         private long[] times = {};
         private int[] places = {};
         /**

@@ -1,0 +1,37 @@
+# What the module shows to the app, written by "app/build.sh update-api". Do not edit.
+
+public final class io.github.bsamsonov.listenreadsound.AudioPieces
+    public AudioPieces(int)
+    public void add(float[], int)
+    public long startMs()
+    public float[] take(boolean)
+
+public final class io.github.bsamsonov.listenreadsound.Mp3Index
+    public static io.github.bsamsonov.listenreadsound.Mp3Index build(java.nio.channels.FileChannel, long) throws java.io.IOException
+    public long durationMs()
+
+public record io.github.bsamsonov.listenreadsound.Mp3Part(long ms, long offset, long length, long end, long next)
+    public boolean early(long)
+
+public final class io.github.bsamsonov.listenreadsound.SoundFile
+    public long durationMs()
+    public long from(long, long)
+    public boolean indexed()
+    public io.github.bsamsonov.listenreadsound.Mp3Part open(long, android.media.MediaExtractor) throws java.io.IOException
+    public io.github.bsamsonov.listenreadsound.Mp3Part open(long, android.media.MediaPlayer) throws java.io.IOException
+    public static void open(android.content.Context, android.net.Uri, String, String, android.media.MediaMetadataRetriever) throws java.io.IOException
+    public static void open(android.content.Context, android.net.Uri, android.media.MediaMetadataRetriever) throws java.io.IOException
+    public boolean pieced()
+    public static io.github.bsamsonov.listenreadsound.SoundFile read(android.content.Context, android.net.Uri, boolean) throws java.io.IOException
+    public android.net.Uri uri()
+    public io.github.bsamsonov.listenreadsound.SoundFile whole()
+    public static io.github.bsamsonov.listenreadsound.SoundFile withoutIndex(android.content.Context, android.net.Uri)
+
+public final class io.github.bsamsonov.listenreadsound.SoundReader implements AutoCloseable
+    public SoundReader(android.media.MediaExtractor, long) throws java.io.IOException
+    public void close()
+    public boolean read(io.github.bsamsonov.listenreadsound.SoundReader.Sink) throws java.io.IOException
+    public long startMs()
+
+public interface io.github.bsamsonov.listenreadsound.SoundReader.Sink
+    public abstract void sound(float[], int, int)

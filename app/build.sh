@@ -4,6 +4,7 @@
 #   ./build.sh test      run every test/**/*Test.java (plain Java, main() with exit code)
 #   ./build.sh screen [PlaceTest ...]   run the tests of the screen, test-screen/**/*Test.java (JUnit and Robolectric; Java 21 or newer).
 #                        The first time it downloads their libraries, 400 MB, to deps/screen; nothing of them gets into an APK
+#   ./build.sh update-api   write the public API of the modules anew, <module>/signatures.txt; test stops if it is another one
 #   ./build.sh api29     build and check the dex against the Android 10 APIs (minSdk); needs platforms;android-29
 #   ./build.sh install   build + adb install -r
 #   ./build.sh release   build a zipaligned release APK; signed if RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE are set
@@ -154,6 +155,32 @@ link_resources() {
         --version-code "$VERSION_CODE" --version-name "$VERSION" "${LINK_MODE[@]}" "$@" "${resources[@]}"
 }
 
+# What the modules show to the app is written down in <module>/signatures.txt: a new "public" is seen in the diff and is not made by chance.
+module_api() { # "update" writes the lists anew
+    local module path
+    rm -rf build/api && mkdir -p build/api/tools
+    javac --release 17 -d build/api/tools ../kit/tools/ApiSnapshot.java
+    for module in sound heard folder; do
+        path=../kit/core/src:../kit/text/src
+        [ $module != folder ] || path+=:../heard/src
+        [ $module != sound ] || path=../sound/src
+        javac --release 17 -Xlint:-options -encoding UTF-8 -proc:only -implicit:none -processorpath build/api/tools -processor ApiSnapshot \
+            -Aout="build/api/$module.kit" -classpath "$PLATFORM" -sourcepath "$path" $(find "../$module/src" -name '*.java')
+        { echo "# What the module shows to the app, written by \"app/build.sh update-api\". Do not edit."; tail -n +2 "build/api/$module.kit"; } > "build/api/$module.txt"
+        if [ "${1:-}" = update ]; then
+            cp "build/api/$module.txt" "../$module/signatures.txt"
+        elif ! diff -u "../$module/signatures.txt" "build/api/$module.txt"; then
+            echo "Error: the public API of the module $module has changed. If the app needs that, run \"app/build.sh update-api\"." >&2
+            exit 1
+        fi
+    done
+    echo "Public API of the modules: OK"
+}
+if [ "${1:-}" = "update-api" ]; then
+    module_api update
+    exit 0
+fi
+
 if [ "${1:-}" = "test" ]; then
     # A class put into a package of the kit sees what is not its public API.
     if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadkit' src ../sound/src ../heard/src ../folder/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"; then
@@ -161,12 +188,15 @@ if [ "${1:-}" = "test" ]; then
         exit 1
     fi
     # The same with the packages of our modules; only their tests may be in them.
-    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenread(heard|folder)\b' src ../sound/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" ||
-            grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadheard\b' ../folder/src ||
-            grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadfolder\b' ../heard/src; then
-        echo "Error: the package of a module is only for the module." >&2
-        exit 1
-    fi
+    for module in sound heard folder; do
+        others=()
+        for m in sound heard folder; do [ $m = $module ] || others+=("../$m/src"); done
+        if grep -rnE --include='*.java' "^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenread$module\b" src src-google src-public src-aloud src-silent "${others[@]}" "${EXTENSION_SOURCES[@]}"; then
+            echo "Error: the package of a module is only for the module." >&2
+            exit 1
+        fi
+    done
+    module_api
     if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src ../sound/src ../heard/src ../folder/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
         echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
         exit 1
@@ -232,8 +262,15 @@ if [ "${1:-}" = "screen" ]; then
         "$PWD/build/screen/app.apk" "$PWD/$([ -f build/screen/AndroidManifest.xml ] && echo build/screen/)AndroidManifest.xml" \
         > build/screen/tests/com/android/tools/test_config.properties
     printf 'sdk=36\n' > build/screen/tests/robolectric.properties
-    tests=("$@")
-    [ $# -gt 0 ] || mapfile -t tests < <(find test-screen -name '*Test.java' -printf '%f\n' | sed 's/\.java$//' | sort)
+    # By the names given, or all of them; each with its package
+    mapfile -t tests < <(find test-screen -name '*Test.java' -printf '%P\n' | sed 's/\.java$//; s|/|.|g' | sort)
+    if [ $# -gt 0 ]; then
+        all=("${tests[@]}") tests=()
+        for name in "$@"; do
+            for test in "${all[@]}"; do [[ "$test" != *."$name" ]] || tests+=("$test"); done
+        done
+        [ "${#tests[@]}" = $# ] || { echo "No such test of the screen among: $*" >&2; exit 1; }
+    fi
     opens=()
     for package in lang lang.reflect util util.concurrent io net; do opens+=("--add-opens=java.base/java.$package=ALL-UNNAMED"); done
     # The tests never go to the network: a request fails at once at a proxy that is not there
@@ -241,7 +278,7 @@ if [ "${1:-}" = "screen" ]; then
     java "$TEST_TMP" "${opens[@]}" "${offline[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \
         -Drobolectric.offline=true -Drobolectric.dependency.dir="$PWD/deps/screen" ${SCREEN_LOG:+-Drobolectric.logging=stderr} \
         -cp "build/screen/tests:build/screen/classes:build/screen/libs/*:$SHERPA_JAR:$PLATFORM" \
-        org.junit.runner.JUnitCore "${tests[@]/#/io.github.bsamsonov.audiobookcompanion.}"
+        org.junit.runner.JUnitCore "${tests[@]}"
     exit 0
 fi
 
