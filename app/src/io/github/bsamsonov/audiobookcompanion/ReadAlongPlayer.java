@@ -33,7 +33,7 @@ import java.util.List;
  * player is given the file from the frame at or before the time, see {@link SoundFile}, and the position shown is the
  * time of that frame plus what the player counts from there.
  */
-final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceKeeper.Voice {
+final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceKeeper.Voice, SoundVoice.Player {
     private static final String TAG = "AudiobookCompanion";
     static final String PREFS = SavedPlaces.PREFS;
     private static final long SAVE_MS = 5000;
@@ -149,11 +149,11 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         changed();
     }
 
-    boolean loaded() { return key != null && !uris.isEmpty(); }
+    @Override public boolean loaded() { return key != null && !uris.isEmpty(); }
     @Override public String key() { return key; }
     String title() { return title; }
     String fileName() { return file() < names.size() ? names.get(file()) : ""; }
-    String error() { return error; }
+    @Override public String error() { return error; }
     int files() { return uris.size(); }
 
     // ---------------------------------------------------------------- state
@@ -197,7 +197,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         }
     }
 
-    float speed() { return speed; }
+    @Override public float speed() { return speed; }
 
     @Override public void addListener(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
     void removeListener(Listener l) { listeners.remove(l); }
@@ -321,13 +321,13 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     }
 
     /** Kept for the next time. */
-    void setSpeed(float s) {
+    @Override public void setSpeed(float s) {
         previewSpeed(s);
         prefs.edit().putFloat("speed", s).apply();
     }
 
     /** Heard now, but not kept: a speed that is only being tried must not survive the end of the process. */
-    void previewSpeed(float s) {
+    @Override public void previewSpeed(float s) {
         speed = s;
         applySpeed();
         changed();
