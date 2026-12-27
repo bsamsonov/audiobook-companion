@@ -29,7 +29,8 @@ public abstract class Listened<S extends Listened.Stretch> {
     private static final long LENGTH_DIFFERS_MS = 1000;
 
     public final List<String> names;
-    public final long[] sizes, durations;
+    public final long[] sizes;
+    final long[] durations;
     final List<S> stretches = new ArrayList<>();
 
     Listened(List<String> names, long[] sizes) {

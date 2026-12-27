@@ -161,7 +161,9 @@ if [ "${1:-}" = "test" ]; then
         exit 1
     fi
     # The same with the packages of our modules; only their tests may be in them.
-    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenread(heard|folder)\b' src ../sound/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenread(heard|folder)\b' src ../sound/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" ||
+            grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadheard\b' ../folder/src ||
+            grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenreadfolder\b' ../heard/src; then
         echo "Error: the package of a module is only for the module." >&2
         exit 1
     fi

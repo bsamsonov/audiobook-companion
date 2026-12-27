@@ -23,6 +23,7 @@ final class TextCopyEdgesTest {
             zeroSizeIsNotAnUnknownSize(new Phone(root, "size"));
             aDateThatWasUnknownTellsNothing(new Phone(root, "date"));
             longerReplacementIsNotACutCopy(new Phone(root, "longer"));
+            differentAfterTheFirstPieceIsNotACutCopy(new Phone(root, "late"));
             equalTextIsNotACutCopy(new Phone(root, "before-move"), new Phone(root, "after-move"));
             temporaryFileMustBeVisible(new Phone(root, "hidden"));
             temporaryFileMustHaveItsName(new Phone(root, "renamed"));
@@ -68,6 +69,18 @@ final class TextCopyEdgesTest {
         phone.share();
         phone.folder.bytes = book("A different book. ".repeat(4000));
         phone.folder.size = phone.folder.bytes.length;
+        phone.folder.modified = 2000;
+        eq(FOLDER, phone.look());
+        eq(false, phone.inside.exists());
+    }
+
+    /** The texts are compared in pieces of 64 KB: the first is the same to its last byte. */
+    private static void differentAfterTheFirstPieceIsNotACutCopy(Phone phone) throws Exception {
+        String same = "The same book. ".repeat(5000);
+        Files.write(phone.inside.toPath(), book(same + "The first end."));
+        phone.folder.size = -1;
+        phone.share();
+        phone.folder.bytes = book(same + "Another end.");
         phone.folder.modified = 2000;
         eq(FOLDER, phone.look());
         eq(false, phone.inside.exists());

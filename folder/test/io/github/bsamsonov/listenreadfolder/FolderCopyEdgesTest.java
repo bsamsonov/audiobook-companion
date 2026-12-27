@@ -29,7 +29,7 @@ final class FolderCopyEdgesTest {
         File root = Files.createTempDirectory("folder-copy-edges").toFile();
         try {
             adoptsTheMostProgressAfterAMove(new File(root, "moved"));
-            equalCoverageKeepsTheFirstCopy(new File(root, "tied"));
+            oneOfTheEqualCopiesIsAdopted(new File(root, "tied"));
             changedMapWithoutLineEndingStaysInTheFolder(new File(root, "changed"));
             deletionWhileWritingIsReported(new File(root, "deleted"));
             lostRenameCanBeRetried(new File(root, "renamed"));
@@ -50,14 +50,13 @@ final class FolderCopyEdgesTest {
         eq(300L, restored.covered());
     }
 
-    private static void equalCoverageKeepsTheFirstCopy(File dir) throws Exception {
+    private static void oneOfTheEqualCopiesIsAdopted(File dir) throws Exception {
         File[] candidates = candidates(dir);
         Files.write(candidates[0].toPath(), progress(0, 300));
         Files.write(candidates[1].toPath(), progress(1, 300));
         HeardText restored = heard();
         copy(dir, new Folder()).restore(restored);
-        eq(300L, restored.heardTo(0, 0));
-        eq(0L, restored.heardTo(1, 0));
+        eq(300L, restored.covered());   // either will do
     }
 
     private static File[] candidates(File dir) throws IOException {

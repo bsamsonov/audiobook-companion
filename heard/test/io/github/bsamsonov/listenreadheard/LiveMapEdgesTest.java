@@ -11,7 +11,7 @@ final class LiveMapEdgesTest {
     public static void main(String[] args) {
         shortPieceAcrossAFileBoundary();
         shortPieceAfterAnUnheardEnd();
-        pointBeforeTheStretchFitsItsLastWord();
+        placeFitsAWordOnItsOwnSideOfTheStretch();
         startIncludesTheTwelfthUnheardWord();
         searchUsesThePaceAfterTheLastKnownWord();
         repeatedBoundaryWordAppearsOnce();
@@ -34,11 +34,13 @@ final class LiveMapEdgesTest {
         eq(8, live.snapshot().size());
     }
 
-    private static void pointBeforeTheStretchFitsItsLastWord() {
+    private static void placeFitsAWordOnItsOwnSideOfTheStretch() {
         LiveMap live = map();
-        say(live, 0, 1000, 5000, false, 0, 8);
-        eq(true, live.fits(7, new LiveMap.Point(0, 999)));
-        eq(false, live.fits(7, new LiveMap.Point(0, 1000)));
+        say(live, 0, 1000, 5000, false, 4, 8);
+        eq(true, live.fits(3, new LiveMap.Point(0, 999)));
+        eq(false, live.fits(3, new LiveMap.Point(0, 1000)));
+        eq(false, live.fits(12, new LiveMap.Point(0, 999)));
+        eq(true, live.fits(12, new LiveMap.Point(0, 1000)));
     }
 
     private static void startIncludesTheTwelfthUnheardWord() {
