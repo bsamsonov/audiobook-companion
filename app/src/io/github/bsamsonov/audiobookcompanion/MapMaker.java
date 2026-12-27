@@ -1,9 +1,12 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.audiobookcompanion.ListenPlan.Kind;
+import io.github.bsamsonov.audiobookcompanion.ListenPlan.Now;
+import io.github.bsamsonov.audiobookcompanion.ListenPlan.Place;
+import io.github.bsamsonov.audiobookcompanion.ListenPlan.Task;
 import io.github.bsamsonov.listenreadfolder.FolderCopy;
 import io.github.bsamsonov.listenreadfolder.HeardKeeper;
 import io.github.bsamsonov.listenreadfolder.KeptFiles;
-import io.github.bsamsonov.listenreadheard.BookWords;
 import io.github.bsamsonov.listenreadheard.ChapterSearch;
 import io.github.bsamsonov.listenreadheard.Chapters;
 import io.github.bsamsonov.listenreadheard.EndTitle;
@@ -36,7 +39,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
-import java.util.function.UnaryOperator;
 
 /**
  * Makes the {@link LiveMap} of the open book while it plays: listens ahead of the voice with the {@link SpeechModel} and finds
@@ -51,28 +53,7 @@ import java.util.function.UnaryOperator;
  */
 final class MapMaker {
     private static final String TAG = "AudiobookCompanion";
-    /** With so much left ahead of a playing voice the next round begins, and it ends with so much. */
-    static final long PLAY_LOW_MS = 3 * 60_000, PLAY_GOAL_MS = 15 * 60_000;
-    /** The same for a paused book on the screen: enough for the text to be there at once when it plays. */
-    static final long PAUSE_LOW_MS = 30_000, PAUSE_GOAL_MS = 60_000;
-    /** Without a text: the screen must be full of it before it is shown, and a long sentence not finished yet does not count. */
-    static final long PAUSE_HEARD_LOW_MS = 2 * 60_000, PAUSE_HEARD_GOAL_MS = 5 * 60_000;
-    /** The heading of the next chapter may be so near to the end of a file. */
-    private static final long EDGE_MS = 10_000;
-    /** At the start of a file the title often comes after a pause, behind the number of the chapter. */
-    private static final long TITLE_MS = 15_000;
-    /** So many words are enough to tell English, where one in twenty at least is one of these. */
-    private static final int ENGLISH_WORDS = 300, ENGLISH_SHARE = 20;
-    private static final Set<String> ENGLISH = Set.of("the", "and", "of", "to");
-    /** Less than this ahead of the voice: the fast cores too. */
-    private static final long URGENT_MS = 20_000;
     private static final long KEEP_MODEL_MS = 60_000, RETRY_MS = 1000;
-    /** So much sound without a single word of the text: they do not belong together. */
-    private static final long MISMATCH_MS = 3 * 60_000;
-    /** The voice may be so far past the place reached; the work, being faster, goes on and overtakes it. */
-    private static final long BEHIND_MS = 20_000;
-    /** Without a text: listening begins so much before the voice, at the start of a word and with something to read before it. */
-    private static final long LEAD_MS = 10_000;
     private static final int PROBES = 7, WALK_WORDS = 250;
     private static final long SEARCH_AWAKE_MS = 60_000;
 
@@ -83,41 +64,20 @@ final class MapMaker {
     }
 
     private static final class Job extends HeardKeeper.Job {
-        /** One of the two is the sound, the other null. */
         final LiveMap live;
-        final HeardText heard;
-        /** null for a book without a text. Used by the worker only. */
-        final ChapterSearch chapters;
         final List<Uri> uris;
-        /** Ends of files listened to: the number of the file * 2, + 1 for its end. */
-        final Set<Integer> edges = ConcurrentHashMap.newKeySet();
-        int words, english;
         final Troubles troubles = new Troubles();
+        final ListenPlan plan;
         final Set<Integer> measured = ConcurrentHashMap.newKeySet();
-        /** {@link Voice#moves} for which nothing of the text was heard; -1: none. */
-        volatile int mismatch = -1;
-        long unheardMs;
-        int unheardMoves;
 
         Job(String key, Listened<?> sound, List<Uri> uris, File file, FolderCopy folder, int[] chapters) {
             super(key, sound, file, folder);
             live = sound instanceof LiveMap map ? map : null;
-            heard = sound instanceof HeardText text ? text : null;
-            this.chapters = live == null ? null : new ChapterSearch(live, chapters);
+            plan = new ListenPlan(sound, uris.size(), chapters, troubles);
             this.uris = uris;
         }
     }
 
-    private record Place(int file, long ms, int moves, boolean playing) {}
-    private enum Kind { VOICE, SEARCH, FILE_START, FILE_END, REST, CHAPTER }
-    /**
-     * by: the place the words must reach back to, when the start may be in the middle of a word; -1: it is not.
-     * word: the first one of the chapter looked for, -1 for any other work.
-     */
-    private record Task(Listened.Point from, Kind kind, long by, int word) {
-        Task(Listened.Point from, Kind kind, long by) { this(from, kind, by, -1); }
-        Task(Listened.Point from, Kind kind) { this(from, kind, -1); }
-    }
     private record Search(Job job, int word, Consumer<LiveMap.Point> answer) {}
 
     private static volatile MapMaker instance;
@@ -228,12 +188,15 @@ final class MapMaker {
     }
 
     /** Nothing of the text is heard at this place; without a text: the voice is not English. */
-    boolean mismatch() { Job j = job(); return j != null && j.mismatch == player.moves(); }
+    boolean mismatch() { Job j = job(); return j != null && j.plan.mismatch(player.moves()); }
     boolean failed() { return modelFailed == player.moves(); }
     boolean unreadable(int file) { Job j = job(); return j != null && j.troubles.gaveUp(file, player.moves()); }
     boolean finding() { return search != null; }
 
-    /** Listens here and there until the word is found; the answer is null if it is not. A newer search or a cancel drops it. False: no search, no answer. */
+    /**
+     * Listens here and there until the word is found; the answer is null if it is not.
+     * A newer search or a cancel drops it. False: no search, no answer.
+     */
     boolean find(int word, Consumer<LiveMap.Point> answer) {
         Job j = job();
         if (j == null || j.discarded) return false;
@@ -266,12 +229,12 @@ final class MapMaker {
         boolean here = j != null && j.key.equals(player.key());
         Place p = here ? new Place(player.file(), player.ms(), player.moves(), player.playing()) : null;
         Place previous = place;
-        if (previous != null && (p == null || previous.file != p.file || previous.playing && !p.playing)) keeper.publish(j);
+        if (previous != null && (p == null || previous.file() != p.file() || previous.playing() && !p.playing())) keeper.publish(j);
         synchronized (lock) {
             place = p;
             lock.notifyAll();
         }
-        if (p != null && (p.playing || visible)) main.postDelayed(pulse, j.sound.covers(p.file, p.ms) ? 10_000 : 1000);
+        if (p != null && (p.playing() || visible)) main.postDelayed(pulse, j.sound.covers(p.file(), p.ms()) ? 10_000 : 1000);
     }
 
     private void changed() {
@@ -292,33 +255,29 @@ final class MapMaker {
             int moves;   // a failure belongs to the place the task was chosen for
             synchronized (lock) {
                 for (;;) {
-                    moves = place == null ? -1 : place.moves;
                     j = job();
+                    Now now = new Now(j != null && !j.discarded, place, visible, speech.installed(), modelFailed);
+                    moves = now.place() == null ? -1 : now.place().moves();
                     s = search;
                     keep = keeper.leftBehind(j);   // another book is open now
                     if (keep) break;
                     if (s != null && !s.job.discarded) break;
                     s = null;
-                    LiveMap.Point from = next(j, false);
-                    if (from != null && !doubt(j)) {
-                        task = voice(j, from, moves);
-                        break;
-                    }
-                    length = unmeasured(j);
-                    if (length >= 0) break;
-                    Place p = place;
-                    boolean spare = spare(j, p);   // once: the screen may be opened meanwhile, and nothing tried would look like all tried
-                    if (spare) task = j.heard != null ? chore(j, p) : chapter(j, p);
+                    task = j == null ? null : j.plan.atVoice(now);
                     if (task != null) break;
-                    if (spare && doubt(j)) {   // not a long introduction: the rest of the book is tried too
-                        Log.w(TAG, "no word of the text in " + j.unheardMs + " ms");
-                        j.mismatch = j.unheardMoves;
+                    length = unmeasured(j, now.open() && now.model());
+                    if (length >= 0) break;
+                    task = j == null ? null : j.plan.inAdvance(now);
+                    if (task != null) break;
+                    long unheard = j == null ? -1 : j.plan.noTextHeard(now);
+                    if (unheard >= 0) {
+                        Log.w(TAG, "no word of the text in " + unheard + " ms");
                         changed();
                         continue;
                     }
                     keep = keeper.due();
                     if (keep) break;
-                    long left = model == null ? 0 : speech.installed() ? used + KEEP_MODEL_MS - SystemClock.elapsedRealtime() : -1;
+                    long left = model == null ? 0 : now.model() ? used + KEEP_MODEL_MS - SystemClock.elapsedRealtime() : -1;
                     if (model != null && left <= 0) break;
                     if (keeper.owing()) left = left == 0 ? HeardKeeper.RETRY_MS : Math.min(left, HeardKeeper.RETRY_MS);
                     try {
@@ -388,10 +347,10 @@ final class MapMaker {
 
     /** Not at once again: what is missing, a decoder for example, may be there a moment later. */
     private void failed(Job j, Task task, int moves, Exception e) {
-        int file = task.from.file();
+        int file = task.from().file();
         // Only listened to in advance: an end not once more, the probes of a chapter are counted
-        if (task.kind == Kind.FILE_END || task.kind == Kind.CHAPTER) return;
-        if (task.kind == Kind.FILE_START) j.edges.remove(file * 2);
+        if (task.kind() == Kind.FILE_END || task.kind() == Kind.CHAPTER) return;
+        if (task.kind() == Kind.FILE_START) j.plan.tryAgain(task.kind(), file);
         Throwable cause = e;
         while (cause.getCause() != null) cause = cause.getCause();
         String details = cause instanceof MediaCodec.CodecException c ? " " + c.getDiagnosticInfo() : "";
@@ -401,7 +360,7 @@ final class MapMaker {
         changed();
         long until = SystemClock.elapsedRealtime() + RETRY_MS;
         synchronized (lock) {
-            for (long left; job() == j && search == null && place != null && place.moves == moves
+            for (long left; job() == j && search == null && place != null && place.moves() == moves
                     && (left = until - SystemClock.elapsedRealtime()) > 0;) {
                 try {
                     lock.wait(left);
@@ -416,103 +375,20 @@ final class MapMaker {
         Process.setThreadPriority(urgent ? Process.THREAD_PRIORITY_DEFAULT : Process.THREAD_PRIORITY_BACKGROUND);
     }
 
-    /** Where to listen now, null if nowhere; working: in the middle of a round. */
-    private LiveMap.Point next(Job j, boolean working) {
-        Place p = place;
-        if (j == null || j.discarded || j != job() || p == null || modelFailed == p.moves || !speech.installed() || j.mismatch == p.moves) return null;
-        return next(j.sound, p.file, p.ms, p.playing, visible, working, f -> j.troubles.gaveUp(f, p.moves),
-                at -> j.troubles.past(j.sound, at, p.moves));
+    private Now now(Job j, Place p) {
+        return new Now(j != null && j == job() && !j.discarded, p, visible, speech.installed(), modelFailed);
     }
 
     static LiveMap.Point next(Listened<?> live, int file, long ms, boolean playing, boolean visible, boolean working, IntPredicate broken) {
-        return next(live, file, ms, playing, visible, working, broken, p -> p);
-    }
-
-    /** past: {@link Troubles#past}. */
-    private static LiveMap.Point next(Listened<?> live, int file, long ms, boolean playing, boolean visible, boolean working,
-            IntPredicate broken, UnaryOperator<LiveMap.Point> past) {
-        if (!playing && !visible) return null;
-        LiveMap.Point p = past.apply(live.missing(file, ms));
-        if (p == null || broken.test(p.file())) return null;
-        boolean text = live instanceof LiveMap;
-        long goal = playing ? working ? PLAY_GOAL_MS : PLAY_LOW_MS
-                : text ? working ? PAUSE_GOAL_MS : PAUSE_LOW_MS : working ? PAUSE_HEARD_GOAL_MS : PAUSE_HEARD_LOW_MS;
-        return live.between(file, ms, p) < goal ? p : null;
-    }
-
-    private Task voice(Job j, LiveMap.Point p, int moves) {
-        if (j.heard == null) return new Task(p, Kind.VOICE);
-        LiveMap.Point from = j.troubles.after(j.sound.before(p.file(), p.ms(), LEAD_MS), p, moves);
-        return new Task(from, Kind.VOICE, from.ms() == 0 || j.sound.endsAt(from.file(), from.ms()) ? -1 : p.ms());
-    }
-
-    /** What to do for a book without a text while the voice has enough ahead of it. */
-    private Task chore(Job j, Place p) {
-        List<HeardText.Part> parts = j.heard.snapshot();
-        for (int f = 0; f < j.uris.size(); f++) {
-            if (j.troubles.gaveUp(f, p.moves)) continue;
-            Listened.Point start = j.edges.contains(f * 2) ? null : j.troubles.missing(j.sound, f, 0, p.moves);
-            if (start != null && start.file() == f && start.ms() < TITLE_MS) return new Task(start, Kind.FILE_START);
-            long end = j.sound.duration(f);
-            if (end <= 2 * EDGE_MS || j.edges.contains(f * 2 + 1)) continue;
-            long title = f + 1 < j.uris.size() ? EndTitle.again(parts, f, end - EDGE_MS) : -1;
-            if (title >= 0 || !j.troubles.covers(j.sound, f, end - 1000, p.moves)) {
-                long from = title >= 0 ? title : j.sound.heardTo(f, end - EDGE_MS);
-                Listened.Point round = j.troubles.past(j.sound, new Listened.Point(f, from), p.moves);
-                if (round == null || round.file() != f) continue;
-                from = round.ms();
-                return new Task(new Listened.Point(f, from), Kind.FILE_END, EndTitle.by(j.sound, f, from, end - EDGE_MS));
-            }
-        }
-        Listened.Point rest = missing(j, p.file, p.ms, p.moves);
-        if (rest == null) rest = missing(j, 0, 0, p.moves);
-        return rest == null ? null : new Task(rest, Kind.REST);
-    }
-
-    /**
-     * The next probe for the chapters of a book with a text while the voice has enough ahead of it; first for any word of the
-     * text, if the voice is in something that is not in it.
-     */
-    private Task chapter(Job j, Place p) {
-        if (j.chapters == null) return null;
-        IntPredicate broken = f -> j.troubles.gaveUp(f, p.moves);
-        UnaryOperator<Listened.Point> past = at -> j.troubles.past(j.sound, at, p.moves);
-        ChapterSearch.Target t = j.chapters.first(p.moves, broken, past);
-        if (t == null) t = j.chapters.next(p.file, p.ms, broken, past);
-        return t == null ? null : new Task(t.from(), Kind.CHAPTER, -1, t.word());
-    }
-
-    /** Whether to work in advance for this book. */
-    private boolean spare(Job j, Place p) {
-        return j != null && !j.discarded && j == job() && p != null && (p.playing || visible)
-                && modelFailed != p.moves && speech.installed() && j.mismatch != p.moves;
-    }
-
-    private static Listened.Point missing(Job j, int file, long ms, int moves) {
-        Listened.Point p = j.troubles.missing(j.sound, file, ms, moves);
-        while (p != null && j.troubles.gaveUp(p.file(), moves)) p = j.troubles.missing(j.sound, p.file() + 1, 0, moves);
-        return p;
-    }
-
-    /** Whether the sound after this place is still what is needed most. */
-    private boolean goOn(Job j, Kind kind, int file, long ms) {
-        if (j.discarded) return false;
-        if (kind == Kind.FILE_END) return true;
-        if (kind == Kind.FILE_START) {
-            if (next(j, false) == null) return ms < TITLE_MS;
-            if (ms < TITLE_MS) j.edges.remove(file * 2);   // the voice first, then the rest of the title
-            return false;
-        }
-        if (kind == Kind.REST || kind == Kind.CHAPTER) {
-            Place p = place;
-            return j == job() && p != null && (p.playing || visible) && (next(j, false) == null || doubt(j));
-        }
-        LiveMap.Point p = next(j, true);
-        return p != null && p.file() == file && p.ms() >= ms - 100 && p.ms() <= ms + BEHIND_MS;
+        return ListenPlan.next(live, file, ms, playing, visible, working, broken, p -> p);
     }
 
     private int unmeasured(Job j) {
-        if (j == null || j.discarded || !speech.installed()) return -1;
+        return unmeasured(j, j != null && !j.discarded && speech.installed());
+    }
+
+    private int unmeasured(Job j, boolean measure) {
+        if (!measure) return -1;
         for (int f = 0; f < j.uris.size(); f++) if (j.sound.duration(f) <= 0 && !j.measured.contains(f)) return f;
         return -1;
     }
@@ -572,25 +448,25 @@ final class MapMaker {
     }
 
     /**
-     * Listens from the place on, not further than the next stretch listened to before: for the voice while {@link #goOn} says so,
+     * Listens from the place on, not further than the next stretch listened to before: for the voice while {@link ListenPlan#goOn} says so,
      * for a search until the text around it is known, and up to the word if it is not far. The same for a chapter, but not for long.
      */
     private void listen(Job j, Task asked, int moves, Search s, SpeechModel.Recognizer model) throws IOException {
         long t0 = SystemClock.elapsedRealtime();
-        boolean fileEnd = asked.kind == Kind.FILE_END;
-        int file = asked.from.file();
-        if (asked.kind == Kind.FILE_START || fileEnd) j.edges.add(file * 2 + (fileEnd ? 1 : 0));
-        heardTo = asked.from.ms();   // a file that does not open fails here
+        boolean fileEnd = asked.kind() == Kind.FILE_END;
+        int file = asked.from().file();
+        j.plan.tried(asked.kind(), file);
+        heardTo = asked.from().ms();   // a file that does not open fails here
         SoundFile audio = SoundFile.read(app, j.uris.get(file), false);
         Task task = asked;
-        if (audio.indexed() && (fileEnd || asked.kind == Kind.VOICE && asked.by >= 0)) {
-            long ms = audio.from(asked.from.ms(), fileEnd ? Long.MAX_VALUE : asked.by);
-            if (ms > asked.from.ms()) task = new Task(new Listened.Point(file, ms), asked.kind, -1, asked.word);
+        if (audio.indexed() && (fileEnd || asked.kind() == Kind.VOICE && asked.by() >= 0)) {
+            long ms = audio.from(asked.from().ms(), fileEnd ? Long.MAX_VALUE : asked.by());
+            if (ms > asked.from().ms()) task = new Task(new Listened.Point(file, ms), asked.kind(), -1, asked.word());
         }
-        LiveMap.Point from = task.from;
+        LiveMap.Point from = task.from();
         heardTo = from.ms();
         if (fileEnd && j.sound.covers(file, from.ms())) return;   // garbage between a title and its number: these words are known
-        boolean chapter = task.kind == Kind.CHAPTER;
+        boolean chapter = task.kind() == Kind.CHAPTER;
         long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
         long all = audio.indexed() ? exact(j, file, audio.durationMs()) : j.sound.duration(file);
         boolean skipped = start > from.ms();
@@ -608,7 +484,7 @@ final class MapMaker {
         if (all > 0 && start >= all - HeardRun.LITTLE_MS) {
             j.sound.setDuration(file, all);
             if (fileEnd && from.ms() > all) {   // the file is shorter than it says: its end is somewhere else
-                j.edges.remove(file * 2 + 1);
+                j.plan.tryAgain(asked.kind(), file);
                 return;
             }
             new HeardRun(j.sound, file, from.ms(), -1).fileEnded(from.ms(), all);
@@ -630,7 +506,7 @@ final class MapMaker {
             extractor.release();
             throw e;
         }
-        HeardRun found = new HeardRun(j.sound, file, from.ms(), start, task.by);
+        HeardRun found = new HeardRun(j.sound, file, from.ms(), start, task.by());
         // The words of the run end where the next stretch begins: past it nothing would be found, and all marked as listened to
         // The same where the sound goes on after garbage: it is opened anew there
         boolean goesOn = part != null && part.next() >= 0;
@@ -672,9 +548,10 @@ final class MapMaker {
                     if (rate[0] == 0 || taken[0] < rate[0]) pieces[0] = null;
                 }
                 if (search != s || job() != j || j.discarded) return;
-                if (s == null && place != seen) {   // the voice may have been moved
-                    seen = place;
-                    if (!goOn(j, task.kind, file, to)) return;
+                Place p = place;
+                if (s == null && p != seen) {   // the voice may have been moved
+                    seen = p;
+                    if (j.discarded || !j.plan.goOn(now(j, p), task.kind(), file, to)) return;
                 }
                 if (pieces[0] == null) continue;
                 while (!done) {
@@ -683,9 +560,9 @@ final class MapMaker {
                     if (piece == null) break;
                     if (skipped && count == 0 && base[0] > start) {   // the sound begins later than asked for
                         start = base[0];
-                        found = new HeardRun(j.sound, file, from.ms(), start, task.by);
+                        found = new HeardRun(j.sound, file, from.ms(), start, task.by());
                     }
-                    priority(s != null || ahead(j) < URGENT_MS);
+                    priority(s != null || j.plan.urgent(now(j, place)));
                     SpeechModel.Recognizer.Heard heard = model.hear(
                             // the rest before a stretch or the end may be too short for the model
                             piece.length < rate[0] / 2 ? Arrays.copyOf(piece, rate[0] / 2) : piece, rate[0]);
@@ -695,8 +572,7 @@ final class MapMaker {
                     synchronized (j) {   // words saved without the time they reach to would be heard twice
                         if (j.discarded) return;
                         known = found.hear(base[0], heard.tokens(), heard.seconds(), piece, rate[0], at);
-                        for (HeardText.Word w : found.latest()) if (ENGLISH.contains(BookWords.norm(w.text()))) j.english++;
-                        j.words += found.latest().size();
+                        j.plan.heard(found.latest());
                         j.unsaved = true;
                     }
                     // Read past the damaged place: before goOn() asks where to listen next
@@ -711,10 +587,20 @@ final class MapMaker {
                     if (s != null) {
                         int last = found.lastPlace();
                         done = lost >= ChapterSearch.PROBE_PIECES || last >= s.word || last >= 0 && s.word - last > WALK_WORDS;
-                    } else if (chapter) {
-                        done = ChapterSearch.over(task.word, found.lastPlace(), lost, to - from.ms()) || !goOn(j, task.kind, file, to);
                     } else {
-                        done = nothingHeard(j, length) || !goOn(j, task.kind, file, to);
+                        Now now = now(j, place);
+                        if (chapter) {
+                            done = ChapterSearch.over(task.word(), found.lastPlace(), lost, to - from.ms())
+                                    || j.discarded || !j.plan.goOn(now, task.kind(), file, to);
+                        } else {
+                            ListenPlan.English english = j.plan.notEnglish(now);
+                            if (english != null) {
+                                Log.w(TAG, "not English: " + english.common() + " of " + english.words());
+                                changed();
+                            }
+                            done = english != null || j.plan.nothingHeard(now, length)
+                                    || j.discarded || !j.plan.goOn(now, task.kind(), file, to);
+                        }
                     }
                 }
             }
@@ -736,7 +622,7 @@ final class MapMaker {
                 changed();
                 return;
             }
-            if (!done && task.kind == Kind.VOICE) found.settle(Math.max(to, Math.max(start, task.by)));
+            if (!done && task.kind() == Kind.VOICE) found.settle(Math.max(to, Math.max(start, task.by())));
             if (!done && joined) {
                 found.joined(stop);
                 j.unsaved = true;
@@ -749,46 +635,14 @@ final class MapMaker {
         } finally {
             if (count > 0) {
                 j.unsaved = true;   // the last words are settled after the last piece
-                if (task.kind != Kind.FILE_START && !fileEnd && !chapter) keeper.save(j);   // these are many and short: saved together
+                if (task.kind() != Kind.FILE_START && !fileEnd && !chapter) keeper.save(j);   // these are many and short: saved together
                 long ms = SystemClock.elapsedRealtime() - t0;
-                Log.d(TAG, task.kind + " file " + file + " " + from.ms() + ".." + to + " ms in " + ms + " ms, "
+                Log.d(TAG, task.kind() + " file " + file + " " + from.ms() + ".." + to + " ms in " + ms + " ms, "
                         + count + " pieces, " + lost + " not in the text, " + found.size() + " words");
             }
             Place p = place;   // nobody is there: the folder may be copied now, with the words heard after the last save too
-            if (j != job() || p == null || !p.playing && !visible) keeper.publish(j);
+            if (j != job() || p == null || !p.playing() && !visible) keeper.publish(j);
         }
-    }
-
-    private long ahead(Job j) {
-        Place p = place;
-        if (p == null) return Long.MAX_VALUE;
-        LiveMap.Point m = j.troubles.missing(j.sound, p.file, p.ms, p.moves);
-        return m == null ? Long.MAX_VALUE : j.sound.between(p.file, p.ms, m);
-    }
-
-    /** Whether to stop: the text and the sound may not belong together. A new place chosen by the reader is a new try. */
-    private boolean nothingHeard(Job j, long ms) {
-        Place p = place;
-        if (p == null) return false;
-        if (j.heard != null) {
-            if (j.words < ENGLISH_WORDS || j.english * ENGLISH_SHARE >= j.words) return false;
-            Log.w(TAG, "not English: " + j.english + " of " + j.words);
-            j.words = j.english = 0;   // a place chosen by the reader is a new try
-            j.mismatch = p.moves;
-            changed();
-            return true;
-        }
-        if (j.live.snapshot().size() > 0) return false;
-        if (p.moves != j.unheardMoves) j.unheardMs = 0;
-        j.unheardMoves = p.moves;
-        j.unheardMs += ms;
-        return j.unheardMs >= MISMATCH_MS;   // see doubt()
-    }
-
-    /** So much is heard at the voice without a word of the text that the rest of the book is to be tried before going on here. */
-    private boolean doubt(Job j) {
-        Place p = place;
-        return j != null && j.live != null && p != null && p.moves == j.unheardMoves && j.unheardMs >= MISMATCH_MS && j.live.snapshot().size() == 0;
     }
 
     /** See {@link KeptFiles#write}. */
