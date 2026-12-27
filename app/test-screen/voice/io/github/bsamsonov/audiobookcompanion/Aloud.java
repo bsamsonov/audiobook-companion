@@ -9,6 +9,7 @@ import io.github.bsamsonov.listenreadheard.Position;
 import io.github.bsamsonov.listenreadheard.Sentences;
 import io.github.bsamsonov.listenreadfolder.AloudText;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -23,6 +24,7 @@ final class Aloud {
 
     /** Whether this phone has a voice. */
     static boolean onPhone;
+    static FakeDownload voiceDownload = new FakeDownload(true);
     /** The one told to play last; null once it is stopped. */
     private static FakeVoice last;
 
@@ -134,16 +136,45 @@ final class Aloud {
         @Override public void previewSpeed(float speed) {}
         @Override public void setSpeed(float speed) { this.speed = speed; }
 
-        @Override public Download download() {
-            return new Download() {
-                @Override public boolean ready() { return true; }
-                @Override public boolean running() { return false; }
-                @Override public String text() { return ""; }
-                @Override public void start() {}
-                @Override public void cancel() {}
-                @Override public void listen(Runnable changed) {}
-                @Override public void unlisten(Runnable changed) {}
-            };
+        @Override public Download download() { return voiceDownload; }
+    }
+
+    /** One download for all books on this phone. The test chooses when it finishes. */
+    static final class FakeDownload implements AloudVoice.Download {
+        private final List<Runnable> listeners = new ArrayList<>();
+        private boolean ready, running;
+        private String text = "";
+
+        FakeDownload(boolean ready) { this.ready = ready; }
+
+        @Override public boolean ready() { return ready; }
+        @Override public boolean running() { return running; }
+        @Override public String text() { return text; }
+
+        @Override public void start() {
+            if (ready || running) return;
+            running = true;
+            text = "Downloading voice";
+            changed();
         }
+
+        @Override public void cancel() {
+            running = false;
+            text = "";
+            changed();
+        }
+
+        void finish(boolean success) {
+            if (!running) throw new IllegalStateException("No download to finish");
+            running = false;
+            ready = success;
+            text = success ? "" : "The voice could not be downloaded";
+            changed();
+        }
+
+        @Override public void listen(Runnable listener) { listeners.add(listener); }
+        @Override public void unlisten(Runnable listener) { listeners.remove(listener); }
+
+        private void changed() { List.copyOf(listeners).forEach(Runnable::run); }
     }
 }

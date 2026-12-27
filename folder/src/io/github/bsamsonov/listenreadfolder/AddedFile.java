@@ -93,6 +93,7 @@ public class AddedFile {
         File mark = TextCopy.mark(dir, noBackup);
         synchronized (FolderCopy.lock(mark)) {   // before the class: who holds this one may be waiting for the folder
             synchronized (AddedFile.class) {
+                if (!copy.isFile()) throw new IOException("no new text");   // the old one stays
                 chosen.run();
                 mark.delete();
                 File old = of(dir);
