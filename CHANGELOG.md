@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1 (2026-12-27)
 
 - A text you add to a book is copied to its folder. If you put another text of the very same size in its place, the app could miss it when the phone had not told the date of the copy at first. It notices now.
 - An empty text file next to the audio, one that is still being copied for example, no longer opens as a book with an empty screen: the text is written down from the voice, as for a book without a text.
