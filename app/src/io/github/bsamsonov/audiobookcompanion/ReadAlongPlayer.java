@@ -3,7 +3,6 @@ package io.github.bsamsonov.audiobookcompanion;
 import io.github.bsamsonov.listenreadfolder.PlayerPlace;
 import io.github.bsamsonov.listenreadfolder.Relative;
 import io.github.bsamsonov.listenreadfolder.SavedPlaces;
-import io.github.bsamsonov.listenreadsound.Mp3Part;
 import io.github.bsamsonov.listenreadsound.SoundFile;
 
 import android.content.Context;
@@ -14,8 +13,6 @@ import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
-import android.media.PlaybackParams;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -30,11 +27,6 @@ import java.util.List;
  * The audio files of one book played one after another by the platform MediaPlayer. One for the process, main thread only:
  * the screen asks it directly, the {@link ReadAlongService} only shows it in the notification and on the lock screen.
  * The place (file, ms) of every book is kept in the preferences.
- *
- * <p>An MP3 is not seeked by the platform: Android finds the byte of a time in the table of contents of the Xing/Info frame in
- * 1/256 steps of the file and then believes it stands exactly at the requested time, which is off by seconds. Instead the
- * player is given the file from the frame at or before the time, see {@link SoundFile}, and the position shown is the
- * time of that frame plus what the player counts from there.
  */
 final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceKeeper.Voice, SoundVoice.Player {
     private static final String TAG = "AudiobookCompanion";
@@ -66,26 +58,11 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     private String title = "";
     private List<Uri> uris = List.of();
     private List<String> names = List.of();
-    private MediaPlayer mp;
-    private boolean prepared;
-    /** What is known of the file opened last, null if it is to be looked at anew. */
-    private SoundFile sound;
-    /** The time of the byte the player's data source starts at (0 for a file played as it is). */
-    private long baseMs;
-    /** The time of the file at which the player is to be opened again when its data source ends (see {@link Mp3Part}); -1: the file ends with it. */
-    private long nextPart = -1;
-    /** Changes with every opening and release, so that the answer of an index being built for an older one is dropped. */
-    private int openGen;
-    /** The file whose index is being built or read for the opening in progress; its answer opens the file at the place of that moment. */
-    private Uri indexingUri;
-    /** The next index is to be built from the file, not taken from the cache. */
-    private boolean indexAnew;
-    private final KeyedSerial worker = new KeyedSerial("mp3-index");
+    private FilePlayer player;
+    private final FileOpening opening;
     /** The file in the player (or being prepared), the place in it and the jumps on their way. */
     private final PlayerPlace place = new PlayerPlace();
     private final PlayWish wish = new PlayWish();
-    /** A seek is under way: the player still tells the old place. */
-    private boolean seeking;
     private float speed;
     private String error = "";
     private AudioFocusRequest focus;
@@ -100,6 +77,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
 
     private ReadAlongPlayer(Context app) {
         this.app = app;
+        opening = new FileOpening(app, main);
         audio = app.getSystemService(AudioManager.class);
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         speed = prefs.getFloat("speed", 1f);
@@ -166,32 +144,23 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     /** See {@link PlayerPlace#jumps}. */
     @Override public int jumps() { return place.jumps(); }
     /** The player stands at its place; false while it is on the way there and {@link #ms} tells the place asked for. */
-    boolean settled() { return mp != null && prepared && !seeking; }
+    boolean settled() { return player != null && player.settled(); }
     boolean refused() { return wish.refused(); }
     @Override public int file() { return place.file(); }
 
     @Override public long ms() {
-        if (mp != null && prepared && !seeking) {
-            try {
-                return baseMs + mp.getCurrentPosition();
-            } catch (IllegalStateException e) {
-                return place.ms();
-            }
-        }
-        return place.ms();
+        long now = player == null ? FilePlayer.UNKNOWN_MS : player.ms();
+        return now == FilePlayer.UNKNOWN_MS ? place.ms() : now;
     }
 
     /** 0 until the file is known: from the frame index, else from the prepared player. */
     long duration() {
-        SoundFile known = indexed();
+        SoundFile known = opening.indexed(currentUri());
         if (known != null) return known.durationMs();
-        if (mp == null || !prepared) return 0;
-        try {
-            return mp.getDuration();
-        } catch (IllegalStateException e) {
-            return 0;
-        }
+        return player == null ? 0 : player.duration();
     }
+
+    private Uri currentUri() { return file() < uris.size() ? uris.get(file()) : null; }
 
     @Override public float speed() { return speed; }
 
@@ -222,11 +191,11 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
             release();
         } else if (unreached()) {   // more of the file may have been copied since
             release();
-            forgetIndex();
+            opening.forget();
         }
         wish.play();
-        if (mp == null) prepare();
-        else if (prepared) start();
+        if (player == null) prepare();
+        else if (player.prepared()) start();
         else stayAwake();
         main.removeCallbacks(saver);
         main.postDelayed(saver, SAVE_MS);
@@ -236,13 +205,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     @Override public void pause() { if (wish.pause()) pausePlayback(); }
 
     private void pausePlayback() {
-        if (mp != null && prepared) {
-            try {
-                if (mp.isPlaying()) mp.pause();
-            } catch (IllegalStateException e) {
-                Log.w(TAG, "pause: " + Trace.of(e));
-            }
-        }
+        if (player != null) player.pause(true);
         abandonFocus();
         main.removeCallbacks(saver);
         save();
@@ -267,13 +230,8 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         ms = Math.max(0, ms);
         boolean here = f == file();
         place.seek(f, ms, ms(), saved);
-        if (here && indexed() == null && mp != null && prepared) {
-            try {
-                seeking = true;
-                mp.seekTo(place.start(duration()), MediaPlayer.SEEK_CLOSEST);
-            } catch (IllegalStateException e) {
-                Log.w(TAG, "seek: " + Trace.of(e));
-            }
+        if (here && opening.indexed(currentUri()) == null && player != null && player.prepared()) {
+            player.seek(place.start(duration()));
         } else {
             // With an index also in the same file: the player starts over from the frame before the time, no seek of the platform to be off
             prepare();
@@ -320,7 +278,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     /** Heard now, but not kept: a speed that is only being tried must not survive the end of the process. */
     @Override public void previewSpeed(float s) {
         speed = s;
-        applySpeed();
+        if (player != null) player.speed(s);
         changed();
     }
 
@@ -344,168 +302,105 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     // ---------------------------------------------------------------- the platform player
 
     private void release() {
-        openGen++;
-        indexingUri = null;
-        baseMs = 0;
-        nextPart = -1;
-        if (mp != null) {
-            try {
-                mp.release();
-            } catch (RuntimeException e) {
-                Log.w(TAG, "release: " + Trace.of(e));
-            }
-        }
-        mp = null;
-        prepared = false;
-        seeking = false;
+        opening.cancel();
+        releasePlayer();
     }
 
-    /** The current file if it is known, else null. */
-    private SoundFile known() {
-        return sound != null && file() < uris.size() && uris.get(file()).equals(sound.uri()) ? sound : null;
-    }
-
-    /** The current file if it is known and has a frame index, else null. */
-    private SoundFile indexed() {
-        SoundFile known = known();
-        return known != null && known.indexed() ? known : null;
-    }
-
-    /** Also the one kept on the disk: a file still being copied may have its whole size from the start. */
-    private void forgetIndex() {
-        indexAnew = true;
-        sound = null;
+    private void releasePlayer() {
+        if (player != null) player.release();
+        player = null;
     }
 
     /** Opens the current file at its place; it starts when ready if the owner wants it. */
     private void prepare() {
         stayAwake();
-        // The index of this very file is on its way: starting over would only read it twice; it opens at the place of its arrival
-        if (mp == null && loaded() && uris.get(file()).equals(indexingUri)) return;
-        release();
-        if (!loaded()) return;
-        Uri uri = uris.get(file());
-        if (known() != null && !sound.pieced()) {
-            open();
+        if (!loaded()) {
+            release();
             return;
         }
-        int gen = openGen;
-        indexingUri = uri;
-        boolean anew = indexAnew;
-        indexAnew = false;
-        worker.execute(String.valueOf(key), () -> {
-            SoundFile file;
-            try {
-                file = SoundFile.read(app, uri, anew);
-            } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "index: " + Trace.of(e));
-                file = SoundFile.withoutIndex(app, uri);
-            }
-            SoundFile result = file;
-            main.post(() -> {
-                if (gen != openGen) return;
-                indexingUri = null;
-                sound = result;
-                open();
-            });
-        });
+        releasePlayer();
+        opening.request(key, currentUri(), this::open);
     }
 
     /** With the current file known: the player on it at its place. */
-    private void open() {
-        SoundFile file = sound;
+    private void open(SoundFile file) {
         if (file.indexed() && !place.resolve(file.durationMs())) {   // the length is known: no need to wait for the player
             prepare();
             return;
         }
-        MediaPlayer player = new MediaPlayer();
-        mp = player;
-        player.setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK);   // the CPU stays on with the screen off
-        player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-        player.setOnPreparedListener(p -> {
-            if (mp != p) return;
-            prepared = true;
-            // A file without an index: its length is known only now. So is the end of the book for a Play that came before
-            if (!place.resolve(p.getDuration()) || wanted() && place.startOver(duration())) {
-                prepare();
-                return;
-            }
-            boolean jumped = place.opened();
-            long rest = place.start(duration()) - baseMs;   // with an index: a frame or a few
-            if (rest > 0) {
-                seeking = true;
-                p.seekTo(rest, MediaPlayer.SEEK_CLOSEST);
-            }
-            if (jumped) save();
-            if (playing()) start();
-            else letSleep();
-            changed();
-        });
-        player.setOnSeekCompleteListener(p -> { if (mp == p) seeking = false; });
-        player.setOnCompletionListener(p -> {
-            if (mp != p) return;
-            if (nextPart >= 0) {   // only garbage in the file: the voice goes on after it
-                Log.d(TAG, "the sound goes on at " + nextPart + " ms");
-                place.at(nextPart);
-                prepare();
-            } else if (unreached()) {
-                fail(app.getString(R.string.file_ends_early, fileName()));
-                return;
-            } else if (place.finished(duration())) {
-                prepare();
-            } else {
-                wish.voiceEnded();
-                release();
-                abandonFocus();
-                main.removeCallbacks(saver);
-                save();
-            }
-            changed();
-        });
-        player.setOnErrorListener((p, what, extra) -> {
-            if (mp != p) return true;
-            Log.e(TAG, "MediaPlayer error " + what + "/" + extra);
-            if (!prepared && indexed() != null) {
-                // The file does not open from the middle (not a plain file?): once more as it is
-                Log.w(TAG, "playing without the frame index");
-                sound = sound.whole();
-                prepare();
-                return true;
-            }
-            if (settled()) place.at(ms());
-            fail(app.getString(R.string.file_not_played, fileName()));
-            return true;
-        });
         try {
             long from = file.indexed() ? place.start(file.durationMs()) : 0;   // a file without an index is seeked when it is prepared
-            Mp3Part part = file.open(from, player);
-            if (part != null) {
-                baseMs = part.ms();
-                nextPart = part.next();
-                Log.d(TAG, "open at " + from + " ms: a frame starts at " + baseMs + " ms");
-            }
-            player.prepareAsync();
-        } catch (Exception e) {
+            player = new FilePlayer(app, file, from, new FilePlayer.Listener() {
+                @Override public void ready(long duration) { fileReady(duration); }
+                @Override public void ended(long nextPart) { fileEnded(nextPart); }
+                @Override public void failed(boolean prepared) { fileError(prepared); }
+            });
+        } catch (IOException | RuntimeException e) {
             Log.e(TAG, "open: " + Trace.of(e));
-            if (file.indexed()) {
-                // The file does not open from the middle: once more as it is, as when the player fails later
-                Log.w(TAG, "playing without the frame index");
-                sound = file.whole();
-                prepare();
-                return;
-            }
-            fail(app.getString(R.string.file_not_opened, fileName()));
+            if (file.indexed()) retryWhole();
+            else fail(app.getString(R.string.file_not_opened, fileName()));
             return;
         }
         changed();
+    }
+
+    private void fileReady(long length) {
+        // A file without an index: its length is known only now. So is the end of the book for a Play that came before
+        if (!place.resolve(length) || wanted() && place.startOver(duration())) {
+            prepare();
+            return;
+        }
+        if (!player.seekOnOpen(place.start(duration()))) {
+            fail(app.getString(R.string.file_not_played, fileName()));
+            return;
+        }
+        if (place.opened()) save();
+        if (playing()) start();
+        else letSleep();
+        changed();
+    }
+
+    private void fileEnded(long nextPart) {
+        if (nextPart >= 0) {   // only garbage in the file: the voice goes on after it
+            Log.d(TAG, "the sound goes on at " + nextPart + " ms");
+            place.at(nextPart);
+            prepare();
+        } else if (unreached()) {
+            fail(app.getString(R.string.file_ends_early, fileName()));
+            return;
+        } else if (place.finished(duration())) {
+            prepare();
+        } else {
+            wish.voiceEnded();
+            release();
+            abandonFocus();
+            main.removeCallbacks(saver);
+            save();
+        }
+        changed();
+    }
+
+    private void fileError(boolean prepared) {
+        if (!prepared && opening.indexed(currentUri()) != null) {
+            retryWhole();
+            return;
+        }
+        if (settled()) place.at(ms());
+        fail(app.getString(R.string.file_not_played, fileName()));
+    }
+
+    /** The file does not open from the middle: once more as it is. */
+    private void retryWhole() {
+        Log.w(TAG, "playing without the frame index");
+        opening.whole();
+        prepare();
     }
 
     /** The file cannot be played: stopped, with the jump that was waiting for it (it would never be settled). */
     private void fail(String message) {
         error = message;
         place.failed();
-        forgetIndex();   // a retry reads the file again (the failure may have been for a moment)
+        opening.forget();   // a retry reads the file again (the failure may have been for a moment)
         wish.voiceEnded();
         release();
         abandonFocus();
@@ -515,13 +410,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     }
 
     private void start() {
-        try {
-            mp.start();
-            applySpeed();
-            applyVolume();
-        } catch (IllegalStateException e) {
-            Log.w(TAG, "start: " + Trace.of(e));
-        }
+        player.start(speed, wish.volume());
         letSleep();   // the player itself keeps the CPU on now
     }
 
@@ -531,26 +420,6 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
 
     private void letSleep() {
         if (awake.isHeld()) awake.release();
-    }
-
-    /** Only while playing: on some versions a speed set to a paused player starts it. */
-    private void applySpeed() {
-        if (mp == null || !prepared) return;
-        try {
-            if (mp.isPlaying()) mp.setPlaybackParams(new PlaybackParams().setSpeed(speed));
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            Log.w(TAG, "speed: " + Trace.of(e));
-        }
-    }
-
-    private void applyVolume() {
-        if (mp == null || !prepared) return;
-        float v = wish.volume();
-        try {
-            mp.setVolume(v, v);
-        } catch (IllegalStateException e) {
-            Log.w(TAG, "volume: " + Trace.of(e));
-        }
     }
 
     // ---------------------------------------------------------------- audio focus
@@ -576,9 +445,9 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
                 boolean resume = wish.focusGained();
-                applyVolume();
+                if (player != null) player.volume(wish.volume());
                 if (resume) {
-                    if (mp != null && prepared) start();
+                    if (player != null && player.prepared()) start();
                     else stayAwake();
                     main.removeCallbacks(saver);
                     main.postDelayed(saver, SAVE_MS);
@@ -586,17 +455,11 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 wish.askedToBeQuiet();
-                applyVolume();
+                if (player != null) player.volume(wish.volume());
                 return;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                 if (wish.focusLostTransiently()) {
-                    if (mp != null && prepared) {
-                        try {
-                            mp.pause();
-                        } catch (IllegalStateException e) {
-                            Log.w(TAG, "pause: " + Trace.of(e));
-                        }
-                    }
+                    if (player != null) player.pause(false);
                     save();
                 }
                 break;
