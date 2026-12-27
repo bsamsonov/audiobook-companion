@@ -22,6 +22,18 @@ final class LibraryList {
         reading = true;
     }
 
+    /** Whether the list on the disk is of use: there is nothing to show yet. */
+    boolean wantsKept() { return reading && !whole && books.isEmpty() && !folder.isEmpty(); }
+
+    /** The list of the last visit, from the disk: as good as one of this run. False if it is not wanted any more. */
+    boolean kept(KeptList list) {
+        if (!wantsKept()) return false;
+        name = list.name();
+        books = list.books();
+        whole = list.whole();
+        return true;
+    }
+
     /** The books known so far. False if there is a better list already. */
     boolean part(String name, List<LibraryCatalog.Entry> books) {
         if (!reading || whole) return false;
