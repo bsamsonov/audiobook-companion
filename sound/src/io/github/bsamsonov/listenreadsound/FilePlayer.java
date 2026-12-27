@@ -1,7 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
-
-import io.github.bsamsonov.listenreadsound.Mp3Part;
-import io.github.bsamsonov.listenreadsound.SoundFile;
+package io.github.bsamsonov.listenreadsound;
 
 import android.content.Context;
 import android.media.AudioAttributes;
@@ -16,11 +13,11 @@ import java.io.IOException;
  * One opening of an audio file, on the main thread. The platform's Xing/Info seek is coarse. An indexed MP3 is
  * opened at a frame, and the time in the file is the time of that frame plus what the player counts from there.
  */
-final class FilePlayer {
+public final class FilePlayer {
     private static final String TAG = "AudiobookCompanion";
-    static final long UNKNOWN_MS = -1;
+    public static final long UNKNOWN_MS = -1;
 
-    interface Listener {
+    public interface Listener {
         void ready(long duration);
         /** A negative time means the file itself has ended. */
         void ended(long nextPart);
@@ -34,7 +31,7 @@ final class FilePlayer {
     private long baseMs;
     private long nextPart = -1;
 
-    FilePlayer(Context app, SoundFile file, long from, Listener listener) throws IOException {
+    public FilePlayer(Context app, SoundFile file, long from, Listener listener) throws IOException {
         MediaPlayer player = new MediaPlayer();
         mp = player;
         try {
@@ -76,7 +73,7 @@ final class FilePlayer {
         }
     }
 
-    void release() {
+    public void release() {
         MediaPlayer player = mp;
         mp = null;
         prepared = false;
@@ -89,10 +86,10 @@ final class FilePlayer {
         }
     }
 
-    boolean prepared() { return prepared; }
-    boolean settled() { return prepared && !seeking; }
+    public boolean prepared() { return prepared; }
+    public boolean settled() { return prepared && !seeking; }
 
-    void start(float speed, float volume) {
+    public void start(float speed, float volume) {
         if (!prepared) return;
         try {
             mp.start();
@@ -103,7 +100,7 @@ final class FilePlayer {
         }
     }
 
-    void pause(boolean onlyIfPlaying) {
+    public void pause(boolean onlyIfPlaying) {
         if (!prepared) return;
         try {
             if (!onlyIfPlaying || mp.isPlaying()) mp.pause();
@@ -113,9 +110,9 @@ final class FilePlayer {
     }
 
     /** On opening, a seek is needed only for the time left from the start of the data. */
-    boolean seekOnOpen(long ms) { return prepared && (ms <= baseMs || seek(ms)); }
+    public boolean seekOnOpen(long ms) { return prepared && (ms <= baseMs || seek(ms)); }
 
-    boolean seek(long ms) {
+    public boolean seek(long ms) {
         if (!prepared) return false;
         try {
             seeking = true;
@@ -127,7 +124,7 @@ final class FilePlayer {
         }
     }
 
-    long ms() {
+    public long ms() {
         if (!settled()) return UNKNOWN_MS;
         try {
             return baseMs + mp.getCurrentPosition();
@@ -136,7 +133,7 @@ final class FilePlayer {
         }
     }
 
-    long duration() {
+    public long duration() {
         if (!prepared) return 0;
         try {
             return mp.getDuration();
@@ -146,7 +143,7 @@ final class FilePlayer {
     }
 
     /** Only while playing: on some versions a speed set to a paused player starts it. */
-    void speed(float speed) {
+    public void speed(float speed) {
         if (!prepared) return;
         try {
             if (mp.isPlaying()) mp.setPlaybackParams(new PlaybackParams().setSpeed(speed));
@@ -155,7 +152,7 @@ final class FilePlayer {
         }
     }
 
-    void volume(float volume) {
+    public void volume(float volume) {
         if (!prepared) return;
         try {
             mp.setVolume(volume, volume);

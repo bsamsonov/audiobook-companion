@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadsound.FilePlayer;
 import io.github.bsamsonov.listenreadsound.SoundFile;
 
 import static org.junit.Assert.assertEquals;

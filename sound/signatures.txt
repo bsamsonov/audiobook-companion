@@ -6,6 +6,26 @@ public final class io.github.bsamsonov.listenreadsound.AudioPieces
     public long startMs()
     public float[] take(boolean)
 
+public final class io.github.bsamsonov.listenreadsound.FilePlayer
+    public static final long UNKNOWN_MS = -1L
+    public FilePlayer(android.content.Context, io.github.bsamsonov.listenreadsound.SoundFile, long, io.github.bsamsonov.listenreadsound.FilePlayer.Listener) throws java.io.IOException
+    public long duration()
+    public long ms()
+    public void pause(boolean)
+    public boolean prepared()
+    public void release()
+    public boolean seek(long)
+    public boolean seekOnOpen(long)
+    public boolean settled()
+    public void speed(float)
+    public void start(float, float)
+    public void volume(float)
+
+public interface io.github.bsamsonov.listenreadsound.FilePlayer.Listener
+    public abstract void ended(long)
+    public abstract void failed(boolean)
+    public abstract void ready(long)
+
 public final class io.github.bsamsonov.listenreadsound.Mp3Index
     public static io.github.bsamsonov.listenreadsound.Mp3Index build(java.nio.channels.FileChannel, long) throws java.io.IOException
     public long durationMs()
