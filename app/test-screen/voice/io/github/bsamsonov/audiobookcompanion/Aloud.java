@@ -59,6 +59,7 @@ final class Aloud {
         private int word = -1;
         private boolean playing;
         private float speed = 0.9f;
+        float lastPreview = Float.NaN;
 
         FakeVoice(Context app, AloudBook book) {
             this.app = app;
@@ -133,7 +134,7 @@ final class Aloud {
 
         @Override public String error() { return ""; }
         @Override public float speed() { return speed; }
-        @Override public void previewSpeed(float speed) {}
+        @Override public void previewSpeed(float speed) { lastPreview = speed; }
         @Override public void setSpeed(float speed) { this.speed = speed; }
 
         @Override public Download download() { return voiceDownload; }
