@@ -21,6 +21,9 @@ final class LiveStatus {
         troubleUntil = 0;
     }
 
+    /** Another book is on the screen: its place is not the one the voice waited at. */
+    void forget() { unknownSince = 0; }
+
     /** An error is in the line, it has to be read first. */
     void trouble(long now) {
         taken();

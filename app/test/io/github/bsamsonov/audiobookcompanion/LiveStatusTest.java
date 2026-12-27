@@ -10,6 +10,7 @@ final class LiveStatusTest {
         matching();
         order();
         withoutModel();
+        anotherBook();
         shared();
         loading();
         System.out.println("LiveStatusTest: ok");
@@ -56,6 +57,16 @@ final class LiveStatusTest {
         r.supported = false;   // a phone that cannot do it is offered nothing
         eq(null, s.next(r, false, 1));
         eq(null, s.next(r, false, 9000));
+    }
+
+    private static void anotherBook() {
+        LiveStatus s = new LiveStatus();
+        FakeRecognition r = new FakeRecognition();
+        eq(null, s.next(r, false, 1000));
+        s.forget();
+        eq(null, s.next(r, false, 9000));   // its own time is counted
+        eq(null, s.next(r, false, 10_500));
+        eq(Says.MATCHING, s.next(r, false, 10_501));
     }
 
     /** An error or a note takes the line. */

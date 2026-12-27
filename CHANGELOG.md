@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A book without a text no longer waits for the text of the long book opened before it: "Preparing the text…" could stay up to half a minute too long.
 - **A chapter at the end that nobody reads aloud** is marked "Text only" once all the sound has been listened to, and choosing it says "No sound for this part". Before, the app said it was not known yet where the part is.
 
 ## 0.14.0 (2026-12-27)

@@ -1076,8 +1076,10 @@ public class ReadAlongActivity extends ThemedActivity {
         loaded = l;
         awaited.forget();
         next = null;
+        remake.forget();
         remake.grown();
         textCover.forget();
+        liveStatus.forget();
         cover.setVisibility(View.GONE);
         wayBack.forget();
         title.setText(l.title);
@@ -1380,9 +1382,13 @@ public class ReadAlongActivity extends ThemedActivity {
             }
             Assembled result = made;
             main.post(() -> {
+                if (loaded != l) {
+                    remake.dropped();
+                    return;
+                }
                 long now = android.os.SystemClock.elapsedRealtime();
                 remake.ended(now, now - t);
-                if (loaded == l) next = result;
+                next = result;
             });
         });
     }

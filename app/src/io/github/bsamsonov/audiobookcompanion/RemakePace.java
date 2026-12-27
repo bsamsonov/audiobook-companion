@@ -16,6 +16,12 @@ final class RemakePace {
 
     void grown() { grown = true; }
 
+    /** Another book is on the screen, its text does not wait for the one before. */
+    void forget() { endedAt = took = 0; }
+
+    /** The text made is of a book that has gone. */
+    void dropped() { running = false; }
+
     /** @param near asked only if it matters: whether the end of the text is near */
     boolean due(boolean covered, BooleanSupplier near, long now) {
         if (!grown || running) return false;

@@ -12,6 +12,7 @@ final class RemakePaceTest {
         waits();
         onlyWhenGrown();
         slowOnes();
+        anotherBook();
         System.out.println("RemakePaceTest: ok");
     }
 
@@ -56,5 +57,18 @@ final class RemakePaceTest {
         eq(false, p.due(false, NEAR, 106_999));
         eq(true, p.due(false, NEAR, 107_000));
         eq(false, p.due(false, FAR, 107_000));
+    }
+
+    /** The long book before does not hold up the next one. */
+    private static void anotherBook() {
+        RemakePace p = made(100_000, 3000);
+        p.forget();
+        eq(true, p.due(true, NOT_ASKED, 101_000));
+        p.began();
+        p.forget();   // changed while the text is made
+        p.grown();
+        eq(false, p.due(true, NOT_ASKED, 102_000));
+        p.dropped();
+        eq(true, p.due(true, NOT_ASKED, 102_001));
     }
 }
