@@ -92,6 +92,7 @@ final class PlayerPlaceTest {
         eq(false, p.add(-15_000));
         p.seek(Relative.skip(2, 5_000, LENGTH, -15_000, 3), 5_000);
         eq(1, p.file());
+        eq(0L, p.ms());   // not known yet, and not the one of the file before
         eq(null, p.toSave(p.ms()));
         eq(true, p.add(-15_000));
         eq(null, p.toSave(p.ms()));
@@ -185,6 +186,11 @@ final class PlayerPlaceTest {
         eq(at(2, LENGTH), p.toSave(p.ms()));
         eq(false, p.ended(0));
         eq(true, p.ended(LENGTH));   // the card of a word does not take the voice back from here
+        // Another phone measures the file a tenth of a second longer or shorter
+        eq(true, p.ended(LENGTH + 100));
+        eq(true, p.ended(LENGTH - 100));
+        eq(false, p.ended(LENGTH + 101));
+        eq(false, p.ended(LENGTH - 101));
         eq(true, p.play(LENGTH));
         startsOver(p);
         eq(false, p.ended(LENGTH));
@@ -313,6 +319,8 @@ final class PlayerPlaceTest {
         eq(false, p.play(there));
         eq(true, p.unreached(there + 30));
         eq(true, p.unreached(PlayerPlace.ON_THE_WAY));   // the sound may end before the player has told that it is there
+        eq(true, p.unreached(there + 999));
+        eq(false, p.unreached(there + 1_000));   // the voice has gone on: there is more than the player told of
         eq(false, p.ended(there));
         p.failed();
         eq(at(2, LENGTH - 5_000), p.toSave(p.ms()));

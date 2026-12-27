@@ -22,6 +22,7 @@ final class AloudBooksTest {
         eq(List.of("Emma.epub"), books(false, "Emma.epub"));
         // One book in several formats, and two books
         eq(List.of("Emma.epub"), books(false, "Emma.fb2.zip", "emma.fb2".toUpperCase(), "Emma.epub"));
+        eq(List.of("Emma.epub"), books(false, "Emma.epub", "EMMA.epub"));
         eq(List.of("Emma.fb2", "Emma 2.fb2"), books(false, "Emma.fb2", "Emma 2.fb2"));
         // Still being copied; an unknown size is not an empty file
         eq(0, AloudBooks.of(List.of(file("Emma.epub", 0)), true).size());

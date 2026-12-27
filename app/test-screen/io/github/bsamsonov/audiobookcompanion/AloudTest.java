@@ -106,6 +106,7 @@ public class AloudTest {
         assertReads(AUDIO);
         openBook(TEXT);
         assertFalse("the audiobook is silent", app.player().playing());
+        assertEquals("the player has no book", 0, app.player().ms());
         read(4_000);
         assertReads(TEXT);
         int read = placeNow();
