@@ -106,12 +106,14 @@ final class Chapters {
 
     /**
      * The same for a map that may still be made (live; else null): also when the chapter ends before the first word of the book the
-     * voice says, and the sound has been listened to from its start.
+     * voice says, and the sound has been listened to from its start; or begins after the last one, and it has been up to its end.
      */
     static boolean textOnly(SyncMap map, LiveMap live, List<TocEntry> toc, TocEntry chapter) {
         if (textOnly(map, toc, chapter)) return true;
-        int first = map == null || live == null ? -1 : live.firstHeard();
-        return first >= 0 && end(toc, chapter) <= live.book().block(first);
+        if (map == null || live == null) return false;
+        int first = live.firstHeard(), last = live.lastHeard();
+        return first >= 0 && end(toc, chapter) <= live.book().block(first)
+                || last >= 0 && chapter.block > live.book().block(last);
     }
 
     /** When the chapter starts, from the start of the book: m:ss, or h:mm:ss from an hour on; empty when not known. */

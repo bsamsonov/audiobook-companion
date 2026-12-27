@@ -138,7 +138,7 @@ public class ChapterTest {
         assertEquals("No sound for this part. Playing from “" + THIRD + "”", ShadowToast.getTextOfLatestToast());
     }
 
-    /** READ-07: nothing from the chapter on is found in the sound, nothing can be searched, and the voice stays. */
+    /** READ-07: all the sound has been listened to, nothing from the chapter on is in it, and the voice stays. */
     @Test public void aLastChapterNotFoundLeavesTheVoice() throws IOException {
         open(435, 700);
         app.press("Play");
@@ -147,7 +147,7 @@ public class ChapterTest {
         assertTrue(app.player().playing());
         assertEquals(5_300, app.player().ms(), 200);
         assertHeading(FIRST, "One night");
-        assertEquals("It is not known yet where this part is in the sound", ShadowToast.getTextOfLatestToast());
+        assertEquals("No sound for this part", ShadowToast.getTextOfLatestToast());
     }
 
     private void scrollAway() {

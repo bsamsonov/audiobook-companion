@@ -20,6 +20,7 @@ final class ChapterVoiceTest {
     public static void main(String[] args) {
         whole();
         fromTheStart();
+        toTheEnd();
         notListened();
         firstWordsMissed();
         sameWords();
@@ -60,6 +61,40 @@ final class ChapterVoiceTest {
         eq("null", go(map, live, PLATE, false));   // no model to look for it with
         hear(live, 100_000, 100_000, "north south east west near far high low left right");
         eq("Two", name(ChapterVoice.of(live.snapshot(), live, TOC, PLATE, true, List.of(PLATE))));
+    }
+
+    /** What is after the last word heard is not read aloud, once the sound has been listened to up to its end. */
+    private static void toTheEnd() {
+        LiveMap live = live();
+        live.setDuration(0, 40_000);
+        eq(-1, live.lastHeard());
+        hear(live, 0, 20_000, "red blue green gold white black pink gray brown silver");
+        eq(-1, live.lastHeard());   // the rest may have the other parts
+        eq(false, Chapters.textOnly(live.snapshot(), live, TOC, TWO));
+        live.update(live.begin(0, 25_000), live.run(0, 25_000), 40_000, true);
+        eq(-1, live.lastHeard());   // and so may the next file
+        eq(false, Chapters.textOnly(live.snapshot(), live, TOC, THANKS));
+        live.update(live.begin(1, 0), live.run(1, 0), 1000, true);
+        SyncMap map = live.snapshot();
+        eq(BOOK.indexFrom(4, 0) - 1, live.lastHeard());
+        eq(false, Chapters.textOnly(map, live, TOC, ONE));
+        eq(false, Chapters.textOnly(map, live, TOC, new TocEntry("The paragraph of the last word", 1, 3)));
+        eq(true, Chapters.textOnly(map, live, TOC, PLATE));
+        eq(true, Chapters.textOnly(map, live, TOC, TWO));
+        eq(true, Chapters.textOnly(map, live, TOC, THANKS));
+        // Nothing is looked for, and it is not said that the place is not known yet
+        eq("null", go(map, live, TWO, true));
+        eq("null", go(map, live, TWO, false));
+        eq(true, ChapterVoice.silent(map, live, TOC, TWO, List.of()));
+        eq("One", name(ChapterVoice.of(map, live, TOC, COPYRIGHT, true, List.of())));
+
+        // Too few words for so much sound: they may be a quotation, and tell nothing of what is around them
+        live = live();
+        hear(live, 0, 20_000, "red blue green gold white black pink gray brown silver");
+        live.update(live.begin(0, 25_000), live.run(0, 25_000), 600_000, true);
+        live.update(live.begin(1, 0), live.run(1, 0), 1000, true);
+        eq(-1, live.lastHeard());
+        eq(false, Chapters.textOnly(live.snapshot(), live, TOC, TWO));
     }
 
     private static void notListened() {

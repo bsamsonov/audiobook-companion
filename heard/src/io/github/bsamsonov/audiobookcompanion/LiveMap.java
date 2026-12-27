@@ -220,6 +220,15 @@ final class LiveMap extends Listened<LiveMap.Stretch> {
         return -1;
     }
 
+    /** The last word of the book that is heard; -1 if none is found for certain, or the sound after it has not all been listened to. */
+    synchronized int lastHeard() {
+        for (int i = stretches.size() - 1; i >= 0; i--) {
+            Stretch s = stretches.get(i);
+            if (s.tells) return missing(s.file, s.from) == null ? s.places[s.places.length - 1] : -1;
+        }
+        return -1;
+    }
+
     /** Whether any words of the text are found for certain. */
     synchronized boolean tells() {
         for (Stretch s : stretches) if (s.tells) return true;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A chapter at the end that nobody reads aloud** is marked "Text only" once all the sound has been listened to, and choosing it says "No sound for this part". Before, the app said it was not known yet where the part is.
+
 ## 0.14.0 (2026-12-27)
 
 - **Books opens much faster with many books without audio.** The first pages of a book tell its language now, not all of it. The books already known are there at once and can be opened while new ones are looked at, and the list of your last visit is on the screen at once, also after the app was closed.
