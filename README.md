@@ -154,6 +154,7 @@ and 29, build-tools 35.0.0, and platform-tools for USB installation.
 git clone --recursive https://github.com/bsamsonov/audiobook-companion.git
 cd audiobook-companion
 app/build.sh test                          # kit and app tests
+app/build.sh screen                        # tests of the screen on the computer (Java 21, a download of 400 MB)
 app/build.sh                               # signed debug APK at app/build/app.apk
 app/build.sh api29                         # debug build and Android 10 API check
 app/build.sh install                       # build and install the debug APK over adb
