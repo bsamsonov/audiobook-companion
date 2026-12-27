@@ -1242,7 +1242,7 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void showLiveStatus() {
-        if (loaded == null || loaded.live == null || loaded.map == null || speech.downloading()) return;
+        if (loaded == null || loaded.live == null || loaded.map == null) return;
         LiveStatus.Says says = liveStatus.next(recognition, loaded.live.covers(player.file(), player.ms()), android.os.SystemClock.elapsedRealtime());
         if (says != null) setStatus(switch (says) {
             case OFFER -> getString(R.string.live_offer);
@@ -1250,7 +1250,7 @@ public class ReadAlongActivity extends ThemedActivity {
             case FINDING -> getString(R.string.live_finding);
             case FAILED -> getString(R.string.live_failed);
             case MISMATCH -> getString(R.string.live_mismatch);
-            case NOTHING, LOADING -> "";   // the progress of the download is written where it is counted
+            case NOTHING, LOADING -> "";
         });
     }
 

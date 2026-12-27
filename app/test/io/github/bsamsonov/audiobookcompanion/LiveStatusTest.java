@@ -79,7 +79,13 @@ final class LiveStatusTest {
         eq(false, s.tellsOfLoading());
         s.loading();
         eq(true, s.tellsOfLoading());
-        eq(Says.NOTHING, s.next(new FakeRecognition(), true, 1));   // the percents go away
+        FakeRecognition r = new FakeRecognition();
+        r.installed = false;
+        r.downloading = true;
+        eq(null, s.next(r, false, 1));
+        eq(null, s.next(r, false, 5000));   // the offer does not take the place of the percents
+        eq(true, s.tellsOfLoading());
+        eq(Says.NOTHING, s.next(new FakeRecognition(), true, 5001));   // they go away with the download
         eq(false, s.tellsOfLoading());
         s.loading();
         s.taken();

@@ -34,6 +34,7 @@ final class LiveStatus {
 
     /** Asked every tick while a book with a map is there. known: the place of the voice has been listened to. Null: the line stays as it is. */
     Says next(Recognition recognition, boolean known, long now) {
+        if (recognition.downloading()) return null;   // the percents are written where they are counted
         if (known) unknownSince = 0;
         else if (unknownSince == 0) unknownSince = now;
         Says says = says(recognition, unknownSince > 0 && now - unknownSince > UNKNOWN_MS);
