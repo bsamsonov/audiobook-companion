@@ -282,6 +282,7 @@ final class OpenedBookTest {
         p.adds(TEXT, ENGLISH);
         OpenedBook book = p.open();
         eq(true, book.added && book.toCopy);
+        eq(true, book.sentences.size() > 0);
         eq(null, book.folderText);
         eq("Emma", book.title);
         eq(OpenedBook.Note.NO_SYNC, book.told);
