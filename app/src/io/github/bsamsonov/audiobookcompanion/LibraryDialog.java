@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.graphics.drawable.ColorDrawable;
+import android.util.Log;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -16,6 +17,8 @@ import io.github.bsamsonov.listenreadkit.core.BookList;
 import io.github.bsamsonov.listenreadkit.ui.BookListView;
 import io.github.bsamsonov.listenreadkit.ui.Ui;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -143,11 +146,17 @@ final class LibraryDialog {
         String tree = prefs.getString(LibraryScanner.PREF_ROOT, "");
         String access = selected.get();
         // With reading aloud on the same folder has more books
-        LIST.start(tree.isEmpty() ? "" : tree + "\n" + Aloud.available(activity), refreshMetadata);
+        String folder = tree.isEmpty() ? "" : tree + "\n" + Aloud.available(activity);
+        LIST.start(folder, refreshMetadata);
         offerFolder(tree.isEmpty());
-        folderNote = !tree.isEmpty() && LIST.saysReading() ? activity.getString(R.string.library_loading) : "";
-        showList();
+        showReading(folder);
+        boolean wantsKept = LIST.wantsKept();
+        File file = new File(activity.getCacheDir(), "books.tsv");
         scan = SCANNER.submit(() -> {
+            KeptList kept = wantsKept ? KeptList.read(file, folder) : null;
+            if (kept != null) activity.runOnUiThread(() -> {
+                if (dialog.isShowing() && request == generation && LIST.kept(kept)) showReading(folder);
+            });
             LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata, (name, known) ->
                     activity.runOnUiThread(() -> {
                         if (dialog.isShowing() && request == generation && LIST.part(name, known)) showList();
@@ -157,6 +166,7 @@ final class LibraryDialog {
                 if (!dialog.isShowing() || request != generation) return;
                 boolean failed = result.rootFailed();
                 LIST.done(result.rootName(), result.books(), failed);
+                if (!folder.isEmpty()) SCANNER.submit(() -> keep(file, folder, failed ? null : result));
                 offerFolder(tree.isEmpty() || failed);
                 folderNote = failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint);
@@ -171,7 +181,22 @@ final class LibraryDialog {
         });
     }
 
+    /** @param result null if the folder has not answered: the next visit starts anew */
+    private static void keep(File file, String folder, LibraryScanner.Result result) {
+        try {
+            if (result != null) KeptList.write(file, folder, result.rootName(), result.books());
+            else file.delete();
+        } catch (IOException e) {
+            Log.w("AudiobookCompanion", "cannot keep the list of books: " + Trace.of(e));
+        }
+    }
+
     private String warning = "";
+
+    private void showReading(String folder) {
+        folderNote = !folder.isEmpty() && LIST.saysReading() ? activity.getString(R.string.library_loading) : "";
+        showList();
+    }
 
     private void showList() {
         repeated = LibraryCatalog.Repeated.of(LIST.books());

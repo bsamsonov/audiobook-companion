@@ -63,6 +63,34 @@ final class LibraryListTest {
         shown(list, "", List.of(HOLMES), false, false);
         list.start("", false);
         shown(list, "", List.of(), true, true);
+
+        // After a restart the list on the disk is as good as one of this run
+        list = new LibraryList();
+        eq(false, list.wantsKept());
+        KeptList kept = new KeptList("My books", List.of(EMMA, HOLMES));
+        eq(false, list.kept(kept));
+        list.start("Books", false);
+        eq(true, list.wantsKept());
+        eq(true, list.kept(kept));
+        shown(list, "My books", List.of(EMMA, HOLMES), true, false);
+        eq(false, list.wantsKept());
+        eq(false, list.part("My books", List.of(EMMA)));
+        list.done("My books", List.of(EMMA), false);
+        shown(list, "My books", List.of(EMMA), false, false);
+        list.start("Books", false);
+        eq(false, list.kept(kept));   // the list of this run is newer
+        shown(list, "My books", List.of(EMMA), true, false);
+        // The reader asks, and is told of the reading
+        list.start("Other", true);
+        eq(true, list.kept(kept));
+        shown(list, "My books", List.of(EMMA, HOLMES), true, true);
+        // Too late, or nothing to keep it for
+        list.start("Third", false);
+        list.part("Third", List.of(DRACULA));
+        eq(false, list.kept(kept));
+        list.start("", false);
+        eq(false, list.kept(kept));
+        shown(list, "", List.of(), true, true);
         System.out.println("LibraryListTest: OK");
     }
 
