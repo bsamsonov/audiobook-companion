@@ -75,6 +75,7 @@ public class RecognitionRoundsTest extends TestRecognition {
         Track two = track("second.wav", 360_000);
         open("edges", heard("edges", one, two), kept("edges"), one, two);
         move("edges", 1, 0, false);
+        quiet();   // a screen shown while the worker is choosing may get the start of a file first
         wake(() -> maker.show(screen));
         equal("second.wav", piece().file());
         equal(0L, piece().from());
