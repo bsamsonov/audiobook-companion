@@ -2,6 +2,8 @@
 # Builds build/app.apk with plain SDK tools (no Gradle).
 #   ./build.sh           build
 #   ./build.sh test      run every test/**/*Test.java (plain Java, main() with exit code)
+#   ./build.sh screen [PlaceTest ...]   run the tests of the screen, test-screen/**/*Test.java (JUnit and Robolectric; Java 21 or newer).
+#                        The first time it downloads their libraries, 400 MB, to deps/screen; nothing of them gets into an APK
 #   ./build.sh api29     build and check the dex against the Android 10 APIs (minSdk); needs platforms;android-29
 #   ./build.sh install   build + adb install -r
 #   ./build.sh release   build a zipaligned release APK; signed if RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS_FILE are set
@@ -105,9 +107,9 @@ fetch() { # file, SHA-256, address of its folder
     local new="$1"
     if [ ! -f "$1" ]; then
         echo "Downloading $(basename "$1")"
-        mkdir -p deps
+        mkdir -p "$(dirname "$1")"
         new="$1.part"
-        curl -fsSL --retry 3 -o "$new" "$3/$(basename "$1")"
+        curl -fsSL --retry 3 --retry-max-time 300 -o "$new" "$3/$(basename "$1")"
     fi
     echo "$2  $new" | sha256sum -c --quiet - || { echo "Wrong SHA-256: $new. Delete the file and build again." >&2; exit 1; }
     [ "$new" = "$1" ] || mv "$new" "$1"
@@ -188,6 +190,41 @@ if [ "${1:-}" = "test" ]; then
             java -cp "build/test:../kit/build/test:$PLATFORM" "${t//\//.}"
         fi
     done
+    exit 0
+fi
+
+if [ "${1:-}" = "screen" ]; then
+    shift
+    major="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.specification.version = //p')"
+    [ "$major" -ge 21 ] 2>/dev/null || { echo "The Android 16 of the tests needs Java 21 or newer, this one is $major" >&2; exit 1; }
+    while read -r sum url; do
+        fetch "deps/screen/$(basename "$url")" "$sum" "$(dirname "$url")"
+    done < test-screen/libs.txt
+    rm -rf build/screen && mkdir -p build/screen/{gen,classes,tests/com/android/tools,libs}
+    for lib in deps/screen/*; do
+        case "$lib" in
+            *.aar) unzip -q -p "$lib" classes.jar > "build/screen/libs/$(basename "$lib" .aar).jar" ;;
+            */android-all-*) ;;
+            *.jar) ln -s "$(realpath "$lib")" build/screen/libs/ ;;
+        esac
+    done
+    link_resources build/screen build/screen/app.apk
+    find "${SOURCES[@]}" build/screen/gen -name '*.java' > build/screen/sources.list
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/screen/classes @build/screen/sources.list
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "build/screen/classes:build/screen/libs/*:$PLATFORM" -d build/screen/tests \
+        $(find test-screen -name '*.java')
+    printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\nandroid_custom_package=io.github.bsamsonov.audiobookcompanion\n' \
+        "$PWD/build/screen/app.apk" "$PWD/$([ -f build/screen/AndroidManifest.xml ] && echo build/screen/)AndroidManifest.xml" \
+        > build/screen/tests/com/android/tools/test_config.properties
+    printf 'sdk=36\n' > build/screen/tests/robolectric.properties
+    tests=("$@")
+    [ $# -gt 0 ] || mapfile -t tests < <(find test-screen -name '*Test.java' -printf '%f\n' | sed 's/\.java$//' | sort)
+    opens=()
+    for package in lang lang.reflect util io net; do opens+=("--add-opens=java.base/java.$package=ALL-UNNAMED"); done
+    java "${opens[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \
+        -Drobolectric.offline=true -Drobolectric.dependency.dir="$PWD/deps/screen" ${SCREEN_LOG:+-Drobolectric.logging=stderr} \
+        -cp "build/screen/tests:build/screen/classes:build/screen/libs/*:$SHERPA_JAR:$PLATFORM" \
+        org.junit.runner.JUnitCore "${tests[@]/#/io.github.bsamsonov.audiobookcompanion.}"
     exit 0
 fi
 

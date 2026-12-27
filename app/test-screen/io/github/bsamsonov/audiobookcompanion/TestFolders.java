@@ -1,0 +1,143 @@
+package io.github.bsamsonov.audiobookcompanion;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.ProviderInfo;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import android.provider.DocumentsProvider;
+
+import org.robolectric.Robolectric;
+
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+/** The storage of the phone: the folders of a temporary folder of the computer, given out the way Android does. */
+final class TestFolders extends DocumentsProvider {
+    static final String AUTHORITY = "test.folders";
+    private static final String TOP = "top";
+
+    private File top;
+
+    /** Robolectric asks for a table without a Bundle, which Android and its DocumentsProvider do no more. */
+    public static final class Door extends ContentProvider {
+        private final TestFolders folders = new TestFolders();
+
+        @Override public void attachInfo(Context c, ProviderInfo info) {
+            super.attachInfo(c, info);
+            folders.attachInfo(c, info);
+        }
+
+        @Override public boolean onCreate() { return true; }
+        @Override public Cursor query(Uri u, String[] columns, String where, String[] values, String order) { return folders.query(u, columns, null, null); }
+        @Override public String getType(Uri u) { return folders.getType(u); }
+        @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException { return folders.openFile(u, mode); }
+        @Override public Bundle call(String method, String arg, Bundle extras) { return folders.call(method, arg, extras); }
+        @Override public Uri insert(Uri u, ContentValues v) { throw new UnsupportedOperationException(); }
+        @Override public int update(Uri u, ContentValues v, String where, String[] values) { throw new UnsupportedOperationException(); }
+        @Override public int delete(Uri u, String where, String[] values) { throw new UnsupportedOperationException(); }
+    }
+
+    static TestFolders install(File top) {
+        ProviderInfo info = new ProviderInfo();
+        info.name = Door.class.getName();
+        info.authority = AUTHORITY;
+        info.exported = true;
+        info.grantUriPermissions = true;
+        info.readPermission = info.writePermission = android.Manifest.permission.MANAGE_DOCUMENTS;
+        TestFolders made = Robolectric.buildContentProvider(Door.class).create(info).get().folders;
+        made.top = top;
+        return made;
+    }
+
+    /** As the reader chooses a folder in the window of the system. */
+    static Uri tree(String path) { return DocumentsContract.buildTreeDocumentUri(AUTHORITY, TOP + "/" + path); }
+
+    private File file(String id) { return id.equals(TOP) ? top : new File(top, id.substring(TOP.length() + 1)); }
+
+    private String id(File f) { return f.equals(top) ? TOP : TOP + "/" + top.toPath().relativize(f.toPath()); }
+
+    private static String type(File f) {
+        if (f.isDirectory()) return Document.MIME_TYPE_DIR;
+        String name = f.getName();
+        return name.endsWith(".mp3") ? "audio/mpeg" : name.endsWith(".epub") ? "application/epub+zip" : "application/octet-stream";
+    }
+
+    private void add(MatrixCursor table, File f) {
+        MatrixCursor.RowBuilder row = table.newRow();
+        for (String column : table.getColumnNames()) {
+            row.add(column, switch (column) {
+                case Document.COLUMN_DOCUMENT_ID -> id(f);
+                case Document.COLUMN_DISPLAY_NAME -> f.getName();
+                case Document.COLUMN_MIME_TYPE -> type(f);
+                case Document.COLUMN_SIZE -> f.length();
+                case Document.COLUMN_LAST_MODIFIED -> f.lastModified();
+                case Document.COLUMN_FLAGS -> f.isDirectory() ? Document.FLAG_DIR_SUPPORTS_CREATE
+                        : Document.FLAG_SUPPORTS_WRITE | Document.FLAG_SUPPORTS_DELETE | Document.FLAG_SUPPORTS_RENAME;
+                default -> null;
+            });
+        }
+    }
+
+    private static MatrixCursor table(String[] columns) {
+        return new MatrixCursor(columns != null ? columns : new String[]{Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+                Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS});
+    }
+
+    @Override public boolean onCreate() { return true; }
+
+    @Override public Cursor queryRoots(String[] columns) { return new MatrixCursor(columns == null ? new String[0] : columns); }
+
+    @Override public boolean isChildDocument(String parent, String child) { return child.equals(parent) || child.startsWith(parent + "/"); }
+
+    @Override public Cursor queryDocument(String id, String[] columns) throws FileNotFoundException {
+        MatrixCursor table = table(columns);
+        add(table, existing(id));
+        return table;
+    }
+
+    @Override public Cursor queryChildDocuments(String parent, String[] columns, String order) throws FileNotFoundException {
+        MatrixCursor table = table(columns);
+        File[] inside = existing(parent).listFiles();
+        if (inside != null) for (File f : inside) add(table, f);
+        return table;
+    }
+
+    private File existing(String id) throws FileNotFoundException {
+        File f = file(id);
+        if (!f.exists()) throw new FileNotFoundException(id);
+        return f;
+    }
+
+    @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal cancel) throws FileNotFoundException {
+        return ParcelFileDescriptor.open(existing(id), ParcelFileDescriptor.parseMode(mode));
+    }
+
+    @Override public String createDocument(String parent, String mime, String name) throws FileNotFoundException {
+        File f = new File(existing(parent), name);
+        try {
+            if (!(mime.equals(Document.MIME_TYPE_DIR) ? f.mkdir() : f.createNewFile())) throw new FileNotFoundException("already there: " + name);
+        } catch (IOException e) {
+            throw new FileNotFoundException(e.getMessage());
+        }
+        return id(f);
+    }
+
+    @Override public void deleteDocument(String id) throws FileNotFoundException {
+        if (!existing(id).delete()) throw new FileNotFoundException("not deleted: " + id);
+    }
+
+    @Override public String renameDocument(String id, String name) throws FileNotFoundException {
+        File from = existing(id), to = new File(from.getParentFile(), name);
+        if (to.exists() || !from.renameTo(to)) throw new FileNotFoundException("not renamed: " + id);
+        return id(to);
+    }
+}
