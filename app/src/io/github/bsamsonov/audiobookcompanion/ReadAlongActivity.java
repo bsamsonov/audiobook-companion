@@ -69,7 +69,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -627,10 +626,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (screen == this) screen = null;
         speech.removeListener(speechListener);
         stopFinding(true);
-        if (speedDialog != null) {
-            restoreSpeed(voice());
-            speedDialog.dismiss();
-        }
+        speedDialog.close();
         closeContents();
         if (library != null) library.dismiss();
         card.onDestroy();
@@ -1405,9 +1401,10 @@ public class ReadAlongActivity extends ThemedActivity {
     // ---------------------------------------------------------------- menu
 
     private Dialog menuDialog;
+    private final SpeedDialog speedDialog = new SpeedDialog(this);
 
     private void showMenu() {
-        if (menuDialog != null || speedDialog != null) return;
+        if (menuDialog != null || speedDialog.isOpen()) return;
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = new LinearLayout(this);
@@ -1417,7 +1414,7 @@ public class ReadAlongActivity extends ThemedActivity {
         Button speed = addMenuRow(panel, getString(R.string.speed_menu, value), () -> {
             menuDialog = null;   // the dismiss listener comes later, and the speed dialog must not wait for it
             dialog.dismiss();
-            chooseSpeed();
+            if (bookReady() && menuDialog == null) speedDialog.show(voice());
         });
         speed.setContentDescription(getString(R.string.speed_value, value));
         speed.setEnabled(bookReady());
@@ -1659,95 +1656,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private void showHeading(int block) {
         headingAsked = block;
         list.setSelectionFromTop(block, 0);
-    }
-
-    private AlertDialog speedDialog;
-    private Float speedBeforePreview;
-
-    /**
-     * A slider with the speed in its label; the speed changes while the thumb moves, so it is heard at once. Cancel (and Back,
-     * and a tap outside) puts the old one back, OK keeps the new one. A paused book stays paused: the player applies the speed
-     * only to a playing one and starts with it later.
-     */
-    private void chooseSpeed() {
-        if (!bookReady() || speedDialog != null || menuDialog != null) return;
-        ShownVoice voice = voice();   // also if another book comes meanwhile
-        float old = voice.speed();
-        speedBeforePreview = old;
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(12), dp(20), dp(8));
-        TextView label = new TextView(this);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(voice.speedSteps());
-        bar.setProgress(PlaybackSpeed.stepOf(old));
-        bar.setContentDescription(getString(R.string.speed));
-        label.setText(getString(R.string.speed_value, PlaybackSpeed.text(PlaybackSpeed.speedOf(bar.getProgress()))));
-        box.addView(label);
-        box.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));   // the whole row takes the touch
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar b, int step, boolean fromUser) {
-                float s = PlaybackSpeed.speedOf(step);
-                label.setText(getString(R.string.speed_value, PlaybackSpeed.text(s)));
-                voice.previewSpeed(s);
-            }
-
-            @Override public void onStartTrackingTouch(SeekBar b) {}
-            @Override public void onStopTrackingTouch(SeekBar b) {}
-        });
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setGravity(Gravity.CENTER_VERTICAL);
-        Button minus = Ui.bigButton(this, false);
-        minus.setText("−");
-        minus.setContentDescription(getString(R.string.speed_slower));
-        minus.setOnClickListener(v -> bar.setProgress(bar.getProgress() - 1));
-        Button reset = Ui.bigButton(this, false);
-        reset.setText(getString(R.string.speed_multiplier, PlaybackSpeed.text(1f)));
-        reset.setContentDescription(getString(R.string.speed_reset));
-        reset.setOnClickListener(v -> {
-            int normal = PlaybackSpeed.stepOf(1f);
-            if (bar.getProgress() == normal) voice.previewSpeed(1f);
-            else bar.setProgress(normal);
-        });
-        Button plus = Ui.bigButton(this, false);
-        plus.setText("+");
-        plus.setContentDescription(getString(R.string.speed_faster));
-        plus.setOnClickListener(v -> bar.setProgress(bar.getProgress() + 1));
-        buttons.addView(minus, new LinearLayout.LayoutParams(0, dp(56), 1));
-        LinearLayout.LayoutParams resetWidth = new LinearLayout.LayoutParams(0, dp(56), 1);
-        resetWidth.setMargins(dp(8), 0, dp(8), 0);
-        buttons.addView(reset, resetWidth);
-        buttons.addView(plus, new LinearLayout.LayoutParams(0, dp(56), 1));
-        box.addView(buttons);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.speed).setView(box)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    float chosen = PlaybackSpeed.speedOf(bar.getProgress());   // also snaps an old value that is not on the grid
-                    voice.setSpeed(chosen);
-                    speedBeforePreview = null;
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .setOnDismissListener(d -> {
-                    speedDialog = null;
-                    restoreSpeed(voice);
-                })
-                .create();
-        dialog.setOnShowListener(d -> {
-            for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE}) {
-                Button b = dialog.getButton(which);
-                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-                b.setMinHeight(dp(56));
-                b.setMinWidth(dp(110));
-            }
-        });
-        speedDialog = dialog;
-        dialog.show();
-    }
-
-    private void restoreSpeed(ShownVoice voice) {
-        if (speedBeforePreview == null) return;
-        voice.previewSpeed(speedBeforePreview);
-        speedBeforePreview = null;
     }
 
     // ---------------------------------------------------------------- playing

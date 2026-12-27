@@ -6,7 +6,7 @@ import io.github.bsamsonov.listenreadheard.Position;
  * The voice of the book on the screen: the sound of its files ({@link SoundVoice}) or the reading aloud ({@link ReadVoice}). The
  * buttons and the highlight need not know which. Main thread only.
  */
-interface ShownVoice {
+interface ShownVoice extends SpeedDialog.Voice {
     /** The book is there to be played. */
     boolean ready();
     /** Whether the voice can be sent to a sentence. */
@@ -31,11 +31,4 @@ interface ShownVoice {
 
     /** Why it is silent, for the reader; empty when all is well. */
     String error();
-
-    float speed();
-    /** The last step of {@link PlaybackSpeed} it can do. */
-    int speedSteps();
-    /** Heard at once, not kept. */
-    void previewSpeed(float speed);
-    void setSpeed(float speed);
 }
