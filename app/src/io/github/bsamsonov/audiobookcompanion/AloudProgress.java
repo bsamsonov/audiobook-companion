@@ -2,6 +2,10 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import android.content.SharedPreferences;
 
+import io.github.bsamsonov.listenreadheard.Position;
+import io.github.bsamsonov.listenreadfolder.AloudPlace;
+import io.github.bsamsonov.listenreadfolder.AloudText;
+
 /** The place of one book without audio on this phone, and what a look at the file beside the book does to it. One thread. */
 final class AloudProgress {
     private final SharedPreferences prefs;

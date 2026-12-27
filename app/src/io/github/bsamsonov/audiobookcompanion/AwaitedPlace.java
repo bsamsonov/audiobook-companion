@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 

@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+
 /** Reads one book without audio aloud. Main thread only. The build without the voice has none. */
 interface AloudVoice {
     /** The last step of {@link PlaybackSpeed} the voice can do: 1.5x. */

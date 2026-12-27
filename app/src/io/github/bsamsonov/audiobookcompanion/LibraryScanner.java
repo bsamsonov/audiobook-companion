@@ -1,5 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.AloudBooks;
+import io.github.bsamsonov.listenreadfolder.FolderCalls;
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderText;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
 import io.github.bsamsonov.listenreadkit.core.Words;
 import io.github.bsamsonov.listenreadsound.SoundFile;
 

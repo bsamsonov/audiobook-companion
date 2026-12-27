@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+
 import java.util.function.Supplier;
 
 /** The reading aloud of a book without audio as the voice of the screen. The place is kept outside: it is there also while nothing is read. */

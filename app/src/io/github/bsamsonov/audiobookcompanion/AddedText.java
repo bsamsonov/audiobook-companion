@@ -6,6 +6,14 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 
+import io.github.bsamsonov.listenreadfolder.AddedFile;
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.KeptFiles;
+import io.github.bsamsonov.listenreadfolder.TextChange;
+import io.github.bsamsonov.listenreadfolder.TextCopy;
+import io.github.bsamsonov.listenreadheard.BookWords;
+import io.github.bsamsonov.listenreadheard.HeardText;
+import io.github.bsamsonov.listenreadheard.LiveMap;
 import io.github.bsamsonov.listenreadkit.text.Books;
 
 import java.io.File;

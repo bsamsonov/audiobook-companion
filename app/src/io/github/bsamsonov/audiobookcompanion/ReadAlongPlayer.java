@@ -1,5 +1,8 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.PlayerPlace;
+import io.github.bsamsonov.listenreadfolder.Relative;
+import io.github.bsamsonov.listenreadfolder.SavedPlaces;
 import io.github.bsamsonov.listenreadsound.Mp3Part;
 import io.github.bsamsonov.listenreadsound.SoundFile;
 

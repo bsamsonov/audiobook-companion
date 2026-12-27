@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+
 /**
  * The voice of the book on the screen: the sound of its files ({@link SoundVoice}) or the reading aloud ({@link ReadVoice}). The
  * buttons and the highlight need not know which. Main thread only.

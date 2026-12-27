@@ -1,5 +1,9 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.BookFiles;
+import io.github.bsamsonov.listenreadfolder.FolderAnswers;
+import io.github.bsamsonov.listenreadfolder.FolderCalls;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
 import io.github.bsamsonov.listenreadsound.SoundFile;
 
 import android.content.ContentResolver;

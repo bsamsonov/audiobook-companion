@@ -4,6 +4,11 @@ import android.content.ContentResolver;
 import android.net.Uri;
 import android.util.Log;
 
+import io.github.bsamsonov.listenreadfolder.AloudPlace;
+import io.github.bsamsonov.listenreadfolder.AloudText;
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderText;
+import io.github.bsamsonov.listenreadheard.Sentences;
 import io.github.bsamsonov.listenreadkit.text.Book;
 
 import java.io.IOException;

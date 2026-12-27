@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.DocumentsContract;
 
+import io.github.bsamsonov.listenreadfolder.AloudPlace;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
+
 /**
  * What the phone keeps about the books without audio. Apart from the books with audio: a build without the voice finds its own
  * settings as it left them, and no folder takes the place of a file. The dates of a book are under the names of {@link BookPlaces}.

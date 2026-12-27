@@ -5,6 +5,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
+import io.github.bsamsonov.listenreadfolder.AloudAbout;
+import io.github.bsamsonov.listenreadfolder.AloudPlace;
+import io.github.bsamsonov.listenreadfolder.FolderText;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
+
 import java.io.IOException;
 import java.util.Map;
 

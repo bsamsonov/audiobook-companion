@@ -22,6 +22,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
+import io.github.bsamsonov.listenreadfolder.LibraryFilter;
 import io.github.bsamsonov.listenreadkit.ui.Ui;
 
 import java.util.function.Consumer;

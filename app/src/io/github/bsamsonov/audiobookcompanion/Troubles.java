@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Listened;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

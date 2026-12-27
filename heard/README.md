@@ -4,7 +4,8 @@ A module of the app: which word is heard when, the text made of a sound without 
 no Android and nothing of the app; of the kit it takes only the words (`core`) and the books (`text`). `app/build.sh test` compiles it
 with nothing else, so a wrong import is an error of the build.
 
-It still has the package of the app, so the compiler does not close its insides. What the app calls:
+Its package is `io.github.bsamsonov.listenreadheard`; what the app does not call is not `public`, and the compiler keeps it closed.
+What the app calls:
 
 - `Position` — a place in the text. `SyncMap` — the times of the words, ready to be asked; `LiveMap` — the one being made while the
   book is listened to, `snapshot()` gives a `SyncMap`. `Listened` — which parts of the sound have been listened to; both ways of
@@ -19,4 +20,6 @@ It still has the package of the app, so the compiler does not close its insides.
 Inside, for nobody else: `MapRun`, `WordTimes`, `HeardWords`, `HeardContents`, `ChapterStart`.
 
 Not here: files and folders (`FolderCopy`, `HeardKeeper`), the queue of the recognition (`MapMaker`), the player and the screen.
-The saved files are written and read here, as streams: `LiveMap`, `HeardText`. Older tests are in `app/test`, new ones in `heard/test`.
+The saved files are written and read here, as streams: `LiveMap`, `HeardText`.
+
+Tests that need only the module are in `heard/test`, those that need the app too in `app/test`.

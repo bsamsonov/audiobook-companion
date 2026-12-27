@@ -18,6 +18,8 @@ import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 
 import dalvik.system.BaseDexClassLoader;
 
+import io.github.bsamsonov.listenreadheard.HeardBytes;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;

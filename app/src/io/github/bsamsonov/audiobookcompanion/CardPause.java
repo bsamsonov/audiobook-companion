@@ -1,5 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Listened;
+import io.github.bsamsonov.listenreadheard.Position;
+import io.github.bsamsonov.listenreadheard.Sentences;
+import io.github.bsamsonov.listenreadheard.SyncMap;
+
 import java.util.function.Function;
 
 /** The voice stopped by a word card: whether it plays on when the card closes, and from where. Main thread only. */

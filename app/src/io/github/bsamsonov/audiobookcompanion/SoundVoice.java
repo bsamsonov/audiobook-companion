@@ -1,5 +1,9 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+import io.github.bsamsonov.listenreadheard.Sentences;
+import io.github.bsamsonov.listenreadheard.SyncMap;
+
 import java.util.function.Supplier;
 
 /** The sound of a book as the voice of the screen. The map and the sentences are asked for every time: they grow while the book is listened to. */

@@ -160,6 +160,11 @@ if [ "${1:-}" = "test" ]; then
         echo "Error: the package of the kit is only for the kit." >&2
         exit 1
     fi
+    # The same with the packages of our modules; only their tests may be in them.
+    if grep -rnE --include='*.java' '^[[:space:]]*package[[:space:]]+io\.github\.bsamsonov\.listenread(heard|folder)\b' src ../sound/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
+        echo "Error: the package of a module is only for the module." >&2
+        exit 1
+    fi
     if grep -rnE --include='*.java' 'Log\.[a-z]+\(.*, *(e|ex|error|failure|cause)\)' src ../sound/src ../heard/src ../folder/src "$SEAM_SRC" src-aloud src-silent "${EXTENSION_SOURCES[@]}"; then
         echo "Error: the message of an exception may name the books of the reader: log Trace.of(e)." >&2
         exit 1
@@ -220,7 +225,7 @@ if [ "${1:-}" = "screen" ]; then
     find "${SOURCES[@]}" build/screen/gen test-screen/voice -name '*.java' ! -path "$ALOUD_SRC/*/Aloud.java" > build/screen/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/screen/classes @build/screen/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "build/screen/classes:build/screen/libs/*:$PLATFORM" -d build/screen/tests \
-        $(find test-screen -name '*.java' ! -path 'test-screen/voice/*')
+        $(find test-screen -name '*.java' ! -path 'test-screen/voice/*') $(find ../heard/test ../folder/test -name '*Insides.java')
     printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\nandroid_custom_package=io.github.bsamsonov.audiobookcompanion\n' \
         "$PWD/build/screen/app.apk" "$PWD/$([ -f build/screen/AndroidManifest.xml ] && echo build/screen/)AndroidManifest.xml" \
         > build/screen/tests/com/android/tools/test_config.properties

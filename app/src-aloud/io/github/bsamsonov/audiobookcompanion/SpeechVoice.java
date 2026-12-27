@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
+import io.github.bsamsonov.listenreadfolder.AloudText;
+import io.github.bsamsonov.listenreadheard.Chapters;
+import io.github.bsamsonov.listenreadheard.Position;
 import io.github.bsamsonov.listenreadkit.text.TocEntry;
 import io.github.bsamsonov.listenreadspeech.core.Language;
 import io.github.bsamsonov.listenreadspeech.core.Script;

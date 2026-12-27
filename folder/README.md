@@ -5,7 +5,8 @@ list of the books. Plain Java. It knows no Android and nothing of the app: a fol
 a map. Of the kit it takes the words and the list (`core`) and the books (`text`), and the module `heard/`. `app/build.sh test`
 compiles it with nothing else, so a wrong import is an error of the build.
 
-It still has the package of the app, so the compiler does not close its insides. What the app calls:
+Its package is `io.github.bsamsonov.listenreadfolder`; what the app does not call is not `public`, and the compiler keeps it closed.
+What the app calls:
 
 - **The files.** `BookFiles` — what a file is to a book, by its name and type; `BookDocuments` of the app lists them. `FolderAnswers`,
   `FolderCalls` — a provider that is slow or says no. `FolderText` — the text of the folder, whole or damaged. `OpenedBook` — which text and which map a folder is opened with.
@@ -19,4 +20,6 @@ It still has the package of the app, so the compiler does not close its insides.
   `LibraryCatalog`, `LibraryFilter`, `BookState`, `SameBook`.
 
 Not here: Android's documents and settings (`BookDocuments`, `DocumentFolder`, `BookPlaces`, `AloudShelf`), the player, who asks the
-folder and when (`PlaceKeeper`, `AloudKeeper`, `MapMaker`), the screen. Older tests are in `app/test`, new ones in `folder/test`.
+folder and when (`PlaceKeeper`, `AloudKeeper`, `MapMaker`), the screen.
+
+Tests that need only the module are in `folder/test`, those that need the app too in `app/test`.

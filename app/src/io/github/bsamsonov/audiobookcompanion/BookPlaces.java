@@ -3,6 +3,9 @@ package io.github.bsamsonov.audiobookcompanion;
 import android.content.SharedPreferences;
 import android.content.Context;
 
+import io.github.bsamsonov.listenreadfolder.FolderPlace;
+import io.github.bsamsonov.listenreadfolder.SavedPlaces;
+
 import java.util.List;
 import java.util.Map;
 

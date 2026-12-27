@@ -6,6 +6,11 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.OpenedBook;
+import io.github.bsamsonov.listenreadfolder.OwnCopy;
+import io.github.bsamsonov.listenreadfolder.TextChange;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;

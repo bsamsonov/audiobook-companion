@@ -13,6 +13,11 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import io.github.bsamsonov.listenreadfolder.BookState;
+import io.github.bsamsonov.listenreadfolder.KeptList;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
+import io.github.bsamsonov.listenreadfolder.LibraryFilter;
+import io.github.bsamsonov.listenreadfolder.LibraryList;
 import io.github.bsamsonov.listenreadkit.core.BookList;
 import io.github.bsamsonov.listenreadkit.ui.BookListView;
 import io.github.bsamsonov.listenreadkit.ui.Ui;

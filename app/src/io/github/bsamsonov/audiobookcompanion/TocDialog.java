@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Chapters;
 import io.github.bsamsonov.listenreadkit.text.TocEntry;
 import io.github.bsamsonov.listenreadkit.text.TocTree;
 import io.github.bsamsonov.listenreadkit.ui.Ui;

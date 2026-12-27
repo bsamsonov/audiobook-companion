@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.SavedPlaces;
 import io.github.bsamsonov.listenreadkit.core.SettingsSections;
 import io.github.bsamsonov.listenreadkit.ui.TranslationSettings;
 import io.github.bsamsonov.listenreadkit.ui.Ui;
