@@ -208,7 +208,7 @@ if [ "${1:-}" = "screen" ]; then
             *.jar) ln -s "$(realpath "$lib")" build/screen/libs/ ;;
         esac
     done
-    link_resources build/screen build/screen/app.apk
+    link_resources build/screen build/screen/app.apk -A test-screen/assets
     find "${SOURCES[@]}" build/screen/gen -name '*.java' > build/screen/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:$SHERPA_JAR" -d build/screen/classes @build/screen/sources.list
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "build/screen/classes:build/screen/libs/*:$PLATFORM" -d build/screen/tests \
@@ -221,7 +221,9 @@ if [ "${1:-}" = "screen" ]; then
     [ $# -gt 0 ] || mapfile -t tests < <(find test-screen -name '*Test.java' -printf '%f\n' | sed 's/\.java$//' | sort)
     opens=()
     for package in lang lang.reflect util io net; do opens+=("--add-opens=java.base/java.$package=ALL-UNNAMED"); done
-    java "${opens[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \
+    # The tests never go to the network: a request fails at once at a proxy that is not there
+    offline=(-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=9 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=9)
+    java "${opens[@]}" "${offline[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \
         -Drobolectric.offline=true -Drobolectric.dependency.dir="$PWD/deps/screen" ${SCREEN_LOG:+-Drobolectric.logging=stderr} \
         -cp "build/screen/tests:build/screen/classes:build/screen/libs/*:$SHERPA_JAR:$PLATFORM" \
         org.junit.runner.JUnitCore "${tests[@]/#/io.github.bsamsonov.audiobookcompanion.}"

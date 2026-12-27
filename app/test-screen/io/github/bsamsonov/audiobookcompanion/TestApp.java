@@ -2,20 +2,28 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Notification;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Layout;
 import android.text.Spanned;
 import android.text.style.ImageSpan;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ListView;
 import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
 
 import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.android.controller.ServiceController;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowMediaPlayer;
 import org.robolectric.shadows.ShadowMessageQueue;
@@ -32,6 +40,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The app on a computer: its real screen, player and workers in the Android of Robolectric, with folders in place of the storage and a
@@ -48,6 +58,7 @@ final class TestApp {
     final File storage;
     final Context context = RuntimeEnvironment.getApplication();
     private ActivityController<ReadAlongActivity> screen;
+    private ServiceController<ReadAlongService> service;
 
     TestApp() throws IOException {
         TestProcess.begin();
@@ -91,6 +102,7 @@ final class TestApp {
     // ---------------------------------------------------------------- the app
 
     void start() {
+        enableBack();
         screen = Robolectric.buildActivity(ReadAlongActivity.class).setup();
         settle();
     }
@@ -110,12 +122,34 @@ final class TestApp {
     void die() {
         ((ShadowMessageQueue) Shadow.extract(Looper.getMainLooper().getQueue())).reset();   // nothing asked for later comes
         screen = null;
+        service = null;
         TestProcess.startAnew();
+    }
+
+    /** The screen is gone for good, the player stays. */
+    void destroy() {
+        screen.pause().stop().destroy();
+        screen = null;
+        settle();
     }
 
     ReadAlongActivity activity() { return screen.get(); }
 
     ReadAlongPlayer player() { return ReadAlongPlayer.get(context); }
+
+    // ---------------------------------------------------------------- the headset
+
+    /** The next (1) or previous (-1) button of the notification, as the service that shows it receives it. */
+    void headset(int direction) {
+        if (service == null) service = Robolectric.buildService(ReadAlongService.class).create();
+        ReadAlongService running = service.get();
+        running.onStartCommand(new Intent(context, ReadAlongService.class).setData(Uri.parse(player().key())), 0, 1);
+        settle();
+        Notification shown = shadowOf(running).getLastForegroundNotification();
+        Notification.Action button = shown.actions[direction > 0 ? 2 : 0];   // back, play or pause, forward
+        running.onStartCommand(new Intent(shadowOf(button.actionIntent).getSavedIntent()), 0, 2);
+        settle();
+    }
 
     // ---------------------------------------------------------------- the time
 
@@ -198,6 +232,87 @@ final class TestApp {
             else if (v instanceof TextView t && t.length() > 0) texts.add(read(t));
         }
         return texts;
+    }
+
+    /** Whether some text on the screen has this in it. */
+    boolean reads(String part) { return find(v -> v instanceof TextView t && read(t).contains(part)) != null; }
+
+    // ---------------------------------------------------------------- the finger
+
+    /**
+     * A finger on the first place in sight where the text of the book has this word. The test must have
+     * {@code @GraphicsMode(NATIVE)}: without it a letter is a pixel wide and lines do not break.
+     */
+    void tap(String word) { tap(word, 1); }
+
+    /** The same on the n-th of the places in sight, from 1. */
+    void tap(String word, int nth) {
+        ListView list = (ListView) find(v -> v instanceof ListView);
+        if (list == null) throw new AssertionError("no text of a book among " + shown());
+        Pattern whole = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}])");
+        int[] top = new int[2], at = new int[2];
+        list.getLocationInWindow(top);
+        int left = nth;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (!(list.getChildAt(i) instanceof TextView row) || row.getLayout() == null) continue;
+            row.getLocationInWindow(at);
+            Layout layout = row.getLayout();
+            for (Matcher found = whole.matcher(row.getText()); found.find(); ) {
+                int line = layout.getLineForOffset(found.start());
+                float from = layout.getPrimaryHorizontal(found.start());
+                float to = found.end() < layout.getLineEnd(line) ? layout.getPrimaryHorizontal(found.end()) : layout.getLineRight(line);
+                float x = at[0] + row.getTotalPaddingLeft() + (from + to) / 2;
+                float y = at[1] + row.getTotalPaddingTop() + (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f;
+                if (y < top[1] || y >= top[1] + list.getHeight() || --left > 0) continue;
+                touch(x, y);
+                return;
+            }
+        }
+        throw new AssertionError("the word \"" + word + "\" (" + nth + ") is not in sight among " + shown());
+    }
+
+    private void touch(float x, float y) {
+        long down = SystemClock.uptimeMillis();
+        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+            activity().dispatchTouchEvent(event);
+            event.recycle();
+        }
+        settle();
+    }
+
+    // ---------------------------------------------------------------- back
+
+    /** The manifest of the app asks for the Back of Android 13; Robolectric does not pass it on. */
+    private void enableBack() {
+        try {
+            ApplicationInfo.class.getMethod("setEnableOnBackInvokedCallback", boolean.class).invoke(context.getApplicationInfo(), true);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Whether the app has asked Android for Back; if not, the system does with it what it does with any app. */
+    boolean takesBack() {
+        OnBackInvokedCallback top = backCallback();
+        return top != null && top.getClass().getName().startsWith("io.github.bsamsonov.");
+    }
+
+    /** Back of the system, as the app that has asked for it receives it. */
+    void back() {
+        if (!takesBack()) throw new AssertionError("the app does not take Back");
+        backCallback().onBackInvoked();
+        settle();
+    }
+
+    /** The one Android would call now. */
+    private OnBackInvokedCallback backCallback() {
+        Object dispatcher = activity().getWindow().getDecorView().findOnBackInvokedDispatcher();
+        try {
+            return (OnBackInvokedCallback) dispatcher.getClass().getMethod("getTopCallback").invoke(dispatcher);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private Collection<View> all() {
