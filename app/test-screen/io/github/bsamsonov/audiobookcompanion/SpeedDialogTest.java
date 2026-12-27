@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.Button;
 import android.widget.SeekBar;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -283,6 +284,20 @@ public class SpeedDialogTest {
         assertFalse(dialog.isShowing());
         openSpeed("1.0");
         app.press("Cancel");
+    }
+
+    /** For a finger on the run, and for TalkBack. */
+    @Test public void theButtonsAreLargeAndNamed() throws IOException {
+        audiobook();
+        openSpeed("1.0");
+        int large = Math.round(56 * app.context.getResources().getDisplayMetrics().density);
+        for (String[] button : new String[][]{{"−", "Decrease speed"}, {"1.0×", "Reset speed to 1.0×"}, {"+", "Increase speed"},
+                {"OK", null}, {"Cancel", null}}) {
+            View v = app.find(b -> b instanceof Button t && TextUtils.equals(button[0], t.getText()));
+            assertNotNull(button[0] + " among " + app.dialog(), v);
+            if (button[1] != null) assertEquals(button[1], v.getContentDescription());
+            assertTrue(button[0] + " is " + v.getHeight() + " px high, not " + large, v.getHeight() >= large);
+        }
     }
 
     @Test public void speedIsOffWithoutABook() {
