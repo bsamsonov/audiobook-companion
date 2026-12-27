@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * <p>A static object made with arguments stays as it is; so far those are only the queues of the workers.
  */
 final class TestProcess {
-    private static final String OURS = "io.github.bsamsonov.";
+    static final String OURS = "io.github.bsamsonov.";
 
     private record Kept(Field field, Object first) {}
 
@@ -28,6 +28,8 @@ final class TestProcess {
     private static List<Kept> kept;
     /** The collections and the objects that stay and are filled. */
     private static final List<Object> FILLED = new ArrayList<>();
+    /** All that may hold an object. */
+    private static final List<Field> STATICS = new ArrayList<>();
 
     private TestProcess() {}
 
@@ -43,8 +45,9 @@ final class TestProcess {
                 for (Field f : c.getDeclaredFields()) {
                     if (!Modifier.isStatic(f.getModifiers()) || f.isSynthetic()) continue;
                     boolean stays = Modifier.isFinal(f.getModifiers());
-                    if (stays && !fills(f.getType())) continue;
                     f.setAccessible(true);
+                    if (!f.getType().isPrimitive() && !f.getType().isArray() && f.getType() != String.class) STATICS.add(f);
+                    if (stays && !fills(f.getType())) continue;
                     Object first = f.get(null);
                     if (!stays) kept.add(new Kept(f, first));
                     else if (first instanceof Collection<?> all && all.isEmpty() || first instanceof Map<?, ?> map && map.isEmpty()
@@ -55,6 +58,8 @@ final class TestProcess {
             throw new AssertionError(e);
         }
     }
+
+    static List<Field> statics() { return STATICS; }
 
     static void startAnew() {
         try {

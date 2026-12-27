@@ -221,7 +221,7 @@ if [ "${1:-}" = "screen" ]; then
     tests=("$@")
     [ $# -gt 0 ] || mapfile -t tests < <(find test-screen -name '*Test.java' -printf '%f\n' | sed 's/\.java$//' | sort)
     opens=()
-    for package in lang lang.reflect util io net; do opens+=("--add-opens=java.base/java.$package=ALL-UNNAMED"); done
+    for package in lang lang.reflect util util.concurrent io net; do opens+=("--add-opens=java.base/java.$package=ALL-UNNAMED"); done
     # The tests never go to the network: a request fails at once at a proxy that is not there
     offline=(-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=9 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=9)
     java "${opens[@]}" "${offline[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \

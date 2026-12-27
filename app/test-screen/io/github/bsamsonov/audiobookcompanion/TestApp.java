@@ -191,10 +191,12 @@ final class TestApp {
         long limit = System.nanoTime() + STUCK_MS * 1_000_000;
         while (true) {
             shadowOf(Looper.getMainLooper()).idle();
+            // In this order: what is done with a task before the look at its worker may have left something to the main thread
+            boolean waiting = TestQueues.waiting(screen == null ? null : screen.get());
             Thread busy = busy();
-            if (busy == null && shadowOf(Looper.getMainLooper()).isIdle()) return;
+            if (!waiting && busy == null && shadowOf(Looper.getMainLooper()).isIdle()) return;
             if (System.nanoTime() > limit) {
-                AssertionError stuck = new AssertionError("still busy: " + busy);
+                AssertionError stuck = new AssertionError("still busy: " + (busy == null ? "a task waits" : busy));
                 if (busy != null) stuck.setStackTrace(busy.getStackTrace());
                 throw stuck;
             }
@@ -207,9 +209,11 @@ final class TestApp {
         for (var one : Thread.getAllStackTraces().entrySet()) {
             if (one.getKey() == Thread.currentThread()) continue;
             boolean worker = false, waits = false;
+            // On its way out of the queue with a task it is not parked any more
+            boolean parked = one.getValue().length > 0 && one.getValue()[0].getMethodName().equals("park");
             for (StackTraceElement at : one.getValue()) {
                 if (!at.getClassName().equals("java.util.concurrent.ThreadPoolExecutor")) continue;
-                waits |= at.getMethodName().equals("getTask");
+                waits |= parked && at.getMethodName().equals("getTask");
                 worker |= at.getMethodName().equals("runWorker");
             }
             // One that has just been started has no stack yet
