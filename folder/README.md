@@ -8,7 +8,7 @@ compiles it with nothing else, so a wrong import is an error of the build.
 It still has the package of the app, so the compiler does not close its insides. What the app calls:
 
 - **The files.** `BookFiles` — what a file is to a book, by its name and type; `BookDocuments` of the app lists them. `FolderAnswers`,
-  `FolderCalls` — a provider that is slow or says no. `FolderText` — the text of the folder, whole or damaged.
+  `FolderCalls` — a provider that is slow or says no. `FolderText` — the text of the folder, whole or damaged. `OpenedBook` — which text and which map a folder is opened with.
 - **What is written beside the book.** `FolderCopy` — the map or the words heard; `HeardKeeper` — when they are saved; `TextCopy`,
   `OwnCopy`, `TextChange` — the text the reader has added and its copy; `TextRemoval` — what is said about taking it away.
 - **Inside the app.** `KeptFiles` — where, by the key of the book; `AddedFile` — the added text; `Phone` — the number of this phone.

@@ -15,7 +15,7 @@ import java.io.InputStream;
 final class FolderText {
     enum State {
         READ,
-        /** The file has arrived as a whole and is damaged or not a book. */
+        /** The file has arrived as a whole and is damaged, empty or not a book. */
         BROKEN,
         /** The provider of the folder did not give the file: the next opening may go well. */
         UNREAD;
@@ -45,6 +45,7 @@ final class FolderText {
     static Result read(Source source, String name) {
         Parsed<Result> parsed = parse(source, in -> {
             Book book = open(in, name);
+            if (book.blocks.isEmpty()) throw new IOException("There is no text in the file");
             return new Result(State.READ, book, Sentences.of(book), null);
         });
         return parsed.state == State.READ ? parsed.value : new Result(parsed.state, null, null, parsed.error);

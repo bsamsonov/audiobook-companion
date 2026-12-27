@@ -65,6 +65,11 @@ final class FolderTextTest {
         eq(FolderText.State.BROKEN, state(Arrays.copyOf(foreign, 20), "book.epub"));
         eq(FolderText.State.BROKEN, state("%PDF-1.7".getBytes(StandardCharsets.UTF_8), "book.txt"));
 
+        // TEXT-12: a file without a word, one that is still being copied for example, is no text of the book
+        eq(FolderText.State.BROKEN, state(new byte[0], "book.fb2"));
+        eq(FolderText.State.BROKEN, state(new byte[0], "book.txt"));
+        eq(FolderText.State.BROKEN, state("<FictionBook><body></body></FictionBook>".getBytes(StandardCharsets.UTF_8), "book.fb2"));
+
         // The file could not be read: nothing is known about the text
         eq(FolderText.State.UNREAD, state(() -> { throw new FileNotFoundException("not downloaded"); }, "book.epub"));
         eq(FolderText.State.UNREAD, state(() -> { throw new InterruptedIOException(); }, "book.epub"));

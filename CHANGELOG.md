@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An empty text file next to the audio, one that is still being copied for example, no longer opens as a book with an empty screen: the text is written down from the voice, as for a book without a text.
 - A book without a text no longer waits for the text of the long book opened before it: "Preparing the text…" could stay up to half a minute too long.
 - **A chapter at the end that nobody reads aloud** is marked "Text only" once all the sound has been listened to, and choosing it says "No sound for this part". Before, the app said it was not known yet where the part is.
 
