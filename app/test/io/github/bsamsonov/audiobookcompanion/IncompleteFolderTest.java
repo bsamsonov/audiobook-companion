@@ -1,5 +1,13 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+import io.github.bsamsonov.listenreadheard.BookWords;
+import io.github.bsamsonov.listenreadheard.HeardInsides;
+import io.github.bsamsonov.listenreadheard.HeardText;
+import io.github.bsamsonov.listenreadheard.Listened;
+import io.github.bsamsonov.listenreadheard.LiveMap;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,7 +35,7 @@ final class IncompleteFolderTest {
             return listed.stream().map(FolderCopy.Document::name).toList().containsAll(NAMES);
         }
         @Override public List<FolderCopy.Document> list() {
-            return files.keySet().stream().map(name -> new FolderCopy.Document(name, name)).toList();
+            return files.keySet().stream().map(name -> FolderInsides.document(name, name)).toList();
         }
         @Override public byte[] read(String id) throws IOException {
             if (!files.containsKey(id)) throw new IOException("read");
@@ -59,8 +67,8 @@ final class IncompleteFolderTest {
 
     private static Listened<?> sound(boolean heard, long to) {
         Listened<?> sound = heard ? new HeardText("Book", NAMES, SIZES) : new LiveMap(WORDS, "Book", NAMES, SIZES);
-        if (to > 0 && sound instanceof HeardText h) h.add(h.begin(0, 0), List.of(new HeardText.Word("", "one", ".", 0, 0, 0)), to, false);
-        if (to > 0 && sound instanceof LiveMap map) map.update(map.begin(0, 0), map.run(0, 0), to, false);
+        if (to > 0 && sound instanceof HeardText h) HeardInsides.add(h, HeardInsides.begin(h, 0, 0), List.of(new HeardText.Word("", "one", ".", 0, 0, 0)), to, false);
+        if (to > 0 && sound instanceof LiveMap map) HeardInsides.hear(map, 0, 0, to, false);
         return sound;
     }
 
@@ -70,11 +78,11 @@ final class IncompleteFolderTest {
         Synced folder = new Synced();
         FolderCopy copy = new FolderCopy(folder, file, noBackup, () -> sound(heard, 0));
         MapMaker.write(sound(heard, 100), file, noBackup);
-        eq(FolderCopy.Result.SAVED, copy.save());
+        eq(FolderInsides.SAVED, FolderInsides.save(copy));
 
         // The sync application has not brought an audio file and the copy yet, or the card has been read in part
         byte[] saved = folder.files.remove(name), audio = folder.files.remove("b.mp3");
-        eq(FolderCopy.Result.NOTHING, copy.save());
+        eq(FolderInsides.NOTHING, FolderInsides.save(copy));
         eq(false, folder.files.containsKey(name));
         Listened<?> opened = sound(heard, 0);
         copy.restore(opened);
@@ -91,11 +99,11 @@ final class IncompleteFolderTest {
         // The files go away while a longer copy is being written
         MapMaker.write(sound(heard, 200), file, noBackup);
         folder.lost = name;
-        eq(FolderCopy.Result.NOTHING, copy.save());
+        eq(FolderInsides.NOTHING, FolderInsides.save(copy));
         folder.lost = null;
         folder.files.put("b.mp3", audio);
         folder.files.put(name, saved);
-        eq(FolderCopy.Result.SAVED, copy.save());
+        eq(FolderInsides.SAVED, FolderInsides.save(copy));
 
         // The book is opened while an audio file and the copy are missing: it looks like a book of one file
         folder.files.remove(name);
@@ -108,10 +116,10 @@ final class IncompleteFolderTest {
             part.restore(alone);
             eq(0L, alone.covered());
             if (listened) {
-                if (alone instanceof HeardText h) h.add(h.begin(0, 0), List.of(new HeardText.Word("", "one", ".", 0, 0, 0)), 50, false);
-                if (alone instanceof LiveMap map) map.update(map.begin(0, 0), map.run(0, 0), 50, false);
+                if (alone instanceof HeardText h) HeardInsides.add(h, HeardInsides.begin(h, 0, 0), List.of(new HeardText.Word("", "one", ".", 0, 0, 0)), 50, false);
+                if (alone instanceof LiveMap map) HeardInsides.hear(map, 0, 0, 50, false);
                 MapMaker.write(alone, file, noBackup);
-                eq(FolderCopy.Result.SAVED, part.save());
+                eq(FolderInsides.SAVED, FolderInsides.save(part));
             }
             folder.files.put("b.mp3", audio);
             opened = sound(heard, 0);
@@ -121,11 +129,11 @@ final class IncompleteFolderTest {
         }
         folder.files.put("b.mp3", audio);
         folder.files.put(name, saved);
-        eq(FolderCopy.Result.SAVED, copy.save());
+        eq(FolderInsides.SAVED, FolderInsides.save(copy));
 
         // All the audio is there and the copy is not: the reader has deleted it
         folder.files.remove(name);
-        eq(FolderCopy.Result.GONE, copy.save());
+        eq(FolderInsides.GONE, FolderInsides.save(copy));
         opened = sound(heard, 0);
         copy.restore(opened);
         eq(0L, opened.covered());

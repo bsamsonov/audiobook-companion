@@ -2,6 +2,10 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import android.content.SharedPreferences;
 
+import io.github.bsamsonov.listenreadfolder.AloudPlace;
+import io.github.bsamsonov.listenreadfolder.AloudText;
+import io.github.bsamsonov.listenreadheard.Position;
+import io.github.bsamsonov.listenreadheard.Sentences;
 import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.Books;
 

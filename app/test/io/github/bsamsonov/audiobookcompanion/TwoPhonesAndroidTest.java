@@ -1,6 +1,12 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+
 import android.content.SharedPreferences;
+
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderPlace;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +82,7 @@ final class TwoPhonesAndroidTest {
 
         @Override public List<FolderCopy.Document> list() {
             List<FolderCopy.Document> all = new ArrayList<>();
-            for (String name : files.keySet()) all.add(new FolderCopy.Document(name, name));
+            for (String name : files.keySet()) all.add(FolderInsides.document(name, name));
             return all;
         }
         @Override public byte[] read(String id) { return files.get(id); }
@@ -89,7 +95,7 @@ final class TwoPhonesAndroidTest {
         @Override public void delete(String id) { files.remove(id); }
         @Override public boolean writable() { return writable; }
 
-        FolderPlace.Copy place() throws IOException { return FolderPlace.read(this).copy(); }
+        FolderPlace.Copy place() throws IOException { return FolderInsides.read(this).copy(); }
     }
 
     /** Where the end of the app cuts a writing of the place. */
@@ -179,7 +185,7 @@ final class TwoPhonesAndroidTest {
             FolderPlace.Copy copy = FolderPlace.Copy.of(id, ++clock, BookPlaces.local(prefs, KEY, names).place(), names);
             if (cut == Cut.BEFORE_FILE) return;
             FolderPlace.write(folder, found, copy);
-            if (cut == Cut.HALF_FILE) folder.files.put(FolderPlace.NAME, Arrays.copyOf(copy.bytes(), copy.bytes().length - 3));
+            if (cut == Cut.HALF_FILE) folder.files.put(FolderInsides.PLACE_NAME, Arrays.copyOf(FolderInsides.bytes(copy), FolderInsides.bytes(copy).length - 3));
             if (cut != Cut.NONE) return;
             BookPlaces.share(prefs, KEY, copy, names, id);
         }
@@ -289,9 +295,9 @@ final class TwoPhonesAndroidTest {
     private static void files() throws IOException {
         // An earlier copy of the file comes back: its writer knows better
         Pair p = new Pair();
-        byte[] old = p.folder.files.get(FolderPlace.NAME);
+        byte[] old = p.folder.files.get(FolderInsides.PLACE_NAME);
         p.a.listen(1, 500_000);
-        p.folder.files.put(FolderPlace.NAME, old);
+        p.folder.files.put(FolderInsides.PLACE_NAME, old);
         p.a.check();
         at(p.a, 1, 500_000);
         folderAt(p.folder, 1, 500_000);
@@ -300,25 +306,25 @@ final class TwoPhonesAndroidTest {
 
         // Deleted: the place of the phone is forgotten and not written
         p = new Pair();
-        p.folder.files.remove(FolderPlace.NAME);
+        p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.b.check();
         at(p.b, 0, 0);
         eq(null, p.folder.place());
 
         // Cut: the place of the phone stays and is written again
         p = new Pair();
-        p.folder.files.put(FolderPlace.NAME, Arrays.copyOf(p.folder.files.get(FolderPlace.NAME), 20));
+        p.folder.files.put(FolderInsides.PLACE_NAME, Arrays.copyOf(p.folder.files.get(FolderInsides.PLACE_NAME), 20));
         p.a.check();
         at(p.a, 1, 100_000);
         folderAt(p.folder, 1, 100_000);
 
         // Of a newer version: neither read nor written over
         byte[] newer = "#place\t2\nsomething\n".getBytes(StandardCharsets.UTF_8);
-        p.folder.files.put(FolderPlace.NAME, newer);
+        p.folder.files.put(FolderInsides.PLACE_NAME, newer);
         p.a.listen(2, 9000);
         p.b.check();
         at(p.b, 1, 100_000);
-        eq(true, Arrays.equals(newer, p.folder.files.get(FolderPlace.NAME)));
+        eq(true, Arrays.equals(newer, p.folder.files.get(FolderInsides.PLACE_NAME)));
 
         // A folder for reading only
         p = new Pair();
@@ -330,7 +336,7 @@ final class TwoPhonesAndroidTest {
     private static void deleted() throws IOException {
         // Deleted while the book was closed: it opens at the beginning, and nothing is written before it is listened to
         Pair p = new Pair();
-        byte[] old = p.folder.files.remove(FolderPlace.NAME);
+        byte[] old = p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.a.open();
         at(p.a, 0, 0);
         p.a.check();
@@ -338,7 +344,7 @@ final class TwoPhonesAndroidTest {
         eq(null, p.folder.place());
         eq(true, BookPlaces.hasPosition(p.a.prefs.getAll(), KEY));   // or the key of the folder could change
         // Brought back: the place too, on both
-        p.folder.files.put(FolderPlace.NAME, old);
+        p.folder.files.put(FolderInsides.PLACE_NAME, old);
         p.a.check();
         at(p.a, 1, 100_000);
         p.b.check();
@@ -347,7 +353,7 @@ final class TwoPhonesAndroidTest {
         // Deleted on one phone and listened to there from the beginning: the other one follows, whether it has seen the folder without the file or not
         for (boolean seen : new boolean[]{false, true}) {
             p = new Pair();
-            p.folder.files.remove(FolderPlace.NAME);
+            p.folder.files.remove(FolderInsides.PLACE_NAME);
             p.a.check();
             if (seen) {
                 p.b.check();
@@ -358,7 +364,7 @@ final class TwoPhonesAndroidTest {
             p.b.check();
             at(p.b, 0, 20_000);
             // Deleted once more
-            p.folder.files.remove(FolderPlace.NAME);
+            p.folder.files.remove(FolderInsides.PLACE_NAME);
             p.b.open();
             at(p.b, 0, 0);
             p.a.check();
@@ -370,7 +376,7 @@ final class TwoPhonesAndroidTest {
         p = new Pair();
         p.a.names = List.of("02.mp3", "01.mp3", "03.mp3");
         p.a.listen(1, 60_000);
-        p.folder.files.remove(FolderPlace.NAME);
+        p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.a.check();
         p.a.save();   // the player does when it gets the audio in another order
         p.a.names = NAMES;
@@ -382,10 +388,10 @@ final class TwoPhonesAndroidTest {
         p = new Pair();
         p.a.names = List.of("02.mp3", "01.mp3", "03.mp3");
         p.a.listen(1, 0);
-        old = p.folder.files.remove(FolderPlace.NAME);
+        old = p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.a.check();
         at(p.a, 0, 0);
-        p.folder.files.put(FolderPlace.NAME, old);
+        p.folder.files.put(FolderInsides.PLACE_NAME, old);
         p.a.names = NAMES;
         p.a.open();
         at(p.a, 0, 0);
@@ -393,10 +399,10 @@ final class TwoPhonesAndroidTest {
 
         // Forgotten, then the first file is removed and the place brought back
         p = new Pair();
-        old = p.folder.files.remove(FolderPlace.NAME);
+        old = p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.a.check();
         p.folder.files.remove("01.mp3");
-        p.folder.files.put(FolderPlace.NAME, old);
+        p.folder.files.put(FolderInsides.PLACE_NAME, old);
         p.a.names = NAMES.subList(1, 3);
         p.a.open();
         at(p.a, 0, 100_000);
@@ -414,21 +420,21 @@ final class TwoPhonesAndroidTest {
 
         // Listened to here after the last writing: that place stays
         p = new Pair();
-        p.folder.files.remove(FolderPlace.NAME);
+        p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.a.listen(1, 200_000);
         folderAt(p.folder, 1, 200_000);
 
         // A phone that has only met the file, with nothing of its own in it
         p = new Pair();
         p.b.check();
-        p.folder.files.remove(FolderPlace.NAME);
+        p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.b.open();
         at(p.b, 0, 0);
 
         // The settings of 0.4.0
         p = new Pair();
         p.a.prefs.edit().remove(KEY + ".met").apply();
-        p.folder.files.remove(FolderPlace.NAME);
+        p.folder.files.remove(FolderInsides.PLACE_NAME);
         p.a.open();
         at(p.a, 0, 0);
 
@@ -543,7 +549,7 @@ final class TwoPhonesAndroidTest {
     private static void preferencesOf041() throws IOException {
         Folder folder = new Folder();
         FolderPlace.Copy counted = new FolderPlace.Copy(Map.of(A, 3L, B, 7L), 5, 1, 3, 100_000, "02.mp3");
-        folder.files.put(FolderPlace.NAME, counted.bytes());
+        folder.files.put(FolderInsides.PLACE_NAME, FolderInsides.bytes(counted));
         Phone phone = new Phone(A, folder, 1000);
         phone.prefs.edit().putInt("book.file", 1).putLong("book.ms", 250_000L).putString("book.name", "02.mp3").putInt("book.count", 3)
                 .putString("book.seen", A + ":3," + B + ":7").putString("book.sharedSeen", A + ":3," + B + ":7").putInt("book.sharedFile", 1)
@@ -554,13 +560,13 @@ final class TwoPhonesAndroidTest {
         at(phone, 1, 250_000);
         folderAt(folder, 1, 250_000);
         // The other phone still counts: its writing is taken
-        folder.files.put(FolderPlace.NAME, new FolderPlace.Copy(Map.of(A, 1001L, B, 8L), 5, 2, 3, 9000, "03.mp3").bytes());
+        folder.files.put(FolderInsides.PLACE_NAME, FolderInsides.bytes(new FolderPlace.Copy(Map.of(A, 1001L, B, 8L), 5, 2, 3, 9000, "03.mp3")));
         phone.check();
         at(phone, 2, 9000);
         // Forgotten by 0.4.1, which left a word about it
         phone.prefs.edit().putInt("book.file", 0).putLong("book.ms", 0).putString("book.name", "01.mp3").remove("book.sharedSeen").remove("book.sharedFile")
                 .remove("book.sharedCount").remove("book.sharedName").remove("book.sharedMs").putString("book.met", "forgotten").apply();
-        folder.files.remove(FolderPlace.NAME);
+        folder.files.remove(FolderInsides.PLACE_NAME);
         phone.open();
         at(phone, 0, 0);
         eq(null, folder.place());

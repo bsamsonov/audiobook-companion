@@ -1,8 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+
 import java.util.List;
 
-import static io.github.bsamsonov.audiobookcompanion.BookFiles.FolderKind.*;
+import static io.github.bsamsonov.listenreadfolder.BookFiles.FolderKind.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 final class FolderKindTest {
@@ -16,14 +18,14 @@ final class FolderKindTest {
         var playlist = doc("play.m3u", "audio/mpegurl");
         var child = doc("book", "vnd.android.document/directory");
         var empty = doc("other", "vnd.android.document/directory");
-        eq(BOOK, BookDocuments.folderKind(List.of(text, child, audio), d -> {
+        eq(BOOK, FolderInsides.folderKind(List.of(text, child, audio), d -> {
             throw new AssertionError("A book takes precedence over its subfolders");
         }));
-        eq(LIBRARY, BookDocuments.folderKind(List.of(text, playlist, empty, child),
+        eq(LIBRARY, FolderInsides.folderKind(List.of(text, playlist, empty, child),
                 d -> d.equals(child) ? List.of(audio) : List.of(text)));
-        eq(EMPTY, BookDocuments.folderKind(List.of(), d -> List.of()));
-        eq(EMPTY, BookDocuments.folderKind(List.of(text, playlist), d -> List.of(audio)));
-        eq(EMPTY, BookDocuments.folderKind(List.of(child), d -> List.of(text, empty)));
+        eq(EMPTY, FolderInsides.folderKind(List.of(), d -> List.of()));
+        eq(EMPTY, FolderInsides.folderKind(List.of(text, playlist), d -> List.of(audio)));
+        eq(EMPTY, FolderInsides.folderKind(List.of(child), d -> List.of(text, empty)));
         System.out.println("FolderKindTest: OK");
     }
 }

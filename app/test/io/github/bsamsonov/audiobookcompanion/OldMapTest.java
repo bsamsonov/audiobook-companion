@@ -1,5 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+import io.github.bsamsonov.listenreadheard.BookWords;
+import io.github.bsamsonov.listenreadheard.LiveMap;
+
 import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
@@ -32,12 +37,12 @@ final class OldMapTest {
             String textBytes = Files.readString(file.toPath());
             // A deletion of the folder copy must also preserve an incompatible internal map.
             FolderCopy copy = new FolderCopy(null, file, noBackup, () -> map("another text", "b.mp3"));
-            copy.forget();
+            FolderInsides.forget(copy);
             eq(textBytes, Files.readString(old.toPath()));
             eq(false, file.exists());
-            eq("fresh", Files.readString(FolderCopy.privateFile(noBackup, file, ".mark").toPath()));
+            eq("fresh", Files.readString(FolderInsides.privateFile(noBackup, file, ".mark").toPath()));
             MapMaker.write(otherText, file, noBackup);
-            new FolderCopy(null, file, noBackup, () -> map("new text", "b.mp3")).forget();
+            FolderInsides.forget(new FolderCopy(null, file, noBackup, () -> map("new text", "b.mp3")));
             eq(false, file.exists());
             eq(textBytes, Files.readString(old.toPath()));
         } finally {

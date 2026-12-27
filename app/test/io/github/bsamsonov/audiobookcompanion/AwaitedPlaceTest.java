@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 /** The text waits at the place the voice was sent to (SEEK-05), and not at the word before it. */

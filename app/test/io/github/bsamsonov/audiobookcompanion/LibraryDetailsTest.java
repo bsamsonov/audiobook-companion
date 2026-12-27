@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
 import io.github.bsamsonov.listenreadkit.core.BookList;
 
 import java.util.List;

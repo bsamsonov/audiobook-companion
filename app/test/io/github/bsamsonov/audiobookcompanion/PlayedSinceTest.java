@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.PlayedSince;
+
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 final class PlayedSinceTest {

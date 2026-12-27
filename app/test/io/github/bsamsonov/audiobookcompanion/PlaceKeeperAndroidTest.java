@@ -1,6 +1,12 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+
 import android.content.SharedPreferences;
+
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderPlace;
+import io.github.bsamsonov.listenreadfolder.Phone;
 
 import java.io.File;
 import java.io.IOException;
@@ -34,7 +40,7 @@ final class PlaceKeeperAndroidTest {
         @Override public List<FolderCopy.Document> list() throws IOException {
             if (silent) throw new IOException("offline");
             List<FolderCopy.Document> all = new ArrayList<>();
-            for (String name : files.keySet()) all.add(new FolderCopy.Document(name, name));
+            for (String name : files.keySet()) all.add(FolderInsides.document(name, name));
             return all;
         }
         @Override public byte[] read(String id) { return files.get(id); }
@@ -53,13 +59,13 @@ final class PlaceKeeperAndroidTest {
 
         /** "file:ms" in the folder, "none" without the file. */
         String place() throws IOException {
-            FolderPlace.Copy copy = FolderPlace.read(this).copy();
+            FolderPlace.Copy copy = FolderInsides.read(this).copy();
             return copy == null ? "none" : copy.file() + ":" + copy.ms();
         }
 
         /** Another phone that has seen everything written here so far goes on listening. */
         void elsewhere(int file, long ms) throws IOException {
-            FolderPlace.Found found = FolderPlace.read(this);
+            FolderPlace.Found found = FolderInsides.read(this);
             Map<String, Long> seen = new HashMap<>(found.copy() == null ? Map.of() : found.copy().seen());
             seen.merge("00000000000000ff", 1L, Long::sum);
             FolderPlace.write(this, found, new FolderPlace.Copy(seen, 1, file, NAMES.size(), ms, NAMES.get(file)));
@@ -89,7 +95,7 @@ final class PlaceKeeperAndroidTest {
             File dir = Files.createTempDirectory("place-keeper").toFile();
             dir.deleteOnExit();
             new File(dir, "phone").deleteOnExit();
-            keeper = new PlaceKeeper(this, prefs, new Phone(dir), this);
+            keeper = new PlaceKeeper(this, prefs, FolderInsides.phone(dir), this);
         }
 
         // The voice
@@ -495,13 +501,13 @@ final class PlaceKeeperAndroidTest {
 
         w = new World();
         byte[] newer = "#place\t2\nsomething\n".getBytes(StandardCharsets.UTF_8);
-        w.folder.files.put(FolderPlace.NAME, newer);
+        w.folder.files.put(FolderInsides.PLACE_NAME, newer);
         w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
-        eq(true, w.folder.files.get(FolderPlace.NAME) == newer);
+        eq(true, w.folder.files.get(FolderInsides.PLACE_NAME) == newer);
         int lists = w.lists;
         w.keeper.check();
         w.work();
-        eq(true, w.folder.files.get(FolderPlace.NAME) == newer);
+        eq(true, w.folder.files.get(FolderInsides.PLACE_NAME) == newer);
         eq(lists + 1, w.lists);   // looked at once: there is nothing to write
         eq("", w.said());
     }
@@ -563,7 +569,7 @@ final class PlaceKeeperAndroidTest {
         World w = new World();
         w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
         eq("1:40000", w.folder.place());
-        w.folder.delete(FolderPlace.NAME);
+        w.folder.delete(FolderInsides.PLACE_NAME);
         w.keeper.check();
         w.work();
         eq("moved 0:0, forgotten", w.said());
@@ -573,7 +579,7 @@ final class PlaceKeeperAndroidTest {
         w = new World();
         w.folder.elsewhere(1, 60_000);
         w.open("book", w.folder).screen();
-        w.folder.delete(FolderPlace.NAME);
+        w.folder.delete(FolderInsides.PLACE_NAME);
         w.keeper.check();
         w.work();
         eq("moved 0:0, forgotten", w.said());
@@ -582,7 +588,7 @@ final class PlaceKeeperAndroidTest {
         w = new World();
         w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
         w.open("other", w.other).work();
-        w.folder.delete(FolderPlace.NAME);
+        w.folder.delete(FolderInsides.PLACE_NAME);
         w.open("book", w.folder);
         eq("forgotten", w.said());
         eq("0:0", w.file + ":" + w.ms);
@@ -591,7 +597,7 @@ final class PlaceKeeperAndroidTest {
         w = new World();
         w.open("book", w.folder).screen().play().at(1, 40_000).work().at(0, 0).pause().pass(5000);
         eq("0:0", w.folder.place());
-        w.folder.delete(FolderPlace.NAME);
+        w.folder.delete(FolderInsides.PLACE_NAME);
         w.keeper.check();
         w.work();
         eq("", w.said());
@@ -600,7 +606,7 @@ final class PlaceKeeperAndroidTest {
         w = new World();
         w.open("book", w.folder).screen().play().at(1, 40_000).pause().pass(5000);
         w.play().at(1, 50_000).pause().jump(1, 40_000);
-        w.folder.delete(FolderPlace.NAME);
+        w.folder.delete(FolderInsides.PLACE_NAME);
         w.keeper.check();
         w.work();
         eq("moved 0:0, forgotten", w.said());

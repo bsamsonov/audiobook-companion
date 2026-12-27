@@ -1,5 +1,13 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.TextChange;
+import io.github.bsamsonov.listenreadheard.BookWords;
+import io.github.bsamsonov.listenreadheard.Chapters;
+import io.github.bsamsonov.listenreadheard.HeardInsides;
+import io.github.bsamsonov.listenreadheard.HeardText;
+import io.github.bsamsonov.listenreadheard.LiveMap;
+import io.github.bsamsonov.listenreadheard.Position;
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
 
@@ -123,7 +131,7 @@ final class TextChangeTest {
         List<HeardText.Word> words = new ArrayList<>();
         String[] all = text.split(" ");
         for (int i = 0; i < count; i++) words.add(new HeardText.Word("", all[i], "", i * 300L, i * 300L + 200, i * 300L + 200));
-        if (count > 0) heard.add(heard.begin(0, 0), words, count * 300L, false);
+        if (count > 0) HeardInsides.add(heard, HeardInsides.begin(heard, 0, 0), words, count * 300L, false);
         return heard;
     }
 
@@ -154,7 +162,7 @@ final class TextChangeTest {
         }
         // A long foreword, not in the book, is in the map as listened to; what comes after it is all of the book
         LiveMap foreword = map(TEXT);
-        foreword.update(foreword.begin(0, 0), foreword.run(0, 0), 1500 * 300L, false);
+        HeardInsides.hear(foreword, 0, 0, 1500 * 300L, false);
         HeardText all1750 = heard(text("other", 1500) + TEXT, 1750);
         eq(250, TextChange.withHeard(foreword, all1750, map(TEXT)).snapshot().size());
         // The last word is put a little later than the end of what was listened to
@@ -162,7 +170,7 @@ final class TextChangeTest {
         List<HeardText.Word> words = new ArrayList<>();
         String[] first = TEXT.split(" ");
         for (int i = 0; i < 100; i++) words.add(new HeardText.Word("", first[i], "", i * 300L + (i == 99 ? 400 : 0), i * 300L + 500, i * 300L + 500));
-        late.add(late.begin(0, 0), words, 100 * 300L, false);
+        HeardInsides.add(late, HeardInsides.begin(late, 0, 0), words, 100 * 300L, false);
         eq(100, TextChange.withHeard(map(TEXT), late, map(TEXT)).snapshot().size());
     }
 }

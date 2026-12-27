@@ -1,6 +1,8 @@
 package io.github.bsamsonov.audiobookcompanion;
 
 import android.content.SharedPreferences;
+import io.github.bsamsonov.listenreadfolder.FolderPlace;
+
 import java.lang.reflect.Proxy;
 import java.util.*;
 

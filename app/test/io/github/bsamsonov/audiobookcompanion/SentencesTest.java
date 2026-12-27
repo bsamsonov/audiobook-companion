@@ -1,8 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.Position;
+import io.github.bsamsonov.listenreadheard.Sentences;
+import io.github.bsamsonov.listenreadkit.core.Words;
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
-import io.github.bsamsonov.listenreadkit.core.Words;
 
 import java.util.List;
 

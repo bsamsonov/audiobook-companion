@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
@@ -13,7 +15,7 @@ final class OpenTroubleTest {
         eq(R.string.book_folder_missing, OpenTrouble.why(new BookDocuments.MissingFolderException(null)));
         // The provider refuses a folder inside the library that is not there any more
         eq(R.string.book_folder_missing, OpenTrouble.why(new BookDocuments.MissingFolderException(new SecurityException("no"))));
-        eq(R.string.no_audio, OpenTrouble.why(new BookDocuments.NoAudioException()));
+        eq(R.string.no_audio, OpenTrouble.why(FolderInsides.noAudio()));
         eq(R.string.book_no_access, OpenTrouble.why(new SecurityException("Permission Denial")));
         eq(R.string.book_no_access, OpenTrouble.why(new IOException(new SecurityException("Permission Denial"))));
         for (Throwable e : List.of(new IOException("EIO (I/O error)"), new IOException("Incomplete folder listing"), new IOException(),
@@ -51,6 +53,6 @@ final class OpenTroubleTest {
         eq(R.string.library_folder_loading, OpenTrouble.whyFile(new BookDocuments.FolderLoadingException()));
         eq(R.string.book_file_unread, OpenTrouble.whyFile(new IOException("EIO (I/O error)")));
         eq(R.string.book_file_unread, OpenTrouble.whyFile(new AloudBook.UnreadException(false, null)));
-        eq(R.string.book_file_unread, OpenTrouble.whyFile(new BookDocuments.NoAudioException()));
+        eq(R.string.book_file_unread, OpenTrouble.whyFile(FolderInsides.noAudio()));
     }
 }

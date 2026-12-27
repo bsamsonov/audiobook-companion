@@ -1,5 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.HeardInsides;
+import io.github.bsamsonov.listenreadheard.HeardText;
+import io.github.bsamsonov.listenreadheard.Listened;
+import io.github.bsamsonov.listenreadheard.Sentences;
+import io.github.bsamsonov.listenreadheard.SyncMap;
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
 
@@ -58,7 +63,7 @@ final class CardPauseTest {
 
     /** The words of the two sentences: three from the first ms on, a second apart, and three from the second. */
     private static SyncMap map(long first, long second, int file, int[] breaks) {
-        return new SyncMap("Book", NAMES, new long[]{600_000, 600_000}, new int[]{0, 0, 0, file, file, file},
+        return HeardInsides.syncMap("Book", NAMES, new long[]{600_000, 600_000}, new int[]{0, 0, 0, file, file, file},
                 new long[]{first, first + 1000, first + 2000, second, second + 1000, second + 2000},
                 new int[6], new int[]{0, 4, 8, 15, 20, 25}, 6, breaks);
     }
@@ -78,7 +83,7 @@ final class CardPauseTest {
         to(null, map, null, 0, 40_000);   // long after the last word heard
         to(null, map, null, 1, 3500);   // a file without words
         // The words of one sentence too far apart, or in two files
-        SyncMap far = new SyncMap("Book", NAMES, new long[]{600_000, 600_000}, new int[]{0, 0, 1},
+        SyncMap far = HeardInsides.syncMap("Book", NAMES, new long[]{600_000, 600_000}, new int[]{0, 0, 1},
                 new long[]{1000, 90_000, 500}, new int[3], new int[]{0, 4, 8}, 3, null);
         to(null, far, null, 0, 90_500);
         to(null, far, null, 1, 600);
@@ -88,7 +93,7 @@ final class CardPauseTest {
     /** A map still being made: the word heard last must be known to be the last one before the stop. */
     private static void partial() {
         HeardText sound = new HeardText("Book", NAMES, new long[]{1, 1});
-        sound.add(sound.begin(0, 0), List.of(), 13_000, false);
+        HeardInsides.add(sound, HeardInsides.begin(sound, 0, 0), List.of(), 13_000, false);
         SyncMap map = map(1000, 10_000, 0, new int[]{0});
         to(10_000L, map, sound, 0, 12_500);
         to(null, map, sound, 0, 14_000);   // not listened to so far

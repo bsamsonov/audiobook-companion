@@ -5,6 +5,10 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import io.github.bsamsonov.listenreadheard.Position;
+import io.github.bsamsonov.listenreadheard.Sentences;
+import io.github.bsamsonov.listenreadfolder.AloudText;
+
 import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;

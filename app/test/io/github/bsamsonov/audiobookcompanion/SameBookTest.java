@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.SameBook;
+
 public final class SameBookTest {
     private static void eq(boolean want, boolean is) {
         if (want != is) throw new AssertionError("want " + want + ", is " + is);

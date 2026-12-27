@@ -1,5 +1,11 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+import io.github.bsamsonov.listenreadfolder.FolderText;
+import io.github.bsamsonov.listenreadfolder.TextChange;
+import io.github.bsamsonov.listenreadfolder.TextCopy;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -12,13 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.bsamsonov.audiobookcompanion.TextCopy.Look.*;
+import static io.github.bsamsonov.listenreadfolder.TextCopy.Look.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 /** The added text in the folder of the book: when it is put there, which file is ours, and what is never touched. */
 final class TextCopyTest {
     private static final List<String> AUDIO = List.of("1.mp3", "2.mp3");
-    private static final String NAME = "book.fb2", RENAMED = "book (1).fb2", TEMP = TextCopy.TEMP;
+    private static final String NAME = "book.fb2", RENAMED = "book (1).fb2", TEMP = FolderInsides.TEXT_TEMP;
     private static final byte[] TEXT = fb2("It was a dark night."), OTHER = fb2("Another edition of it, somewhat longer."),
             JUNK = "%PDF-1.7".getBytes(StandardCharsets.UTF_8);
     private static File root;
@@ -151,7 +157,7 @@ final class TextCopyTest {
             dir = new File(base, "files/texts/book");
             noBackup = new File(base, "no-backup");
             eq(true, dir.mkdirs());
-            mark = TextCopy.mark(dir, noBackup);
+            mark = FolderInsides.mark(dir, noBackup);
             copy = new TextCopy(folder, dir, noBackup);
         }
 
@@ -162,7 +168,7 @@ final class TextCopyTest {
             dir = new File(old.dir.getParentFile(), "moved" + ++sequence);
             noBackup = old.noBackup;
             eq(true, dir.mkdirs());
-            mark = TextCopy.mark(dir, noBackup);
+            mark = FolderInsides.mark(dir, noBackup);
             copy = new TextCopy(folder, dir, noBackup);
         }
 

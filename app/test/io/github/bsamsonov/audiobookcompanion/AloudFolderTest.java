@@ -1,8 +1,10 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.AloudBooks;
+
 import java.util.List;
 
-import static io.github.bsamsonov.audiobookcompanion.BookFiles.FolderKind.*;
+import static io.github.bsamsonov.listenreadfolder.BookFiles.FolderKind.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 /** Which folders are a library once books without audio count, and which of their files are such books. */

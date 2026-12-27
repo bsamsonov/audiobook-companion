@@ -1,5 +1,7 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.SavedPlaces;
+
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;

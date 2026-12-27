@@ -1,5 +1,13 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.BookWords;
+import io.github.bsamsonov.listenreadheard.ChapterSearch;
+import io.github.bsamsonov.listenreadheard.HeardInsides;
+import io.github.bsamsonov.listenreadheard.HeardRun;
+import io.github.bsamsonov.listenreadheard.HeardText;
+import io.github.bsamsonov.listenreadheard.Listened;
+import io.github.bsamsonov.listenreadheard.LiveMap;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -109,7 +117,7 @@ final class SkippedSoundTest {
             else if (end == 1) run.joined(18_000);
             else run.fileEnded(17_000, LENGTH);
             eq(at(0, 5_000), sound.missing(0, 5_000));
-            eq(15_000L, sound.stretches.get(0).from);
+            eq(15_000L, HeardInsides.stretchStart(sound, 0));
         }
     }
 
@@ -263,7 +271,7 @@ final class SkippedSoundTest {
         hear(new HeardRun(map, 0, 0, -1), 0, 4_000, all.substring(0, 40), 0);
         hear(new HeardRun(map, 0, 50_000, -1), 50_000, 4_000, all.substring(560 * 4, 570 * 4), 50_000);
         int word = 400;
-        Listened.Point likely = map.guess(word, map::duration);
+        Listened.Point likely = HeardInsides.guess(map, word, map::duration);
         eq(true, likely.ms() > 10_000 && likely.ms() < 40_000);
         Troubles t = new Troubles();
         t.skipped(0, likely.ms() - 1_000, 50_000, 1);
@@ -306,7 +314,7 @@ final class SkippedSoundTest {
             HeardRun run = new HeardRun(heard, 0, 5_000, 15_000, 9_000);
             hear(run, 15_000, 3_000, "alf word then", 15_000, 15_200 + silence, 15_400 + silence);
             run.settle(18_000);
-            eq(true, heard.stretches.get(0).from >= 15_000);
+            eq(true, HeardInsides.stretchStart(heard, 0) >= 15_000);
             eq(at(0, 5_000), heard.missing(0, 5_000));
         }
         // Stopped before the start of the stretch is known
@@ -314,7 +322,7 @@ final class SkippedSoundTest {
         HeardRun run = new HeardRun(heard, 0, 5_000, 15_000, 30_000);
         hear(run, 15_000, 3_000, "alf", 15_100);
         run.broken(18_000);
-        eq(true, heard.stretches.get(0).from >= 15_000);
+        eq(true, HeardInsides.stretchStart(heard, 0) >= 15_000);
     }
 
     /** Without a text listening begins a little before the voice, but not in what was passed over. */

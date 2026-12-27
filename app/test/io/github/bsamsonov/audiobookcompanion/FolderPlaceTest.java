@@ -1,5 +1,9 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderCopy;
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+import io.github.bsamsonov.listenreadfolder.FolderPlace;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -8,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static io.github.bsamsonov.audiobookcompanion.FolderPlace.Choice.*;
+import static io.github.bsamsonov.listenreadfolder.FolderPlace.Choice.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 final class FolderPlaceTest {
@@ -45,7 +49,7 @@ final class FolderPlaceTest {
     }
 
     private static FolderPlace.Copy parsed(String text) {
-        return FolderPlace.parse("id", text.getBytes(StandardCharsets.UTF_8)).copy();
+        return FolderInsides.parse("id", text.getBytes(StandardCharsets.UTF_8)).copy();
     }
 
     /** The folder with these files; copy: null if the place is not among them. */
@@ -59,7 +63,7 @@ final class FolderPlaceTest {
 
         @Override public List<FolderCopy.Document> list() {
             List<FolderCopy.Document> all = new ArrayList<>();
-            for (String name : files.keySet()) all.add(new FolderCopy.Document(name, name));
+            for (String name : files.keySet()) all.add(FolderInsides.document(name, name));
             return all;
         }
         @Override public byte[] read(String id) { return files.get(id); }
@@ -78,7 +82,7 @@ final class FolderPlaceTest {
 
     private static boolean fails(Folder folder, FolderPlace.Copy copy) {
         try {
-            FolderPlace.write(folder, FolderPlace.read(folder), copy);
+            FolderPlace.write(folder, FolderInsides.read(folder), copy);
             return false;
         } catch (IOException e) {
             return true;
@@ -210,35 +214,35 @@ final class FolderPlaceTest {
 
     private static void format() throws IOException {
         FolderPlace.Copy copy = new FolderPlace.Copy(MINE, 1_790_000_000_000L, 1, 3, 4_000_000, "tab\there\nand \\ там.mp3");
-        eq(copy, FolderPlace.parse("id", copy.bytes()).copy());
-        String text = new String(copy(MINE, 1, 50_000).bytes(), StandardCharsets.UTF_8);
+        eq(copy, FolderInsides.parse("id", FolderInsides.bytes(copy)).copy());
+        String text = new String(FolderInsides.bytes(copy(MINE, 1, 50_000)), StandardCharsets.UTF_8);
         eq("#place\t1\n00000000000000a1:2000\t5\t1\t3\t50000\tb.mp3\n#end\n", text);
         for (int length = 0; length < text.length(); length++) {
-            FolderPlace.Found cut = FolderPlace.parse("id", text.substring(0, length).getBytes(StandardCharsets.UTF_8));
+            FolderPlace.Found cut = FolderInsides.parse("id", text.substring(0, length).getBytes(StandardCharsets.UTF_8));
             eq(null, cut.copy());
             eq(false, cut.foreign());
         }
         // What this phone writes: only its own number, with the time, as versions before 0.5.0 can read it
         eq("#place\t1\n00000000000000a1:77\t77\t1\t3\t50000\tb.mp3\n#end\n",
-                new String(FolderPlace.Copy.of(A, 77, new BookPlaces.Place(1, 50_000), NAMES).bytes(), StandardCharsets.UTF_8));
+                new String(FolderInsides.bytes(FolderPlace.Copy.of(A, 77, new BookPlaces.Place(1, 50_000), NAMES)), StandardCharsets.UTF_8));
         eq(null, parsed(text.replace("\t50000", "\t-1")));
         eq(null, parsed(text.replace("\t1\t3\t", "\t3\t3\t")));
         eq(null, parsed(text + "more"));
-        eq(true, FolderPlace.parse("id", "#place\t2\nnew\n".getBytes(StandardCharsets.UTF_8)).foreign());
-        eq(true, FolderCopy.ownName(FolderPlace.NAME));
+        eq(true, FolderInsides.parse("id", "#place\t2\nnew\n".getBytes(StandardCharsets.UTF_8)).foreign());
+        eq(true, FolderCopy.ownName(FolderInsides.PLACE_NAME));
     }
 
     private static void folder() throws IOException {
         Folder folder = new Folder();
-        eq(new FolderPlace.Found(null, null, false), FolderPlace.read(folder));
+        eq(new FolderPlace.Found(null, null, false), FolderInsides.read(folder));
         eq(false, fails(folder, copy(MINE, 1, 1)));
         eq(false, fails(folder, copy(OTHER, 2, 2)));
-        eq(copy(OTHER, 2, 2), FolderPlace.read(folder).copy());
+        eq(copy(OTHER, 2, 2), FolderInsides.read(folder).copy());
         eq(2, folder.files.size());
         folder.cut = true;
         eq(true, fails(folder, copy(MINE, 1, 1)));
         folder.cut = false;
-        eq(new FolderPlace.Found(FolderPlace.NAME, null, false), FolderPlace.read(folder));
+        eq(new FolderPlace.Found(FolderInsides.PLACE_NAME, null, false), FolderInsides.read(folder));
         eq(false, fails(folder, copy(MINE, 1, 1)));
         Folder renames = new Folder();
         renames.otherName = true;

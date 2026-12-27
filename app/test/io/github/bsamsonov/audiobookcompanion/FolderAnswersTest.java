@@ -1,5 +1,9 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderAnswers;
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
+import io.github.bsamsonov.listenreadfolder.LibraryCatalog;
+
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -19,7 +23,7 @@ final class FolderAnswersTest {
     private static final Exception GONE_TEXT = new IllegalArgumentException("Failed to determine if it is a child: java.io.FileNotFoundException: Missing file");
     private static final Exception REFUSED = new SecurityException("not a descendant");
     private static final List<Exception> TROUBLES = List.of(new IOException("network"), new IllegalStateException("provider died"),
-            new BookDocuments.FolderLoadingException(), new FolderCalls.NoAnswerException(), new NullPointerException());
+            new BookDocuments.FolderLoadingException(), FolderInsides.noAnswer(), new NullPointerException());
 
     private static LibraryCatalog.Identity id(String document) { return new LibraryCatalog.Identity(PROVIDER, document); }
 

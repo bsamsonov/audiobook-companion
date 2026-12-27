@@ -1,5 +1,9 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.BookWords;
+import io.github.bsamsonov.listenreadheard.HeardInsides;
+import io.github.bsamsonov.listenreadheard.HeardText;
+import io.github.bsamsonov.listenreadheard.LiveMap;
 import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.Books;
@@ -46,7 +50,7 @@ final class AddedTextTest {
         List<HeardText.Word> words = new ArrayList<>();
         for (String word : read) add(words, word);
         for (int i = 0; i < others; i++) add(words, "zz" + (char) ('a' + i / 26) + (char) ('a' + i % 26));
-        heard.add(heard.begin(0, 0), words, words.size() * 400L, false);
+        HeardInsides.add(heard, HeardInsides.begin(heard, 0, 0), words, words.size() * 400L, false);
         LiveMap live = new LiveMap(book, heard.title, heard.names, heard.sizes);
         heard.into(live);
         eq(read.size() + others, heard.wordCount());
