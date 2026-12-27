@@ -61,6 +61,8 @@ public class SoundFileTest {
     @Before public void phone() {
         context = RuntimeEnvironment.getApplication();
         PcmCodec.silent = 0;
+        PcmCodec.decoded = null;
+        Extractor.released = 0;
         DataSource.setFileDescriptorTransform((file, offset) -> "offset " + offset);
     }
 
@@ -98,6 +100,26 @@ public class SoundFileTest {
 
         whole(sound.whole(), uri);
         whole(SoundFile.withoutIndex(context, uri), uri);
+    }
+
+    @Test public void aFrameThePhoneTakesForAnotherFormatIsNotOpened() throws Exception {
+        SoundFile sound = SoundFile.read(context, file("midi.mp3", mp3()), false);
+        track(50, "audio/midi");
+        track(49, "audio/mpeg");
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            Mp3Part part = sound.open(51 * 576_000L / 22050 - 5, extractor);
+            assertEquals(49 * FRAME, part.offset());
+            assertEquals("each look at a frame is let go", 2, Extractor.released);
+            assertEquals("audio/mpeg", extractor.getTrackFormat(0).getString(MediaFormat.KEY_MIME));
+        } finally {
+            extractor.release();
+        }
+    }
+
+    /** What Android finds in the file when it is opened from this frame. */
+    private static void track(int frame, String mime) {
+        ShadowMediaExtractor.addTrack(DataSource.toDataSource("offset " + frame * FRAME), MediaFormat.createAudioFormat(mime, 22050, 1), new byte[0]);
     }
 
     @Test public void rereadingAnMp3OfTheSameSizeCanRebuildItsIndex() throws Exception {
@@ -222,6 +244,62 @@ public class SoundFileTest {
         }
     }
 
+    /** Some AAC files tell half the rate and one channel; the decoder gives the whole sound. */
+    @Test
+    @Config(shadows = {Extractor.class, PcmCodec.class})
+    public void readerBelievesTheDecoderAboutTheRateAndTheChannels() throws Exception {
+        PcmCodec.decoded = MediaFormat.createAudioFormat("audio/raw", 2000, 2);
+        MediaExtractor extractor = sound("half.aac", MediaFormat.createAudioFormat("audio/raw", 1000, 1), pcm(1, 1, 2, 2, 16384, 0, -16384, -16384));
+        var samples = new ArrayList<Float>();
+        try (SoundReader reader = new SoundReader(extractor, 1)) {
+            while (reader.read((mono, count, rate) -> {
+                assertEquals(2000, rate);
+                for (int i = 0; i < count; i++) samples.add(mono[i]);
+            })) {}
+            assertEquals(1, reader.startMs());
+        }
+        assertEquals(List.of(0.25f, -0.5f), samples);
+    }
+
+    @Test
+    @Config(shadows = {Extractor.class, PcmCodec.class})
+    public void theStartStaysWhereTheFirstSoundWas() throws Exception {
+        MediaFormat format = MediaFormat.createAudioFormat("audio/raw", 1000, 1);
+        try (SoundReader reader = new SoundReader(sound("pieces.pcm", format, pcm(new int[24])), 0)) {
+            var pieces = new ArrayList<Integer>();
+            while (reader.read((mono, count, rate) -> pieces.add(count))) {}
+            assertEquals(List.of(8, 8, 8), pieces);
+            assertEquals(0, reader.startMs());
+        }
+    }
+
+    @Test
+    @Config(shadows = {Extractor.class, PcmCodec.class})
+    public void aLongPieceLosesOnlyWhatIsBeforeThePlace() throws Exception {
+        int[] sound = new int[10_000];
+        for (int i = 0; i < sound.length; i++) sound[i] = i;
+        MediaExtractor extractor = sound("long.pcm", MediaFormat.createAudioFormat("audio/raw", 1000, 1), pcm(sound));
+        ShadowMediaCodec.addDecoder("audio/raw", new ShadowMediaCodec.CodecConfig(20_000, 20_000, (in, out) -> out.put(in)));
+        try (SoundReader reader = new SoundReader(extractor, 1)) {
+            List<Float> samples = readAll(reader);
+            assertEquals(9999, samples.size());
+            assertEquals(1 / 32768f, samples.get(0), 0);
+            assertEquals(9999 / 32768f, samples.get(9998), 0);
+        }
+    }
+
+    @Test
+    @Config(shadows = {Extractor.class, PcmCodec.class})
+    public void readerTakesTheFirstSoundOfAFileWithTwo() throws Exception {
+        MediaFormat format = MediaFormat.createAudioFormat("audio/raw", 1000, 1);
+        MediaExtractor extractor = sound("two.mp4", format, pcm(16384));
+        ShadowMediaExtractor.addTrack(DataSource.toDataSource(context, Uri.fromFile(new File(files.getRoot(), "two.mp4"))), format, pcm(-16384));
+        extractor.setDataSource(context, Uri.fromFile(new File(files.getRoot(), "two.mp4")), null);
+        try (SoundReader reader = new SoundReader(extractor, 0)) {
+            assertEquals(List.of(0.5f), readAll(reader));
+        }
+    }
+
     @Test
     @Config(shadows = {Extractor.class, PcmCodec.class})
     public void readerWaitsForASlowDecoderButNotForever() throws Exception {
@@ -260,6 +338,12 @@ public class SoundFileTest {
         MediaExtractor extractor = new MediaExtractor();
         extractor.setDataSource(context, uri, null);
         return extractor;
+    }
+
+    private static byte[] pcm(int... samples) {
+        ByteBuffer bytes = ByteBuffer.allocate(samples.length * 2).order(ByteOrder.nativeOrder());
+        for (int sample : samples) bytes.putShort((short) sample);
+        return bytes.array();
     }
 
     private static List<Float> readAll(SoundReader reader) throws IOException {
@@ -381,7 +465,12 @@ public class SoundFileTest {
             return super.advance();
         }
 
-        @Implementation protected void release() { closed = true; }
+        private static int released;
+
+        @Implementation protected void release() {
+            closed = true;
+            released++;
+        }
 
         @Implementation @Override protected void setDataSource(FileDescriptor file, long offset, long length) {
             this.length = length;
@@ -402,11 +491,27 @@ public class SoundFileTest {
         private static boolean closed;
         /** So many times the decoder has nothing to give yet. */
         private static int silent;
+        /** What the decoder tells about its sound; null: the same as the file. */
+        private static MediaFormat decoded;
+        /** The buffer that was given out last and has not come back; a real decoder has only a few of them. */
+        private int held = -1;
 
         @Implementation protected void native_release() { closed = true; }
 
+        @Implementation @Override protected MediaFormat getOutputFormat() { return decoded != null ? decoded : super.getOutputFormat(); }
+
+        @Implementation @Override protected void releaseOutputBuffer(int index, boolean render) {
+            if (index == held) held = -1;
+            super.releaseOutputBuffer(index, render);
+        }
+
         @Implementation @Override protected int native_dequeueOutputBuffer(MediaCodec.BufferInfo info, long us) {
-            if (silent == 0) return super.native_dequeueOutputBuffer(info, us);
+            assertEquals("the buffer before was not given back", -1, held);
+            if (silent == 0) {
+                int index = super.native_dequeueOutputBuffer(info, us);
+                if (index >= 0) held = index;
+                return index;
+            }
             silent--;
             return MediaCodec.INFO_TRY_AGAIN_LATER;
         }
