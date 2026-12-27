@@ -143,7 +143,10 @@ public class ChapterTest {
         open(435, 700);
         app.press("Play");
         app.pass(5_000);
-        chapter(THIRD);
+        app.press("☰ Contents");
+        assertTrue("marked: " + app.shown(), app.shows("Text only"));
+        app.choose(THIRD);
+        app.pass(300);
         assertTrue(app.player().playing());
         assertEquals(5_300, app.player().ms(), 200);
         assertHeading(FIRST, "One night");

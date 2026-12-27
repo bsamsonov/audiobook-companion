@@ -85,6 +85,16 @@ public class SkipTest {
         assertAt(THIRD);
     }
 
+    /** PLAY-10. */
+    @Test public void theNotificationSkipsBySentences() throws IOException {
+        withMap();
+        standAt(15_000);
+        app.notification(1);
+        assertAt(FOURTH);
+        app.notification(-1);
+        assertAt(THIRD);
+    }
+
     /** PLAY-10: the voice goes on while the screen is not to be seen. */
     @Test public void aHeadsetSkipsBySentencesBehindTheScreen() throws IOException {
         withMap();

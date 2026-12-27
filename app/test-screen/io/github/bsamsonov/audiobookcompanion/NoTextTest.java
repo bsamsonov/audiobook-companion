@@ -20,6 +20,7 @@ import org.robolectric.annotation.GraphicsMode;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -136,8 +137,8 @@ public class NoTextTest {
     }
 
     /**
-     * The recognition needs the model, so its step is made by hand: the words go into the open book, as MapMaker adds them, and the
-     * screen learns of it on coming back.
+     * The recognition needs the model, so its step is made by hand: the words go into the open book, and MapMaker tells the screen of
+     * it, as after every stretch of the sound.
      */
     private void recognised() throws ReflectiveOperationException {
         HeardText heard = (HeardText) field(field(app.activity(), "loaded"), "heard");
@@ -148,8 +149,10 @@ public class NoTextTest {
             ms += 2_000;
         }
         heard.add(heard.begin(0, 16_000), words, 60_000, false);
-        app.leave();
-        app.comeBack();
+        Method changed = MapMaker.class.getDeclaredMethod("changed");
+        changed.setAccessible(true);
+        changed.invoke(field(app.activity(), "maker"));
+        app.settle();
     }
 
     private static Object field(Object of, String name) throws ReflectiveOperationException {
@@ -162,6 +165,7 @@ public class NoTextTest {
     @Test public void newWordsJoinTheText() throws Exception {
         heardBefore();
         app.start();
+        app.pass(40_000);   // the text is made once more after the start, whatever comes
         recognised();
         app.pass(20_000);
         assertTrue("the new words: " + app.shown(), app.reads("India juliett"));
@@ -171,6 +175,7 @@ public class NoTextTest {
     @Test public void theTextDoesNotChangeUnderTheFinger() throws Exception {
         heardBefore();
         app.start();
+        app.pass(40_000);   // the text is made once more after the start, whatever comes
         recognised();
         app.holdFinger();
         app.pass(20_000);
@@ -184,6 +189,7 @@ public class NoTextTest {
     @Test public void theTextDoesNotChangeUnderTheCard() throws Exception {
         heardBefore();
         app.start();
+        app.pass(40_000);   // the text is made once more after the start, whatever comes
         app.tap("charlie");
         assertTrue(app.shows("Continue"));
         recognised();

@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.media.session.MediaSession;
+import android.media.session.MediaSessionManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Looper;
@@ -34,6 +36,7 @@ import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowMediaPlayer;
 import org.robolectric.shadows.ShadowMessageQueue;
 import org.robolectric.shadows.util.DataSource;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -148,16 +151,30 @@ final class TestApp {
 
     // ---------------------------------------------------------------- the headset
 
-    /** The next (1) or previous (-1) button of the notification, as the service that shows it receives it. */
+    /** The next (1) or previous (-1) button of a headset: Android gives it to the session of the service. */
     void headset(int direction) {
-        if (service == null) service = Robolectric.buildService(ReadAlongService.class).create();
-        ReadAlongService running = service.get();
-        running.onStartCommand(new Intent(context, ReadAlongService.class).setData(Uri.parse(player().key())), 0, 1);
+        MediaSession session = ReflectionHelpers.getField(service(), "session");
+        ReflectionHelpers.callInstanceMethod(session, direction > 0 ? "dispatchNext" : "dispatchPrevious",
+                ReflectionHelpers.ClassParameter.from(MediaSessionManager.RemoteUserInfo.class,
+                        new MediaSessionManager.RemoteUserInfo("android", 1, 1)));
         settle();
+    }
+
+    /** The same button of the notification, as the service that shows it receives it. */
+    void notification(int direction) {
+        ReadAlongService running = service();
         Notification shown = shadowOf(running).getLastForegroundNotification();
         Notification.Action button = shown.actions[direction > 0 ? 2 : 0];   // back, play or pause, forward
         running.onStartCommand(new Intent(shadowOf(button.actionIntent).getSavedIntent()), 0, 2);
         settle();
+    }
+
+    /** Started for the book that is open. */
+    private ReadAlongService service() {
+        if (service == null) service = Robolectric.buildService(ReadAlongService.class).create();
+        service.get().onStartCommand(new Intent(context, ReadAlongService.class).setData(Uri.parse(player().key())), 0, 1);
+        settle();
+        return service.get();
     }
 
     // ---------------------------------------------------------------- the time
