@@ -84,4 +84,19 @@ public class RecognitionOrderTest extends TestRecognition {
     private static String knownWord() {
         return "#part\t0\t0\t6000\t0\n1000\t0\n1500\t1\n2000\t2\n2500\t3\n3000\t4\n";
     }
+
+    /** The model is slow: not even one piece of the place the voice has left. */
+    @Test public void aVoiceMovedWhileTheSoundIsDecodedIsFollowedBeforeTheModel() throws Exception {
+        Track audio = track("moved.wav", 120_000);
+        audio.stop = new Stop(3000);
+        open("moved", heard("moved", audio), kept("moved"), audio);
+        move("moved", 0, 0, true);
+        reached(audio.stop);
+        equal(List.of(), pieces);
+        move("moved", 0, 80_000, true);
+        audio.stop.letGo();
+
+        equal(70_000L, piece().from());   // ten seconds of lead
+        equal(1, pieces.size());
+    }
 }

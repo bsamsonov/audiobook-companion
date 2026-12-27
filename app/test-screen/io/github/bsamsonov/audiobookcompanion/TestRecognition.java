@@ -51,6 +51,7 @@ import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,6 +157,18 @@ public abstract class TestRecognition {
 
     record Damage(long from, long to) {}
 
+    /** The decoder stands still before the sound at this time until the test lets it go on. */
+    static final class Stop {
+        private final long at;
+        private final CountDownLatch reached = new CountDownLatch(1), go = new CountDownLatch(1);
+
+        Stop(long at) { this.at = at; }
+
+        void letGo() { go.countDown(); }
+    }
+
+    void reached(Stop stop) { await("the decoder at " + stop.at + " ms", () -> stop.reached.getCount() == 0); }
+
     static final class Track {
         final int id;
         final File file;
@@ -165,6 +178,7 @@ public abstract class TestRecognition {
         final NavigableMap<Long, String> words = new TreeMap<>();
         volatile boolean refuses;
         volatile Damage damage;
+        volatile Stop stop;
 
         Track(int id, File file, long length, int beforeGap) {
             this.id = id;
@@ -442,6 +456,15 @@ public abstract class TestRecognition {
 
         @Implementation @Override protected int readSampleData(ByteBuffer out, int offset) {
             if (at >= end) return -1;
+            Stop stop = track.stop;
+            if (stop != null && at >= stop.at && stop.reached.getCount() > 0) {
+                stop.reached.countDown();
+                try {
+                    assertTrue(phone.state("the decoder let go"), stop.go.await(60, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
             Damage damage = track.damage;
             long available = end - at;
             if (damage != null && at < damage.to()) {

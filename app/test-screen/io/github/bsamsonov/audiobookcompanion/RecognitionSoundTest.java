@@ -20,6 +20,15 @@ public class RecognitionSoundTest extends TestRecognition {
         equal(null, saved.missing(0, 0));
     }
 
+    /** The lead before the voice does not reach over garbage: listening would end there, short of the voice. */
+    @Test public void theLeadBeforeTheVoiceBeginsAfterGarbage() throws Exception {
+        Track audio = mp3("lead.mp3", 1200, 600);   // the garbage is at 15673 ms
+        open("lead", heard("lead", audio), kept("lead"), audio);
+        move("lead", 0, 17_000, true);
+
+        equal(15_673L, piece().from());
+    }
+
     @Test public void retriesFromThePieceItReached() throws Exception {
         Track audio = track("retry.wav", 36_000).say(1000, 200, "the first words").say(24_000, 200, "the rest");
         audio.damage = new Damage(22_000, 36_000);
