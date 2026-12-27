@@ -883,12 +883,13 @@ public class ReadAlongActivity extends ThemedActivity {
         l.audio = BookDocuments.uris(tree, audio);
         l.documents = new DocumentFolder(cr, tree, folder.names(), folder.text());
         BookPlaces.retryText(getApplicationContext(), prefs, l.key);
+        // Before the map: opening it ends the recognition of the book open now, and a silent folder may keep this waiting
+        try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
+        catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         l.open(folder, DocumentFolder.listed(documents), l.documents, getFilesDir(), getNoBackupFilesDir(), opening);
         l.note = noteOf(l.told);
         // The line of the status gives way to the progress of the recognition: said once as a message too
         if (l.told.trouble()) l.syncWarning = l.note;
-        try { l.place = FolderPlace.look(l.documents, BookPlaces.shared(prefs, l.key)); }
-        catch (IOException e) { Log.w(TAG, "place in the folder: " + Trace.of(e)); }
         return l;
     }
 
