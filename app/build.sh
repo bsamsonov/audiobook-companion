@@ -70,8 +70,11 @@ SEAM_SRC=src-google
 EXTENSION_SOURCES=()
 EXTENSION_RES=()
 TESTS=(test ../sound/test ../heard/test ../folder/test)
-# What the tests leave behind goes with the build and does not fill /tmp
-TEST_TMP="-Djava.io.tmpdir=$PWD/build/tmp"
+# What the tests leave behind goes with the build and does not fill /tmp; test and screen may run at the same time
+test_tmp() {
+    rm -rf "build/tmp/$1" && mkdir -p "build/tmp/$1"
+    TEST_TMP="-Djava.io.tmpdir=$PWD/build/tmp/$1"
+}
 EXTENSION_MANIFEST=
 # An extension with a translation source of your own.
 if [ -n "${APP_EXTENSION:-}" ]; then
@@ -166,7 +169,8 @@ if [ "${1:-}" = "test" ]; then
     ../kit/test.sh
     [ -z "$SPEECH_DIR" ] || "$SPEECH_DIR/test.sh"
     # The Android code compiles against android.jar, the tests run without it.
-    rm -rf build/test build/test-sound build/test-heard build/test-folder build/tmp && mkdir -p build/test/gen build/tmp
+    rm -rf build/test build/test-sound build/test-heard build/test-folder && mkdir -p build/test/gen
+    test_tmp test
     link_resources build/test build/test/r.apk
     find "${SOURCES[@]}" "${TESTS[@]}" build/test/gen -name '*.java' -print0 > build/test/sources.list
     mapfile -d '' java_sources < build/test/sources.list
@@ -202,7 +206,8 @@ if [ "${1:-}" = "screen" ]; then
     while read -r sum url; do
         fetch "deps/screen/$(basename "$url")" "$sum" "$(dirname "$url")"
     done < test-screen/libs.txt
-    rm -rf build/screen build/tmp && mkdir -p build/tmp build/screen/{gen,classes,tests/com/android/tools,libs}
+    rm -rf build/screen && mkdir -p build/screen/{gen,classes,tests/com/android/tools,libs}
+    test_tmp screen
     for lib in deps/screen/*; do
         case "$lib" in
             *.aar) unzip -q -p "$lib" classes.jar > "build/screen/libs/$(basename "$lib" .aar).jar" ;;

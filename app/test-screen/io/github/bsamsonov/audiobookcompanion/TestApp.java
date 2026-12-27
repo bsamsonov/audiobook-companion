@@ -18,6 +18,7 @@ import android.os.SystemClock;
 import android.text.Layout;
 import android.text.Spanned;
 import android.text.style.ImageSpan;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -151,12 +152,14 @@ final class TestApp {
 
     // ---------------------------------------------------------------- the headset
 
-    /** The next (1) or previous (-1) button of a headset: Android gives it to the session of the service. */
+    /** The next (1) or previous (-1) button of a headset: the session of the service gets its key and passes on only what it has said it can do. */
     void headset(int direction) {
         MediaSession session = ReflectionHelpers.getField(service(), "session");
-        ReflectionHelpers.callInstanceMethod(session, direction > 0 ? "dispatchNext" : "dispatchPrevious",
+        KeyEvent key = new KeyEvent(KeyEvent.ACTION_DOWN, direction > 0 ? KeyEvent.KEYCODE_MEDIA_NEXT : KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        ReflectionHelpers.callInstanceMethod(session, "dispatchMediaButton",
                 ReflectionHelpers.ClassParameter.from(MediaSessionManager.RemoteUserInfo.class,
-                        new MediaSessionManager.RemoteUserInfo("android", 1, 1)));
+                        new MediaSessionManager.RemoteUserInfo("android", 1, 1)),
+                ReflectionHelpers.ClassParameter.from(Intent.class, new Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, key)));
         settle();
     }
 
@@ -217,8 +220,10 @@ final class TestApp {
                 waits |= parked && at.getMethodName().equals("getTask");
                 worker |= at.getMethodName().equals("runWorker");
             }
-            // One that has just been started has no stack yet
-            if (worker && !waits || one.getValue().length == 0 && one.getKey().getState() == Thread.State.RUNNABLE
+            // One that has just been started has no stack yet, or is not at its task yet
+            boolean started = true;
+            for (StackTraceElement at : one.getValue()) started &= at.getClassName().equals("java.lang.Thread");
+            if (worker && !waits || started && one.getKey().getState() == Thread.State.RUNNABLE
                     && one.getKey().getThreadGroup() == Thread.currentThread().getThreadGroup()) return one.getKey();
         }
         return null;
