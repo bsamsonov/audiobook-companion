@@ -70,6 +70,8 @@ SEAM_SRC=src-google
 EXTENSION_SOURCES=()
 EXTENSION_RES=()
 TESTS=(test ../sound/test ../heard/test ../folder/test)
+# What the tests leave behind goes with the build and does not fill /tmp
+TEST_TMP="-Djava.io.tmpdir=$PWD/build/tmp"
 EXTENSION_MANIFEST=
 # An extension with a translation source of your own.
 if [ -n "${APP_EXTENSION:-}" ]; then
@@ -164,7 +166,7 @@ if [ "${1:-}" = "test" ]; then
     ../kit/test.sh
     [ -z "$SPEECH_DIR" ] || "$SPEECH_DIR/test.sh"
     # The Android code compiles against android.jar, the tests run without it.
-    rm -rf build/test build/test-sound build/test-heard build/test-folder && mkdir -p build/test/gen
+    rm -rf build/test build/test-sound build/test-heard build/test-folder build/tmp && mkdir -p build/test/gen build/tmp
     link_resources build/test build/test/r.apk
     find "${SOURCES[@]}" "${TESTS[@]}" build/test/gen -name '*.java' -print0 > build/test/sources.list
     mapfile -d '' java_sources < build/test/sources.list
@@ -184,10 +186,10 @@ if [ "${1:-}" = "test" ]; then
     for t in $(for d in "${TESTS[@]}"; do (cd "$d" && find . -name '*Test.java'); done | sort); do
         t="${t#./}"; t="${t%.java}"
         if [[ "$t" != *AndroidTest ]]; then
-            java -cp build/test:../kit/build/test "${t//\//.}"
+            java "$TEST_TMP" -cp build/test:../kit/build/test "${t//\//.}"
         else
             # These need the interfaces of Android; its classes are stubs, so it goes last.
-            java -cp "build/test:../kit/build/test:$PLATFORM" "${t//\//.}"
+            java "$TEST_TMP" -cp "build/test:../kit/build/test:$PLATFORM" "${t//\//.}"
         fi
     done
     exit 0
@@ -200,7 +202,7 @@ if [ "${1:-}" = "screen" ]; then
     while read -r sum url; do
         fetch "deps/screen/$(basename "$url")" "$sum" "$(dirname "$url")"
     done < test-screen/libs.txt
-    rm -rf build/screen && mkdir -p build/screen/{gen,classes,tests/com/android/tools,libs}
+    rm -rf build/screen build/tmp && mkdir -p build/tmp build/screen/{gen,classes,tests/com/android/tools,libs}
     for lib in deps/screen/*; do
         case "$lib" in
             *.aar) unzip -q -p "$lib" classes.jar > "build/screen/libs/$(basename "$lib" .aar).jar" ;;
@@ -224,7 +226,7 @@ if [ "${1:-}" = "screen" ]; then
     for package in lang lang.reflect util util.concurrent io net; do opens+=("--add-opens=java.base/java.$package=ALL-UNNAMED"); done
     # The tests never go to the network: a request fails at once at a proxy that is not there
     offline=(-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=9 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=9)
-    java "${opens[@]}" "${offline[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \
+    java "$TEST_TMP" "${opens[@]}" "${offline[@]}" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dapp.classes="$PWD/build/screen/classes" \
         -Drobolectric.offline=true -Drobolectric.dependency.dir="$PWD/deps/screen" ${SCREEN_LOG:+-Drobolectric.logging=stderr} \
         -cp "build/screen/tests:build/screen/classes:build/screen/libs/*:$SHERPA_JAR:$PLATFORM" \
         org.junit.runner.JUnitCore "${tests[@]/#/io.github.bsamsonov.audiobookcompanion.}"
