@@ -36,6 +36,21 @@ final class OpenTroubleTest {
         Locale.setDefault(Locale.forLanguageTag("tr"));   // the app has no Turkish text and shows the English one
         eq("Its folder was moved.", OpenTrouble.alone("its folder was moved."));
         Locale.setDefault(own);
+        file();
         System.out.println("OpenTroubleTest: OK");
+    }
+
+    /** LIB-18: a book without audio is a file, and the reason speaks of a file. */
+    private static void file() {
+        eq(R.string.book_file_broken, OpenTrouble.whyFile(new AloudBook.UnreadException(true, new IOException())));
+        eq(R.string.book_file_missing, OpenTrouble.whyFile(new AloudBook.UnreadException(false, new java.io.FileNotFoundException())));
+        eq(R.string.book_file_missing, OpenTrouble.whyFile(new java.io.FileNotFoundException()));
+        eq(R.string.book_file_missing, OpenTrouble.whyFile(new BookDocuments.MissingFolderException(null)));
+        eq(R.string.book_no_access, OpenTrouble.whyFile(new SecurityException("Permission Denial")));
+        eq(R.string.book_no_access, OpenTrouble.whyFile(new AloudBook.UnreadException(false, new SecurityException("no"))));
+        eq(R.string.library_folder_loading, OpenTrouble.whyFile(new BookDocuments.FolderLoadingException()));
+        eq(R.string.book_file_unread, OpenTrouble.whyFile(new IOException("EIO (I/O error)")));
+        eq(R.string.book_file_unread, OpenTrouble.whyFile(new AloudBook.UnreadException(false, null)));
+        eq(R.string.book_file_unread, OpenTrouble.whyFile(new BookDocuments.NoAudioException()));
     }
 }

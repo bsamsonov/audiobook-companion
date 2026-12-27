@@ -30,6 +30,16 @@ final class EnglishWordsTest {
             if (slow != BookWords.english(texts)) throw new AssertionError(slow + " is the answer for " + texts);
         }
         eq(true, yes > 2000 && yes < 18_000);
+        threshold();
         System.out.println("EnglishWordsTest: OK");
+    }
+
+    /** ALOUD-02: more than one word in twenty, by both ways of counting. */
+    private static void threshold() {
+        for (int common : new int[]{50, 51}) {
+            List<String> texts = List.of("the and ".repeat(10) + "the ".repeat(common - 20), "lamp ".repeat(1000 - common));
+            eq(common > 50, new BookWords(texts).english());
+            eq(common > 50, BookWords.english(texts));
+        }
     }
 }
