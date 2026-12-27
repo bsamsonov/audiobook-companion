@@ -160,6 +160,7 @@ if [ "${1:-}" = "test" ]; then
     # Both variants, whichever is built: the compiler lets an app use the internal classes of the kit.
     python3 -B ../kit/tools/check_app.py src ../heard/src ../folder/src src-google src-public src-aloud src-silent "${EXTENSION_SOURCES[@]}" "${TESTS[@]}"
     ../kit/test.sh
+    [ -z "$SPEECH_DIR" ] || "$SPEECH_DIR/test.sh"
     # The Android code compiles against android.jar, the tests run without it.
     rm -rf build/test build/test-sound build/test-heard build/test-folder && mkdir -p build/test/gen
     link_resources build/test build/test/r.apk

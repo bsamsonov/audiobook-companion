@@ -38,7 +38,31 @@ final class FolderCallsTest {
             calls.ask("c", 10_000, () -> { throw new SecurityException("c"); });
             throw new AssertionError("no exception");
         } catch (SecurityException expected) {}
+        rest(calls);
         System.out.println("FolderCallsTest: OK");
+    }
+
+    /** Whoever asks second waits only for what is left of his time, counted from the first question. */
+    private static void rest(FolderCalls calls) throws IOException {
+        CountDownLatch never = new CountDownLatch(1);
+        long first = System.nanoTime();
+        silent(calls, "slow", 700, never);
+        long second = System.nanoTime();
+        silent(calls, "slow", 1_100, never);
+        long end = System.nanoTime();
+        never.countDown();
+        check(end - first >= 1_100_000_000L, "the rest was not waited for");
+        check(end - second < 900_000_000L, "the time was counted anew");
+    }
+
+    private static void silent(FolderCalls calls, String question, long patience, CountDownLatch answer) throws IOException {
+        try {
+            calls.ask(question, patience, () -> {
+                answer.await();
+                return "late";
+            });
+            throw new AssertionError("an answer");
+        } catch (FolderCalls.NoAnswerException expected) {}
     }
 
     private static void silent(FolderCalls calls, long patience, CountDownLatch answer, AtomicInteger asked) throws IOException {

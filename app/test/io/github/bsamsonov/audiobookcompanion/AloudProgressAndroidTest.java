@@ -79,7 +79,42 @@ final class AloudProgressAndroidTest {
         eq(-1, AloudProgress.heard(20, 30, 24));   // it was sent into the middle of its sentence
         eq(-1, AloudProgress.heard(20, 30, 20));
         eq(20, AloudProgress.heard(20, 30, 30));   // a sentence back
+        readHere(text);
         System.out.println("AloudProgressAndroidTest: OK");
+    }
+
+    /** Whether the place was changed here since the file was met or written last. */
+    private static void readHere(AloudText text) {
+        Position last = text.position(text.text.length() - 5), first = text.position(0);
+        AloudProgress one = new AloudProgress(prefs(new HashMap<>()), KEY, text, A);
+        eq(false, one.read());   // only opened
+        one.move(first, 1);
+        eq(false, one.read());   // there already
+        one.move(last, 2);
+        eq(true, one.read());
+        AloudPlace written = one.local();
+        one.move(first, 3);
+        one.written(written);
+        eq(true, one.read());   // moved on while it was written
+        one.written(one.local());
+        eq(false, one.read());
+
+        // Two changes in one millisecond have one stamp, and the second one looks written: the file still wins over it
+        AloudProgress two = new AloudProgress(prefs(new HashMap<>()), KEY, text, B);
+        two.move(last, 4);
+        AloudPlace others = two.local();
+        one.move(last, 5);
+        one.written(one.local());
+        one.move(first, 5);
+        eq(true, one.read());
+        eq(AloudPlace.Choice.TAKE, one.look(new AloudPlace.Found(others, false), true));
+        eq(false, one.read());   // the place is that of the file
+        one.move(first, 6);
+        one.written(one.local());
+        one.move(last, 6);
+        eq(true, one.read());
+        eq(AloudPlace.Choice.FORGET, one.look(null, true));
+        eq(false, one.read());
     }
 
     /** Only what the progress asks for; an editor changes at once. */

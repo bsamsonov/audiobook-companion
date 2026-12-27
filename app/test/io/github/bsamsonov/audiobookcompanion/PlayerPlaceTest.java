@@ -20,6 +20,7 @@ final class PlayerPlaceTest {
         notTheEnd();
         fileNotAllThere();
         counters();
+        nothingLeft();
         System.out.println("PlayerPlaceTest: OK");
     }
 
@@ -413,6 +414,66 @@ final class PlayerPlaceTest {
         long here = p.start(length);
         p.opened();
         return p.toSave(here);
+    }
+
+    /** Nothing of the place or of the jump before is left after a new one. */
+    private static void nothingLeft() {
+        long there = 60_000;
+        // Start over after the player was put at the end of a short file
+        PlayerPlace p = book(2, LENGTH);
+        p.start(there);
+        eq(true, p.play(LENGTH));
+        p.opened();
+        eq(at(0, 30_000), p.toSave(30_000));
+
+        // A jump within a file that does not wait for a length, after one that does
+        p = book(0, 50_000);
+        p.seek(Relative.of(1, false, 5_000), 50_000);
+        p.seek(2, 7_000, 50_000, false);
+        eq(null, p.pending());
+        eq(false, p.add(15_000));
+
+        // A jump by distance from the end of a short file
+        p = book(2, 90_000);
+        p.start(there);
+        p.seek(Relative.of(1, false, 5_000), there);
+        p.resolve(LENGTH);
+        p.opened();
+        eq(at(1, 30_000), p.toSave(30_000));
+
+        // Forward from the end of the book while the file is not all there: the place, and it is still the end when the rest arrives
+        p = book(2, LENGTH);
+        p.seek(p.skip(LENGTH, 0, 15_000, false), LENGTH);
+        eq(true, p.resolve(there));
+        p.opened();
+        eq(LENGTH, p.ms());
+        eq(true, p.ended(LENGTH));
+
+        // A jump within the short file, and back in it from there
+        p = book(2, 90_000);
+        p.start(there);
+        p.seek(2, 45_000, there, false);
+        eq(at(2, 50_000), p.toSave(50_000));
+
+        // The next file after a short one
+        p = book(1, 90_000);
+        p.start(there);
+        p.finished(there);
+        eq(at(2, 30_000), p.toSave(30_000));
+
+        // A book of one file started over is not at its end any more
+        p = new PlayerPlace();
+        p.open(at(0, LENGTH), 1);
+        eq(true, p.play(LENGTH));
+        p.opened();
+        eq(false, p.ended(LENGTH));
+
+        // The file has ended while a jump waited for its length
+        p = book(0, 50_000);
+        p.seek(Relative.of(1, false, 5_000), 50_000);
+        p.finished(LENGTH);
+        eq(null, p.pending());
+        eq(false, p.add(15_000));
     }
 
     /** The card and the screen tell by the counters whether the voice has been moved. */

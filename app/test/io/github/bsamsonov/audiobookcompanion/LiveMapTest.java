@@ -55,7 +55,18 @@ public final class LiveMapTest {
         searchInPart();
         firstWordsUnheard();
         rounds();
+        roundLength();
         System.out.println("LiveMapTest: OK");
+    }
+
+    /** REC-09: a round of a playing voice ends with a quarter of an hour ahead of it. */
+    static void roundLength() {
+        java.util.function.IntPredicate none = f -> false;
+        for (long ahead : new long[]{15 * 60_000 - 1, 15 * 60_000}) {
+            LiveMap live = new LiveMap(book, "b", List.of("a"), new long[]{60 * 60_000});
+            live.update(live.begin(0, 0), live.run(0, 0), ahead, false);
+            check((MapMaker.next(live, 0, 0, true, true, true, none) != null) == (ahead < 15 * 60_000), "a round with " + ahead);
+        }
     }
 
     /** When the next stretch is wanted: rounds for a playing voice, a little for a paused one, nothing behind a dark screen. */
