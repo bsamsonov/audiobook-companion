@@ -8,7 +8,7 @@ import java.util.List;
 
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
-/** What the screen is told of the voice of its book, with sound and without (PLAY-01, ALOUD-05). */
+/** What the screen is told of the voice of its book, with sound and without (ALOUD-05). */
 final class ShownVoiceTest {
     private static final class Player implements SoundVoice.Player {
         final List<String> told = new ArrayList<>();
