@@ -2,6 +2,7 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -10,30 +11,35 @@ import java.util.List;
 /**
  * The list of "Books" as the last visit left it, in a file of the app: the first visit after a restart begins with it. The folder
  * is read all the same, so a file that is missing, damaged or of another version is only a longer wait.
+ *
+ * @param whole false if a book was chosen before the files of the others were read
  */
-record KeptList(String name, List<LibraryCatalog.Entry> books) {
+record KeptList(String name, boolean whole, List<LibraryCatalog.Entry> books) {
     private static final String HEAD = "#books\t1", END = "#end";
     private static final int FIELDS = 11;
+    private static final String WHOLE = "all", PART = "some";
 
     /** @param folder what the list is of, as {@link LibraryList#start} has it; null if there is no list of it */
     static KeptList read(File file, String folder) {
         try {
-            String[] lines = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).split("\n", -1);
+            String[] lines = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(Files.readAllBytes(file.toPath())))   // strict
+                    .toString().split("\n", -1);
             String[] head = lines[0].split("\t", -1);
-            if (head.length != 4 || !HEAD.equals(head[0] + "\t" + head[1]) || !folder.equals(HeardText.unescape(head[2]))) return null;
+            if (head.length != 5 || !HEAD.equals(head[0] + "\t" + head[1]) || !folder.equals(HeardText.unescape(head[2]))) return null;
+            if (!head[4].equals(WHOLE) && !head[4].equals(PART)) return null;
             int end = lines.length - 2;
             if (end < 1 || !lines[end].equals(END) || !lines[end + 1].isEmpty()) return null;
             List<LibraryCatalog.Entry> books = new ArrayList<>();
             for (int i = 1; i < end; i++) books.add(book(lines[i]));
-            return new KeptList(HeardText.unescape(head[3]), List.copyOf(books));
+            return new KeptList(HeardText.unescape(head[3]), head[4].equals(WHOLE), List.copyOf(books));
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    static void write(File file, String folder, String name, List<LibraryCatalog.Entry> books) throws IOException {
+    void write(File file, String folder) throws IOException {
         StringBuilder text = new StringBuilder(HEAD);
-        line(text, folder, name);
+        line(text, folder, name, whole ? WHOLE : PART);
         for (LibraryCatalog.Entry b : books) {
             text.append(b.kind().name());
             line(text, b.identity().authority(), b.identity().documentId(), b.access(), b.key(), b.folder(), b.title(), b.author(),

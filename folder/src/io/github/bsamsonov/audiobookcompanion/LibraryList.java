@@ -25,12 +25,12 @@ final class LibraryList {
     /** Whether the list on the disk is of use: there is nothing to show yet. */
     boolean wantsKept() { return reading && !whole && books.isEmpty() && !folder.isEmpty(); }
 
-    /** The list of the last visit, from the disk. It was whole then, as one of this run is. False if it is not wanted any more. */
+    /** The list of the last visit, from the disk: as good as one of this run. False if it is not wanted any more. */
     boolean kept(KeptList list) {
         if (!wantsKept()) return false;
         name = list.name();
         books = list.books();
-        whole = true;
+        whole = list.whole();
         return true;
     }
 

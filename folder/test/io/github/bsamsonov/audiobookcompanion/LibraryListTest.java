@@ -67,7 +67,7 @@ final class LibraryListTest {
         // After a restart the list on the disk is as good as one of this run
         list = new LibraryList();
         eq(false, list.wantsKept());
-        KeptList kept = new KeptList("My books", List.of(EMMA, HOLMES));
+        KeptList kept = new KeptList("My books", true, List.of(EMMA, HOLMES));
         eq(false, list.kept(kept));
         list.start("Books", false);
         eq(true, list.wantsKept());
@@ -84,6 +84,12 @@ final class LibraryListTest {
         list.start("Other", true);
         eq(true, list.kept(kept));
         shown(list, "My books", List.of(EMMA, HOLMES), true, true);
+        // A book was chosen before the list was whole: it is shown, and a better one takes its place
+        list.start("Part", false);
+        eq(true, list.kept(new KeptList("My books", false, List.of(EMMA))));
+        shown(list, "My books", List.of(EMMA), true, true);
+        eq(true, list.part("My books", List.of(EMMA, DRACULA)));
+        shown(list, "My books", List.of(EMMA, DRACULA), true, true);
         // Too late, or nothing to keep it for
         list.start("Third", false);
         list.part("Third", List.of(DRACULA));

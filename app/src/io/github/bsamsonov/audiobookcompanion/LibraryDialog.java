@@ -159,14 +159,17 @@ final class LibraryDialog {
             });
             LibraryScanner.Result result = new LibraryScanner(activity, prefs).scan(tree, access, refreshMetadata, (name, known) ->
                     activity.runOnUiThread(() -> {
-                        if (dialog.isShowing() && request == generation && LIST.part(name, known)) showList();
+                        if (!dialog.isShowing() || request != generation || !LIST.part(name, known)) return;
+                        showList();
+                        // Written after the scan, also after one that a chosen book has ended
+                        if (!folder.isEmpty()) SCANNER.submit(() -> keep(file, folder, new KeptList(name, false, known)));
                     }));
             boolean write = tree.isEmpty() || DocumentFolder.writeGrant(activity.getContentResolver(), android.net.Uri.parse(tree));
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || request != generation) return;
                 boolean failed = result.rootFailed();
                 LIST.done(result.rootName(), result.books(), failed);
-                if (!folder.isEmpty()) SCANNER.submit(() -> keep(file, folder, failed ? null : result));
+                if (!folder.isEmpty()) SCANNER.submit(() -> keep(file, folder, failed ? null : new KeptList(result.rootName(), true, result.books())));
                 offerFolder(tree.isEmpty() || failed);
                 folderNote = failed ? activity.getString(R.string.library_root_failed)
                         : write ? "" : activity.getString(R.string.folder_write_hint);
@@ -181,10 +184,10 @@ final class LibraryDialog {
         });
     }
 
-    /** @param result null if the folder has not answered: the next visit starts anew */
-    private static void keep(File file, String folder, LibraryScanner.Result result) {
+    /** @param list null if the folder has not answered: the next visit starts anew */
+    private static void keep(File file, String folder, KeptList list) {
         try {
-            if (result != null) KeptList.write(file, folder, result.rootName(), result.books());
+            if (list != null) list.write(file, folder);
             else file.delete();
         } catch (IOException e) {
             Log.w("AudiobookCompanion", "cannot keep the list of books: " + Trace.of(e));

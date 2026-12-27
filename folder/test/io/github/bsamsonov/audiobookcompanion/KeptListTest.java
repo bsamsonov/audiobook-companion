@@ -22,8 +22,9 @@ final class KeptListTest {
         String folder = "content://tree\ntrue";
         eq(null, KeptList.read(file, folder));
 
-        KeptList.write(file, folder, "My\tbooks", List.of(HOLMES, ODD));
-        eq(new KeptList("My\tbooks", List.of(HOLMES, ODD)), KeptList.read(file, folder));
+        KeptList list = new KeptList("My\tbooks", true, List.of(HOLMES, ODD));
+        list.write(file, folder);
+        eq(list, KeptList.read(file, folder));
         eq(null, KeptList.read(file, "content://tree\nfalse"));
         eq(1, file.getParentFile().list().length);   // nothing is left of the writing
 
@@ -35,16 +36,22 @@ final class KeptListTest {
         }
         String text = new String(whole, StandardCharsets.UTF_8);
         for (String bad : List.of(text.replace("#books\t1", "#books\t2"), text.replace("AUDIO", "VIDEO"), text.replace("\t12\t", "\tx\t"),
-                text.replace("\t12\t", "\t"), text.replace("#end", "#end\n#end"), text + "more")) {
+                text.replace("\t12\t", "\t"), text.replace("#end", "#end\n#end"), text.replace("\tall\n", "\tmany\n"), text + "more")) {
             eq(false, bad.equals(text));
             Files.write(file.toPath(), bad.getBytes(StandardCharsets.UTF_8));
             eq(null, KeptList.read(file, folder));
         }
 
-        // The next list takes its place, an empty one too
-        KeptList.write(file, "other", "", List.of());
+        byte[] letter = whole.clone();
+        letter[text.indexOf("Conan")] = (byte) 0xff;   // all before it is of one byte
+        Files.write(file.toPath(), letter);
         eq(null, KeptList.read(file, folder));
-        eq(new KeptList("", List.of()), KeptList.read(file, "other"));
+
+        // The next list takes its place, an empty one too
+        KeptList part = new KeptList("", false, List.of());
+        part.write(file, "other");
+        eq(null, KeptList.read(file, folder));
+        eq(part, KeptList.read(file, "other"));
 
         Files.delete(file.toPath());
         Files.delete(file.getParentFile().toPath());
