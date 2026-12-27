@@ -27,6 +27,12 @@ public final class ListenPlanTest {
         englishIsCountedAndReportedOnce();
         voiceMayBeBehind();
         urgentWhileLessThanTwentySecondsAhead();
+        aLeadBeforeTheVoice();
+        theEndOfAFile();
+        aNameAloneAtTheEnd();
+        theStartGivesWayAtFifteenSeconds();
+        theRestGivesWayToTheVoice();
+        nothingWithoutAPlace();
         System.out.println("ListenPlanTest: OK");
     }
 
@@ -172,6 +178,87 @@ public final class ListenPlanTest {
         eq(true, plan.urgent(at(0, 1, 1)));
     }
 
+    /** Without a text the words must reach back to the voice, unless the sound begins or was already heard up to there. */
+    private static void aLeadBeforeTheVoice() {
+        HeardText sound = heard();
+        ListenPlan plan = plan(sound);
+        by(50_000, task(Kind.VOICE, 0, 40_000, plan.atVoice(at(0, 50_000, 1))));
+        by(-1, task(Kind.VOICE, 0, 0, plan.atVoice(at(0, 5_000, 1))));
+        stretch(sound, 0, 0, 45_000);
+        by(-1, task(Kind.VOICE, 0, 45_000, plan.atVoice(at(0, 50_000, 1))));
+    }
+
+    private static void theEndOfAFile() {
+        HeardText sound = heard();
+        ListenPlan plan = plan(sound);
+        Now now = at(1, 0, 1);
+        plan.tried(Kind.FILE_START, 0);
+        by(Long.MAX_VALUE, task(Kind.FILE_END, 0, 1_190_000, plan.inAdvance(now)));
+        stretch(sound, 0, 1_185_000, 1_195_000);
+        by(-1, task(Kind.FILE_END, 0, 1_195_000, plan.inAdvance(now)));
+        stretch(sound, 0, 1_195_000, 1_199_500);   // the last second does not count
+        task(Kind.FILE_START, 1, 0, plan.inAdvance(now));
+
+        Troubles troubles = new Troubles();
+        troubles.skipped(0, 1_190_000, 1_192_000, 1);
+        plan = new ListenPlan(heard(), 2, new int[0], troubles);
+        plan.tried(Kind.FILE_START, 0);
+        by(-1, task(Kind.FILE_END, 0, 1_192_000, plan.inAdvance(now)));
+    }
+
+    /** The number before it may have been lost; after the last file there is no chapter for it to belong to. */
+    private static void aNameAloneAtTheEnd() {
+        HeardText sound = heard();
+        ListenPlan plan = plan(sound);
+        for (int file = 0; file < 2; file++) {
+            plan.tried(Kind.FILE_START, file);
+            HeardRun run = new HeardRun(sound, file, 1_195_000, -1);
+            run.hear(1_195_000, new String[]{" HOLDEN."}, new float[]{0}, new float[5000], 1000, 1_195_000);
+            run.fileEnded(1_200_000, 1_200_000);
+        }
+        Now now = at(1, 0, 1);
+        task(Kind.FILE_END, 0, 1_190_000, plan.inAdvance(now));
+        plan.tried(Kind.FILE_END, 0);
+        task(Kind.REST, 1, 0, plan.inAdvance(now));
+    }
+
+    private static void theStartGivesWayAtFifteenSeconds() {
+        HeardText sound = heard();
+        ListenPlan plan = plan(sound);
+        plan.tried(Kind.FILE_START, 0);
+        eq(false, plan.goOn(at(1, 0, 1), Kind.FILE_START, 0, 15_000));   // the voice needs it, and the title is over
+        task(Kind.FILE_END, 0, 1_190_000, plan.inAdvance(at(1, 0, 1)));
+        stretch(sound, 1, 0, 900_000);
+        eq(true, plan.goOn(at(1, 0, 1), Kind.FILE_START, 0, 14_999));
+        eq(false, plan.goOn(at(1, 0, 1), Kind.FILE_START, 0, 15_000));
+    }
+
+    private static void theRestGivesWayToTheVoice() {
+        HeardText sound = heard();
+        ListenPlan plan = plan(sound);
+        stretch(sound, 1, 0, 900_000);
+        Place voice = new Place(1, 0, 1, true), paused = new Place(1, 0, 1, false);
+        for (Kind kind : List.of(Kind.REST, Kind.CHAPTER)) {
+            eq(true, plan.goOn(at(1, 0, 1), kind, 0, 500_000));
+            eq(true, plan.goOn(new Now(true, paused, true, true, -1), kind, 0, 500_000));
+            eq(false, plan.goOn(new Now(true, paused, false, true, -1), kind, 0, 500_000));
+            eq(false, plan.goOn(new Now(false, voice, true, true, -1), kind, 0, 500_000));
+            eq(false, plan.goOn(new Now(true, null, true, true, -1), kind, 0, 500_000));
+            eq(false, plan.goOn(at(0, 0, 2), kind, 0, 500_000));
+        }
+    }
+
+    private static void nothingWithoutAPlace() {
+        Now nowhere = new Now(true, null, true, true, -1);
+        ListenPlan plan = plan(heard());
+        plan.heard(words(300, "bonjour"));
+        eq(false, plan.urgent(nowhere));
+        eq(null, plan.notEnglish(nowhere));
+        eq(false, plan.nothingHeard(nowhere, 180_000));
+        eq(false, plan.nothingHeard(at(0, 0, 1), 180_000));   // no text to compare with
+        eq(false, plan(live()).nothingHeard(nowhere, 180_000));
+    }
+
     private static HeardText heard() {
         return lengths(new HeardText("book", List.of("one", "two"), new long[]{1, 1}));
     }
@@ -201,10 +288,13 @@ public final class ListenPlanTest {
         return Collections.nCopies(count, new HeardText.Word("", word, "", 0, 0, 0));
     }
 
-    private static void task(Kind kind, int file, long ms, Task task) {
+    private static void by(long want, Task task) { eq(want, task.by()); }
+
+    private static Task task(Kind kind, int file, long ms, Task task) {
         if (task == null) throw new AssertionError("want " + kind + " at " + file + ":" + ms + ", is null");
         eq(kind, task.kind());
         eq(new Listened.Point(file, ms), task.from());
+        return task;
     }
 
     private static void eq(Object want, Object is) {
