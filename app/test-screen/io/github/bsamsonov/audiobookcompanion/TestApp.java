@@ -212,6 +212,7 @@ final class TestApp {
             // On its way out of the queue with a task it is not parked any more
             boolean parked = one.getValue().length > 0 && one.getValue()[0].getMethodName().equals("park");
             for (StackTraceElement at : one.getValue()) {
+                worker |= at.getClassName().equals("java.util.concurrent.ThreadPoolExecutor$Worker");   // just started
                 if (!at.getClassName().equals("java.util.concurrent.ThreadPoolExecutor")) continue;
                 waits |= parked && at.getMethodName().equals("getTask");
                 worker |= at.getMethodName().equals("runWorker");
