@@ -24,6 +24,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
@@ -51,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -189,6 +191,22 @@ final class TestApp {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Math.min(left, STEP_MS)));
             settle();
         }
+    }
+
+    /** While a folder answer is held, wait for a screen or player condition without draining the blocked worker. */
+    void until(String expected, BooleanSupplier ready) {
+        long limit = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (!ready.getAsBoolean()) {
+            if (System.nanoTime() >= limit) throw new AssertionError(expected + ", got " + shown() + " at " + player().ms() + " ms");
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5));
+            LockSupport.parkNanos(200_000);
+        }
+    }
+
+    /** The Android picker may return while a previous folder is still reading. */
+    void answerFolder(int request, String folder) {
+        activity().onActivityResult(request, Activity.RESULT_OK, new Intent().setData(TestFolders.tree(folder))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
     }
 
     /** Everything started so far is done, at this moment of the clock. */
@@ -377,6 +395,24 @@ final class TestApp {
         MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
         activity().dispatchTouchEvent(event);
         event.recycle();
+    }
+
+    /** A short drag with no fling. Negative pixels move back towards the start of the book. */
+    void dragText(int pixels) {
+        ListView list = text();
+        int[] at = new int[2];
+        list.getLocationInWindow(at);
+        float x = at[0] + list.getWidth() / 2f, from = at[1] + list.getHeight() / 2f;
+        int slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        float to = from - pixels - Integer.signum(pixels) * slop;
+        long down = SystemClock.uptimeMillis();
+        motion(down, MotionEvent.ACTION_DOWN, x, from);
+        motion(down, MotionEvent.ACTION_MOVE, x, to);
+        pass(200);
+        motion(down, MotionEvent.ACTION_MOVE, x, to);
+        pass(200);
+        motion(down, MotionEvent.ACTION_UP, x, to);
+        settle();
     }
 
     /** The text of the book from the line at the top of the screen on. */

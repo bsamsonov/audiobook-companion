@@ -19,6 +19,10 @@ import org.robolectric.Robolectric;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** The storage of the phone: the folders of a temporary folder of the computer, given out the way Android does. */
 final class TestFolders extends DocumentsProvider {
@@ -26,6 +30,53 @@ final class TestFolders extends DocumentsProvider {
     private static final String TOP = "top";
 
     private File top;
+    private static volatile Listing held;
+
+    static Listing holdFiles(File folder, String... missing) {
+        if (held != null) throw new AssertionError("Already holding " + held.folder);
+        return held = new Listing(folder, List.of(missing));
+    }
+
+    /** The first listing of this folder waits; the missing names affect only that answer. */
+    static final class Listing implements AutoCloseable {
+        private final File folder;
+        private final List<String> missing;
+        private final AtomicBoolean taken = new AtomicBoolean();
+        private final CountDownLatch asked = new CountDownLatch(1), answer = new CountDownLatch(1);
+
+        private Listing(File folder, List<String> missing) {
+            this.folder = folder;
+            this.missing = missing;
+        }
+
+        void waiting() { await(asked, "listing was not asked for"); }
+
+        private List<String> files(File from) {
+            if (!folder.equals(from) || !taken.compareAndSet(false, true)) return List.of();
+            asked.countDown();
+            await(answer, "listing was not released");
+            return missing;
+        }
+
+        private void await(CountDownLatch latch, String message) {
+            try {
+                if (!latch.await(10, TimeUnit.SECONDS)) throw new AssertionError(folder + ": " + message);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(folder + ": " + message, e);
+            }
+        }
+
+        @Override public void close() {
+            held = null;
+            answer.countDown();
+        }
+    }
+
+    private static List<String> missing(File folder) {
+        Listing listing = held;
+        return listing == null ? List.of() : listing.files(folder);
+    }
     /** The storage lets nothing be written and says so in the flags of the documents. */
     static boolean readOnly;
     /** The flags promise writing, and it fails all the same, with this kind of error: a FileNotFoundException or a SecurityException. */
@@ -124,6 +175,15 @@ final class TestFolders extends DocumentsProvider {
         MatrixCursor table = table(columns);
         File[] inside = existing(parent).listFiles();
         if (inside != null) for (File f : inside) add(table, f);
+        return table;
+    }
+
+    @Override public Cursor queryChildDocuments(String parent, String[] columns, Bundle args) throws FileNotFoundException {
+        List<String> missing = missing(file(parent));
+        if (missing.isEmpty()) return super.queryChildDocuments(parent, columns, args);
+        MatrixCursor table = table(columns);
+        File[] inside = existing(parent).listFiles();
+        if (inside != null) for (File f : inside) if (!missing.contains(f.getName())) add(table, f);
         return table;
     }
 

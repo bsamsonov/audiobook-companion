@@ -27,6 +27,28 @@ final class Aloud {
     static FakeDownload voiceDownload = new FakeDownload(true);
     /** The one told to play last; null once it is stopped. */
     private static FakeVoice last;
+    private static Answer nextStart;
+
+    static Answer holdStart() { return nextStart = new Answer(); }
+
+    static FakeVoice lastVoice() { return last; }
+
+    /** An answer already asked for can reach the screen after the book has changed. */
+    static final class Answer {
+        private Runnable tell;
+
+        boolean waiting() { return tell != null; }
+
+        void release() { releaseAfter(0); }
+
+        void releaseAfter(long ms) {
+            if (!waiting()) throw new AssertionError("No voice answer to release");
+            Runnable answer = tell;
+            tell = null;
+            if (ms == 0) answer.run();
+            else new Handler(Looper.getMainLooper()).postDelayed(answer, ms);
+        }
+    }
 
     static boolean possible() { return onPhone; }
 
@@ -58,6 +80,7 @@ final class Aloud {
         /** The number of the word said; -1 while nothing is read. */
         private int word = -1;
         private boolean playing;
+        private Answer opening, nextSentence;
         private float speed = 0.9f;
         float lastPreview = Float.NaN;
 
@@ -84,8 +107,18 @@ final class Aloud {
             word = to;
             if (!another) return;
             int s = sentence(word);
+            if (nextSentence == null) tell(s);
+            else {
+                nextSentence.tell = () -> tell(s);
+                nextSentence = null;
+            }
+        }
+
+        private void tell(int s) {
             AloudKeeper.get(app).heard(text, start(s), s + 1 < sentences.size() ? start(s + 1) : text.text.length());
         }
+
+        Answer holdSentence() { return nextSentence = new Answer(); }
 
         private void next() {
             if (word + 1 >= words.size()) {
@@ -98,18 +131,31 @@ final class Aloud {
 
         private void stop() {
             main.removeCallbacks(next);
+            opening = null;
             playing = false;
             word = -1;
             AloudKeeper.get(app).sounding(false);
         }
 
-        @Override public boolean wanted() { return playing; }
+        @Override public boolean wanted() { return playing || opening != null; }
 
-        @Override public Position word() { return word < 0 ? null : text.position(words.get(word).start()); }
+        @Override public Position word() { return opening != null || word < 0 ? null : text.position(words.get(word).start()); }
 
         @Override public void play(Position from) {
-            if (playing) return;
+            if (wanted()) return;
             last = this;
+            if (nextStart == null) begin(from);
+            else {
+                Answer held = opening = nextStart;
+                nextStart = null;
+                held.tell = () -> {
+                    if (opening == held) begin(from);
+                };
+            }
+        }
+
+        private void begin(Position from) {
+            opening = null;
             playing = true;
             AloudKeeper.get(app).sounding(true);
             if (word < 0) say(firstWord(from));
@@ -117,8 +163,9 @@ final class Aloud {
         }
 
         @Override public void pause() {
-            if (!playing) return;
+            if (!wanted()) return;
             playing = false;
+            opening = null;
             main.removeCallbacks(next);
             AloudKeeper.get(app).sounding(false);
         }
