@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.HeardInsides;
 import io.github.bsamsonov.listenreadheard.Position;
 import io.github.bsamsonov.listenreadheard.Sentences;
 import io.github.bsamsonov.listenreadheard.SyncMap;
@@ -102,7 +103,7 @@ final class ShownVoiceTest {
         eq(null, v.word());
         eq(null, v.place());
         // Two paragraphs are heard at 40 s and at 300 s; the map comes after the voice
-        map = new SyncMap("Book", List.of("x", "y"), new long[]{600_000, 600_000}, new int[]{0, 1}, new long[]{40_000, 300_000}, new int[]{3, 6},
+        map = HeardInsides.syncMap("Book", List.of("x", "y"), new long[]{600_000, 600_000}, new int[]{0, 1}, new long[]{40_000, 300_000}, new int[]{3, 6},
                 new int[]{0, 5}, 2, null);
         eq(true, v.synced());
         eq(false, v.canSeek());   // no sentences yet

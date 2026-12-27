@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
 import io.github.bsamsonov.listenreadfolder.FolderPlace;
 
 import static org.junit.Assert.assertEquals;
@@ -33,7 +34,7 @@ public class PlaceTest {
 
     /** The place in the folder; -1 without the file. */
     private long folderMs() throws IOException {
-        File place = new File(folder, FolderPlace.NAME);
+        File place = new File(folder, FolderInsides.PLACE_NAME);
         if (!place.exists()) return -1;
         List<String> lines = Files.readAllLines(place.toPath());
         String[] parts = lines.get(1).split("\t");

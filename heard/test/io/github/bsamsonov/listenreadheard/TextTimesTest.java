@@ -53,9 +53,9 @@ final class TextTimesTest {
 
     private static void follows() {
         Listened<Listened.Stretch> sound = new Listened<>(List.of("a", "b"), new long[]{1, 1}) {
-            @Override String head() { return ""; }
-            @Override void write(OutputStream out) {}
-            @Override boolean read(InputStream in) { return false; }
+            @Override public String head() { return ""; }
+            @Override public void write(OutputStream out) {}
+            @Override public boolean read(InputStream in) { return false; }
         };
         Listened.Stretch first = new Listened.Stretch(0, 0), second = new Listened.Stretch(1, 0);
         first.to = 10_000;

@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadheard.HeardInsides;
 import io.github.bsamsonov.listenreadheard.HeardText;
 
 import static org.junit.Assert.assertEquals;
@@ -150,7 +151,7 @@ public class NoTextTest {
             words.add(new HeardText.Word("", word, word.equals("lima") ? "." : "", ms, ms, ms + 500));
             ms += 2_000;
         }
-        heard.add(heard.begin(0, 16_000), words, 60_000, false);
+        HeardInsides.add(heard, HeardInsides.begin(heard, 0, 16_000), words, 60_000, false);
         Method changed = MapMaker.class.getDeclaredMethod("changed");
         changed.setAccessible(true);
         changed.invoke(field(app.activity(), "maker"));

@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadfolder.FolderInsides;
 import io.github.bsamsonov.listenreadfolder.FolderPlace;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -47,7 +48,7 @@ public class TwoPhonesTest {
         handler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> fallen.add(error));
         app = new TestApp();
-        place = new File(app.folder(FOLDER, TestApp.SOUND, TestApp.TEXT, TestApp.MAP), FolderPlace.NAME);
+        place = new File(app.folder(FOLDER, TestApp.SOUND, TestApp.TEXT, TestApp.MAP), FolderInsides.PLACE_NAME);
         app.lastBook(FOLDER);
     }
 
