@@ -83,14 +83,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     private final KeyedSerial worker = new KeyedSerial("mp3-index");
     /** The file in the player (or being prepared), the place in it and the jumps on their way. */
     private final PlayerPlace place = new PlayerPlace();
-    /** What the owner wants; the player may be unable to do it yet (preparing) or for a while (a call). */
-    private boolean wantPlay;
-    private int pauses;
-    /** The last Play did not get the audio focus. */
-    private boolean refused;
-    /** Paused by another app for a moment: goes on by itself when it ends. */
-    private boolean lostTransient;
-    private boolean ducked;
+    private final PlayWish wish = new PlayWish();
     /** A seek is under way: the player still tells the old place. */
     private boolean seeking;
     private float speed;
@@ -114,7 +107,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         // While the voice is stopped the system does not send ACTION_AUDIO_BECOMING_NOISY; the playing voice is stopped by that one
         audio.registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
-                for (AudioDeviceInfo d : removed) if (d.isSink() && Headphones.is(d.getType())) pauses++;
+                for (AudioDeviceInfo d : removed) if (d.isSink() && Headphones.is(d.getType())) wish.headphonesUnplugged();
             }
         }, main);
         awake.setReferenceCounted(false);
@@ -161,20 +154,20 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
 
     // ---------------------------------------------------------------- state
 
-    @Override public boolean playing() { return wantPlay && !lostTransient; }
-    @Override public boolean wanted() { return wantPlay; }
+    @Override public boolean playing() { return wish.playing(); }
+    @Override public boolean wanted() { return wish.wanted(); }
     boolean ended() { return place.ended(duration()); }
     /** The place is beyond the end of a file not all there; {@link #ms} may tell that end. */
     boolean unreached() { return place.unreached(settled() ? ms() : PlayerPlace.ON_THE_WAY); }
     /** See {@link PlayerPlace#moves}. */
     @Override public int moves() { return place.moves(); }
     /** Counts the pauses asked for from outside the screen and the headphones unplugged, also when the voice was stopped already. */
-    @Override public int pauses() { return pauses; }
+    @Override public int pauses() { return wish.pauses(); }
     /** See {@link PlayerPlace#jumps}. */
     @Override public int jumps() { return place.jumps(); }
     /** The player stands at its place; false while it is on the way there and {@link #ms} tells the place asked for. */
     boolean settled() { return mp != null && prepared && !seeking; }
-    boolean refused() { return refused; }
+    boolean refused() { return wish.refused(); }
     @Override public int file() { return place.file(); }
 
     @Override public long ms() {
@@ -215,12 +208,12 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         // The service first: from Android 15 on a background app is not given the focus without one
         try {
             app.startForegroundService(new Intent(app, ReadAlongService.class).setData(Uri.parse(key)));
-            refused = !requestFocus();
+            wish.focusRequestResult(requestFocus());
         } catch (IllegalStateException e) {
-            refused = true;
+            wish.focusRequestResult(false);
             Log.w(TAG, "cannot start playback: " + Trace.of(e));
         }
-        if (refused) {
+        if (refused()) {
             changed();   // the service lets go of the foreground
             return;
         }
@@ -231,8 +224,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
             release();
             forgetIndex();
         }
-        wantPlay = true;
-        lostTransient = false;
+        wish.play();
         if (mp == null) prepare();
         else if (prepared) start();
         else stayAwake();
@@ -241,10 +233,9 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         changed();
     }
 
-    @Override public void pause() {
-        if (!wantPlay && !lostTransient) return;
-        wantPlay = false;
-        lostTransient = false;
+    @Override public void pause() { if (wish.pause()) pausePlayback(); }
+
+    private void pausePlayback() {
         if (mp != null && prepared) {
             try {
                 if (mp.isPlaying()) mp.pause();
@@ -259,13 +250,10 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     }
 
     /** By a headset, or headphones unplugged while the voice plays; see {@link #pauses}. */
-    void pauseFromOutside() {
-        pauses++;
-        pause();
-    }
+    void pauseFromOutside() { if (wish.pauseFromOutside()) pausePlayback(); }
 
     void toggle() {
-        if (wantPlay) pause();
+        if (wanted()) pause();
         else play();
     }
 
@@ -347,8 +335,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
             place.at(ms());   // the player is gone below: a second save must not write an older place
             save();
         }
-        wantPlay = false;
-        lostTransient = false;
+        wish.stop();
         main.removeCallbacks(saver);
         release();
         abandonFocus();
@@ -440,7 +427,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
             if (mp != p) return;
             prepared = true;
             // A file without an index: its length is known only now. So is the end of the book for a Play that came before
-            if (!place.resolve(p.getDuration()) || wantPlay && place.startOver(duration())) {
+            if (!place.resolve(p.getDuration()) || wanted() && place.startOver(duration())) {
                 prepare();
                 return;
             }
@@ -468,7 +455,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
             } else if (place.finished(duration())) {
                 prepare();
             } else {
-                wantPlay = false;
+                wish.voiceEnded();
                 release();
                 abandonFocus();
                 main.removeCallbacks(saver);
@@ -519,7 +506,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
         error = message;
         place.failed();
         forgetIndex();   // a retry reads the file again (the failure may have been for a moment)
-        wantPlay = false;
+        wish.voiceEnded();
         release();
         abandonFocus();
         main.removeCallbacks(saver);
@@ -558,7 +545,7 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
 
     private void applyVolume() {
         if (mp == null || !prepared) return;
-        float v = ducked ? 0.25f : 1f;
+        float v = wish.volume();
         try {
             mp.setVolume(v, v);
         } catch (IllegalStateException e) {
@@ -581,17 +568,16 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
     /** Nothing is going to play. */
     private void abandonFocus() {
         letSleep();
-        ducked = false;
+        wish.focusAbandoned();
         if (focus != null) audio.abandonAudioFocusRequest(focus);
     }
 
     private void onFocus(int change) {
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
-                ducked = false;
+                boolean resume = wish.focusGained();
                 applyVolume();
-                if (lostTransient && wantPlay) {
-                    lostTransient = false;
+                if (resume) {
                     if (mp != null && prepared) start();
                     else stayAwake();
                     main.removeCallbacks(saver);
@@ -599,12 +585,11 @@ final class ReadAlongPlayer implements VoiceSearch.Voice, MapMaker.Voice, PlaceK
                 }
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-                ducked = true;
+                wish.askedToBeQuiet();
                 applyVolume();
                 return;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-                if (wantPlay && !lostTransient) {
-                    lostTransient = true;
+                if (wish.focusLostTransiently()) {
                     if (mp != null && prepared) {
                         try {
                             mp.pause();
