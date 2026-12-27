@@ -142,8 +142,9 @@ public final class TextCopy {
     }
 
     private Found compare(Mark known, FolderCopy.Document copy, File inside, boolean sure) {
-        boolean sameSize = known.size < 0 || copy.size() < 0 || known.size == copy.size();
-        boolean sameDate = known.modified <= 0 || copy.modified() <= 0 || known.modified == copy.modified();
+        // One the provider tells for the first time has nothing to be compared with: the content is read once, and the mark learns it
+        boolean sameSize = copy.size() < 0 || known.size == copy.size();
+        boolean sameDate = copy.modified() <= 0 || known.modified == copy.modified();
         // Before the copy is confirmed size and date prove nothing: only the content makes the file ours
         if (known.confirmed && sameSize && sameDate) return new Found(Look.OWN, copy);
         try {
