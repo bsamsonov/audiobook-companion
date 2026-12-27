@@ -113,6 +113,7 @@ final class TestFolders extends DocumentsProvider {
 
     private File existing(String id) throws FileNotFoundException {
         File f = file(id);
+        refuse(f);
         if (!f.exists()) throw new FileNotFoundException(id);
         return f;
     }
@@ -139,5 +140,21 @@ final class TestFolders extends DocumentsProvider {
         File from = existing(id), to = new File(from.getParentFile(), name);
         if (to.exists() || !from.renameTo(to)) throw new FileNotFoundException("not renamed: " + id);
         return id(to);
+    }
+
+    // ---------------------------------------------------------------- access taken back
+
+    /** Folders the app has no access to any more; every test has its own, under its own temporary folder. */
+    private static final java.util.Set<File> REFUSED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    static void access(File folder, boolean given) {
+        if (given) REFUSED.remove(folder);
+        else REFUSED.add(folder);
+    }
+
+    private static void refuse(File asked) {
+        for (File f = asked; f != null; f = f.getParentFile()) {
+            if (REFUSED.contains(f)) throw new SecurityException("Permission Denial: " + asked.getName());
+        }
     }
 }

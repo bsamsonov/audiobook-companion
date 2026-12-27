@@ -2,12 +2,15 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Activity;
+import android.app.Dialog;
 import android.app.Notification;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.Layout;
@@ -24,7 +27,10 @@ import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.android.controller.ServiceController;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowMediaPlayer;
 import org.robolectric.shadows.ShadowMessageQueue;
 import org.robolectric.shadows.util.DataSource;
@@ -324,5 +330,125 @@ final class TestApp {
     private static void collect(View v, List<View> to) {
         to.add(v);
         if (v instanceof ViewGroup group) for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), to);
+    }
+
+    // ---------------------------------------------------------------- a phone that can write the text down; dialogs; a held finger
+
+    /**
+     * The library of the recognition is not on a computer, so the app takes it for a phone that cannot run the model. With this among the
+     * shadows of a test ({@code @Config}) it can; the model is still not there.
+     */
+    @Implements(className = "android.app.ContextImpl")
+    public static class RunsTheModel extends org.robolectric.shadows.ShadowContextImpl {
+        private ClassLoader phone;
+
+        @Implementation protected ClassLoader getClassLoader() {
+            if (phone == null) phone = new dalvik.system.PathClassLoader("", TestApp.class.getClassLoader()) {
+                @Override public String findLibrary(String name) { return name.equals("sherpa-onnx-jni") ? name : super.findLibrary(name); }
+            };
+            return phone;
+        }
+    }
+
+    /** The dialog on the screen: its texts and buttons, empty without one. */
+    List<String> dialog() {
+        Dialog latest = ShadowDialog.getLatestDialog();
+        List<String> texts = new ArrayList<>();
+        if (latest == null || !latest.isShowing()) return texts;
+        List<View> views = new ArrayList<>();
+        collect(latest.getWindow().getDecorView(), views);
+        for (View v : views) if (v.isShown() && v instanceof TextView t && t.length() > 0) texts.add(read(t));
+        return texts;
+    }
+
+    /** A finger put down at the left edge of the text, where no word is, and held there until {@link #liftFinger}. */
+    void holdFinger() { finger(MotionEvent.ACTION_DOWN); }
+
+    void liftFinger() { finger(MotionEvent.ACTION_CANCEL); }
+
+    private void finger(int action) {
+        View list = find(v -> v instanceof ListView);
+        int[] at = new int[2];
+        list.getLocationInWindow(at);
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, at[0] + 1, at[1] + list.getHeight() - 1, 0);
+        activity().dispatchTouchEvent(event);
+        event.recycle();
+        settle();
+    }
+
+    // ---------------------------------------------------------------- a player that does not open the sound
+
+    /** MediaPlayer refuses every file, or takes them again: for the whole sound of the book. */
+    void playerRefuses(boolean refuses) throws IOException {
+        int ms = (int) (Files.size(Path.of("demo", SOUND)) / BYTES_IN_MS);
+        ShadowMediaPlayer.setMediaInfoProvider(source -> refuses ? null : new ShadowMediaPlayer.MediaInfo(ms, 5));
+    }
+
+    // ---------------------------------------------------------------- the window, and a process that dies under a window of the system
+
+    /** The phone is turned, its window resized or its theme changed: {@code "+land"}, {@code "+night"}, as Robolectric writes them. */
+    void turn(String qualifiers) {
+        RuntimeEnvironment.setQualifiers(qualifiers);
+        screen.configurationChange();
+        settle();
+    }
+
+    /** The system builds the screen anew, the process stays. */
+    void recreate() {
+        screen.recreate();
+        settle();
+    }
+
+    /** What the app has asked a window of the system for, the last time. */
+    int asked() { return shadowOf(activity()).getNextStartedActivityForResult().requestCode; }
+
+    /** The window of the system covers the app, which saves its state, and the process dies. */
+    Bundle dieUnderAWindow() {
+        Bundle saved = new Bundle();
+        screen.pause().stop().saveInstanceState(saved);
+        settle();
+        die();
+        return saved;
+    }
+
+    /** The new process: the screen from what was saved, then the answer of the window, as Android gives them. */
+    void startWithAnswer(Bundle saved, int request, Intent data) {
+        enableBack();
+        screen = Robolectric.buildActivity(ReadAlongActivity.class).create(saved).start().restoreInstanceState(saved).postCreate(saved);
+        activity().onActivityResult(request, Activity.RESULT_OK, data);
+        screen.resume().visible();
+        settle();
+    }
+
+    /** A button of the dialog on the screen. */
+    void pressInDialog(String label) {
+        List<View> views = new ArrayList<>();
+        collect(ShadowDialog.getLatestDialog().getWindow().getDecorView(), views);
+        for (View v : views) {
+            if (!v.isShown() || !v.isClickable() || !says(v, label)) continue;
+            v.performClick();
+            settle();
+            return;
+        }
+        throw new AssertionError("no button \"" + label + "\" in the dialog " + dialog());
+    }
+
+    /** Whether a line of the text of the book with this word is in sight. */
+    boolean sees(String word) {
+        ListView list = (ListView) find(v -> v instanceof ListView);
+        int[] top = new int[2], at = new int[2];
+        list.getLocationInWindow(top);
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (!(list.getChildAt(i) instanceof TextView row) || row.getLayout() == null) continue;
+            row.getLocationInWindow(at);
+            Layout layout = row.getLayout();
+            Matcher found = Pattern.compile("\\b" + Pattern.quote(word) + "\\b").matcher(row.getText());
+            while (found.find()) {
+                int line = layout.getLineForOffset(found.start()), y = at[1] + row.getTotalPaddingTop();
+                if (y + layout.getLineTop(line) >= top[1] && y + layout.getLineBottom(line) <= top[1] + list.getHeight()) return true;
+            }
+        }
+        return false;
     }
 }
