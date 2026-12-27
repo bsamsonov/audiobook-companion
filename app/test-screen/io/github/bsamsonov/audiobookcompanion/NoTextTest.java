@@ -156,9 +156,14 @@ public class NoTextTest {
     }
 
     private static Object field(Object of, String name) throws ReflectiveOperationException {
-        Field f = of.getClass().getDeclaredField(name);
-        f.setAccessible(true);
-        return f.get(of);
+        for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!f.getName().equals(name)) continue;
+                f.setAccessible(true);
+                return f.get(of);
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     /** TEXT-01: the text grows on the screen. */
