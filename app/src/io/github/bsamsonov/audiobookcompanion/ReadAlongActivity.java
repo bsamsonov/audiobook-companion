@@ -1076,8 +1076,8 @@ public class ReadAlongActivity extends ThemedActivity {
         loaded = l;
         awaited.forget();
         next = null;
-        grown = true;
-        coverMoves = -1;
+        remake.grown();
+        textCover.forget();
         cover.setVisibility(View.GONE);
         wayBack.forget();
         title.setText(l.title);
@@ -1150,15 +1150,14 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void showStatus(String text) {
-        liveStatus = 0;
-        troubleUntil = 0;
+        liveStatus.taken();
         setStatus(text);
     }
 
     /** The progress of the recognition does not take the line before it is read. */
     private void showTrouble(String text) {
         showStatus(text);
-        troubleUntil = android.os.SystemClock.elapsedRealtime() + 8000;
+        liveStatus.trouble(android.os.SystemClock.elapsedRealtime());
     }
 
     private void setStatus(String text) {
@@ -1172,13 +1171,18 @@ public class ReadAlongActivity extends ThemedActivity {
 
     // ---------------------------------------------------------------- the map made on the phone
 
-    /** The string shown by {@link #showLiveStatus}, 0 when the line belongs to somebody else. */
-    private int liveStatus;
+    private final LiveStatus liveStatus = new LiveStatus();
+    private final Recognition recognition = new Recognition() {
+        @Override public boolean supported() { return SpeechModel.supported(ReadAlongActivity.this); }
+        @Override public boolean installed() { return speech.installed(); }
+        @Override public boolean downloading() { return speech.downloading(); }
+        @Override public boolean finding() { return maker.finding(); }
+        @Override public boolean failed() { return maker.failed(); }
+        @Override public boolean mismatch() { return maker.mismatch(); }
+        @Override public boolean unreadable() { return maker.unreadable(player.file()); }
+    };
     /** The error of the player in the status line; it goes away with the error. */
     private String shownError = "";
-    /** When the voice came to a place that has not been listened to, 0 when it is not at one. */
-    private long unknownSince;
-    private long troubleUntil;
     /** The voice while a place is looked for in the sound. */
     private VoiceSearch search;
 
@@ -1208,8 +1212,8 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         if (speech.downloading()) {
             setStatus(getString(R.string.live_loading, speech.percent()));
-            liveStatus = R.string.live_loading;
-        } else if (had != (l.map != null) || l.map == null || liveStatus == R.string.live_loading) showStatus(l.note);
+            liveStatus.loading();
+        } else if (had != (l.map != null) || l.map == null || liveStatus.tellsOfLoading()) showStatus(l.note);
         updateControls();
     }
 
@@ -1228,7 +1232,7 @@ public class ReadAlongActivity extends ThemedActivity {
             readAgain();
             return;
         }
-        grown = true;
+        remake.grown();
         refreshMap();
         if (contentsDialog != null && l != null && l.live != null) contentsDialog.refresh();
     }
@@ -1239,17 +1243,15 @@ public class ReadAlongActivity extends ThemedActivity {
 
     private void showLiveStatus() {
         if (loaded == null || loaded.live == null || loaded.map == null || speech.downloading()) return;
-        long now = android.os.SystemClock.elapsedRealtime();
-        boolean known = loaded.live.covers(player.file(), player.ms());
-        if (known) unknownSince = 0;
-        else if (unknownSince == 0) unknownSince = now;
-        boolean waited = unknownSince > 0 && now - unknownSince > 1500;
-        int text = !speech.installed() ? (waited && offered() ? R.string.live_offer : 0) : maker.finding() ? R.string.live_finding : maker.failed() ? R.string.live_failed
-                : maker.mismatch() ? R.string.live_mismatch
-                : waited ? R.string.live_matching : 0;
-        if (text == liveStatus || now < troubleUntil) return;
-        setStatus(text == 0 ? "" : getString(text));
-        liveStatus = text;
+        LiveStatus.Says says = liveStatus.next(recognition, loaded.live.covers(player.file(), player.ms()), android.os.SystemClock.elapsedRealtime());
+        if (says != null) setStatus(switch (says) {
+            case OFFER -> getString(R.string.live_offer);
+            case MATCHING -> getString(R.string.live_matching);
+            case FINDING -> getString(R.string.live_finding);
+            case FAILED -> getString(R.string.live_failed);
+            case MISMATCH -> getString(R.string.live_mismatch);
+            case NOTHING, LOADING -> "";   // the progress of the download is written where it is counted
+        });
     }
 
     /** The text is at the place already; the voice is stopped, and goes there when the place is found in the sound. */
@@ -1323,25 +1325,12 @@ public class ReadAlongActivity extends ThemedActivity {
 
     // ---------------------------------------------------------------- the text made of the sound
 
-    /** So much text ahead of the voice fills the screen; with less, and the model at work, it is not shown yet. */
-    private static final long SCREEN_MS = 45_000;
-    /** The voice has come by itself to a place not heard yet: the text before it stays so long. */
-    private static final long LINGER_MS = 3000;
-    /** The text is made anew once a minute, sooner when the voice or the screen is near the end of it. */
-    private static final long REMAKE_MS = 60_000, REMAKE_NEAR_MS = 5000, REMAKE_COVERED_MS = 1000;
-    /** Remaking takes no more than one part in so many of the time. */
-    private static final int REMAKE_SHARE = 10;
-
     private record Assembled(HeardBook text, Sentences sentences) {}
     /** Made on the worker, waits for a quiet moment. */
     private Assembled next;
-    private boolean assembling, scrolling;
-    /** More has been heard since the last assembly began. */
-    private boolean grown;
-    private long assembledAt, assemblyMs;
-    /** {@link ReadAlongPlayer#moves} at the last look at the cover: after a jump the screen must be full at once. */
-    private int coverMoves = -1;
-    private long uncoveredSince;
+    private boolean scrolling;
+    private final RemakePace remake = new RemakePace();
+    private final TextCover textCover = new TextCover();
     private final WayBack wayBack = new WayBack();
 
     private Assembled assemble(Loaded l) {
@@ -1377,13 +1366,10 @@ public class ReadAlongActivity extends ThemedActivity {
             next = null;
             replaceText(l, made);
         }
-        if (!grown || assembling || next != null) return;
-        long wait = cover.getVisibility() == View.VISIBLE ? REMAKE_COVERED_MS
-                : l.heardBook.ahead(player.file(), player.ms()) < REMAKE_MS || gapOnScreen(l)
-                || contentsDialog != null ? REMAKE_NEAR_MS : REMAKE_MS;
-        if (android.os.SystemClock.elapsedRealtime() - assembledAt < Math.max(wait, assemblyMs * REMAKE_SHARE)) return;
-        assembling = true;
-        grown = false;
+        if (next != null || !remake.due(cover.getVisibility() == View.VISIBLE,
+                () -> l.heardBook.ahead(player.file(), player.ms()) < RemakePace.USUAL_MS || gapOnScreen(l) || contentsDialog != null,
+                android.os.SystemClock.elapsedRealtime())) return;
+        remake.began();
         ASSEMBLER.execute(() -> {
             long t = android.os.SystemClock.elapsedRealtime();
             Assembled made = null;
@@ -1394,9 +1380,8 @@ public class ReadAlongActivity extends ThemedActivity {
             }
             Assembled result = made;
             main.post(() -> {
-                assembling = false;
-                assembledAt = android.os.SystemClock.elapsedRealtime();
-                assemblyMs = assembledAt - t;
+                long now = android.os.SystemClock.elapsedRealtime();
+                remake.ended(now, now - t);
                 if (loaded == l) next = result;
             });
         });
@@ -1470,20 +1455,17 @@ public class ReadAlongActivity extends ThemedActivity {
         Loaded l = loaded;
         boolean shown = cover.getVisibility() == View.VISIBLE, on = false;
         if (l != null && l.heard != null && bookReady() && autoScroll && !card.isOpen()) {
-            long now = android.os.SystemClock.elapsedRealtime(), ahead = l.heardBook.ahead(player.file(), player.ms());
-            boolean moved = coverMoves != player.moves();
-            boolean works = speech.installed() && !maker.failed() && !maker.unreadable(player.file());
-            if (ahead > 0) uncoveredSince = 0;
-            else if (uncoveredSince == 0) uncoveredSince = now;
-            on = speech.installed() && maker.mismatch() || (shown || moved ? ahead < (works ? SCREEN_MS : 1)
-                    : ahead <= 0 && now - uncoveredSince > LINGER_MS);
-            coverMoves = player.moves();
+            on = textCover.covers(recognition, shown, l.heardBook.ahead(player.file(), player.ms()), player.moves(), android.os.SystemClock.elapsedRealtime());
         }
         if (on) {
-            String text = speech.downloading() ? getString(R.string.live_loading, speech.percent())
-                    : getString(!speech.installed() ? R.string.heard_offer : maker.failed() ? R.string.live_failed
-                    : maker.mismatch() ? R.string.heard_mismatch
-                    : maker.unreadable(player.file()) ? R.string.heard_unreadable : R.string.heard_preparing);
+            String text = switch (TextCover.says(recognition)) {
+                case LOADING -> getString(R.string.live_loading, speech.percent());
+                case OFFER -> getString(R.string.heard_offer);
+                case FAILED -> getString(R.string.live_failed);
+                case MISMATCH -> getString(R.string.heard_mismatch);
+                case UNREADABLE -> getString(R.string.heard_unreadable);
+                case PREPARING -> getString(R.string.heard_preparing);
+            };
             if (!text.contentEquals(cover.getText())) cover.setText(text);
         }
         if (on == shown) return;
