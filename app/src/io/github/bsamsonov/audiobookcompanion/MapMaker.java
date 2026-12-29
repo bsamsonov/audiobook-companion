@@ -27,8 +27,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
@@ -57,17 +55,17 @@ final class MapMaker {
 
     private final class Job extends HeardKeeper.Job {
         final LiveMap live;
-        final List<Uri> uris;
         final Troubles troubles = new Troubles();
         final ListenPlan plan;
         final StretchListener stretch;
-        final Set<Integer> measured = ConcurrentHashMap.newKeySet();
+        final FileLengths lengths;
 
         Job(String key, Listened<?> sound, List<Uri> uris, File file, FolderCopy folder, int[] chapters) {
             super(key, sound, file, folder);
             live = sound instanceof LiveMap map ? map : null;
             plan = new ListenPlan(sound, uris.size(), chapters, troubles);
-            this.uris = uris;
+            lengths = new FileLengths(sound, uris.size(), f -> BookDocuments.audioDuration(app, uris.get(f)),
+                    () -> !discarded && speech.installed(), () -> unsaved = true, MapMaker.this::changed);
             stretch = new StretchListener(sound, plan, troubles, new BookSounds(app, uris), new StretchListener.Outside() {
                 @Override public Now now() {
                     Place p = place;
@@ -76,7 +74,7 @@ final class MapMaker {
                 @Override public boolean left() { return search != listeningFor || job() != Job.this || discarded; }
                 @Override public boolean discarded() { return discarded; }
                 @Override public long length(int file) { return sound.duration(file); }
-                @Override public void counted(int file, long ms) { exact(Job.this, file, ms); }
+                @Override public void counted(int file, long ms) { lengths.exact(file, ms); }
                 @Override public boolean add(Runnable words) {
                     synchronized (Job.this) {   // words saved without the time they reach to would be heard twice
                         if (discarded) return false;
@@ -268,112 +266,128 @@ final class MapMaker {
 
     // ---------------------------------------------------------------- the worker
 
+    private record Turn(Job job, Search search, NextStep step, int moves) {}
+
     private void work() {
-        SpeechModel.Recognizer model = null;
-        long used = 0;
-        for (;;) {
-            Job j;
-            Search s;
-            Task task = null;
-            int length = -1;
-            boolean keep = false;
-            int moves;   // a failure belongs to the place the task was chosen for
-            synchronized (lock) {
-                for (;;) {
-                    j = job();
-                    Now now = new Now(j != null && !j.discarded, place, visible, speech.installed(), modelFailed);
-                    moves = now.place() == null ? -1 : now.place().moves();
-                    s = search;
-                    keep = keeper.leftBehind(j);   // another book is open now
-                    if (keep) break;
-                    if (s != null && !s.job.discarded) break;
-                    s = null;
-                    task = j == null ? null : j.plan.atVoice(now);
-                    if (task != null) break;
-                    length = unmeasured(j, now.open() && now.model());
-                    if (length >= 0) break;
-                    task = j == null ? null : j.plan.inAdvance(now);
-                    if (task != null) break;
-                    long unheard = j == null ? -1 : j.plan.noTextHeard(now);
-                    if (unheard >= 0) {
-                        Log.w(TAG, "no word of the text in " + unheard + " ms");
-                        changed();
-                        continue;
-                    }
-                    keep = keeper.due();
-                    if (keep) break;
-                    long left = model == null ? 0 : now.model() ? used + KEEP_MODEL_MS - SystemClock.elapsedRealtime() : -1;
-                    if (model != null && left <= 0) break;
-                    if (keeper.owing()) left = left == 0 ? HeardKeeper.RETRY_MS : Math.min(left, HeardKeeper.RETRY_MS);
-                    try {
-                        lock.wait(left);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
+        WorkerModel model = new WorkerModel();
+        try {
+            for (;;) {
+                Turn turn = takeStep(model);
+                Job j = turn.job;
+                NextStep step = turn.step;
+                switch (step.what()) {
+                    case KEEP -> keeper.keep();
+                    case LENGTH -> measure(j, step.file());
+                    case LISTEN, SEARCH -> listen(turn, model);
+                    case RELEASE -> model.release(j);
+                    case NOT_THIS_TEXT, WAIT -> throw new AssertionError(step);
                 }
-                if (!keep && (s != null || task != null || length >= 0)) keeper.working(s != null ? s.job : j);
             }
-            if (keep) {
-                keeper.keep();
-                continue;
-            }
-            if (s == null && task == null) {
-                if (length >= 0) {
-                    length(j, length);
-                    if (unmeasured(j) < 0 || j != job()) keeper.keep(j);   // a closed book has no other time
-                } else {
-                    if (j != null) keeper.keep(j);
-                    model.close();
-                    model = null;
-                    Log.d(TAG, "model released");
-                }
-                continue;
-            }
-            LiveMap.Point found = null;
-            try {
-                if (model == null) {
-                    long t = SystemClock.elapsedRealtime();
-                    priority(true);
-                    try {
-                        model = speech.open();
-                    } catch (IOException e) {
-                        Log.w(TAG, "the model does not load: " + Trace.of(e));
-                        modelFailed = moves;
-                        changed();
-                        continue;
-                    }
-                    Log.d(TAG, "model loaded in " + (SystemClock.elapsedRealtime() - t) + " ms");
-                }
-                listeningFor = s;
-                SpeechModel.Recognizer recognizer = model;
-                StretchListener.Ear ear = (mono, rate) -> {
-                    SpeechModel.Recognizer.Heard heard = recognizer.hear(mono, rate);
-                    return new StretchListener.Heard(heard.tokens(), heard.seconds());
+        } catch (InterruptedException e) {
+            // The worker has been stopped.
+        }
+    }
+
+    private Turn takeStep(WorkerModel model) throws InterruptedException {
+        synchronized (lock) {
+            for (;;) {
+                Job j = job();
+                Now now = new Now(j != null && !j.discarded, place, visible, speech.installed(), modelFailed);
+                int moves = now.place() == null ? -1 : now.place().moves();   // a failure belongs to the place the task was chosen for
+                Search s = search;
+                NextStep.Keeping keeping = new NextStep.Keeping() {
+                    @Override public boolean leftBehind() { return keeper.leftBehind(j); }   // another book is open now
+                    @Override public boolean due() { return keeper.due(); }
+                    @Override public boolean owing() { return keeper.owing(); }
                 };
-                if (s != null) found = search(s, moves, ear);
-                else j.stretch.listen(task, moves, ear);
-            } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "cannot listen: " + Trace.of(e));
-                if (task != null) failed(j, task, moves, e);   // a search takes a failure for "not found"
-            } finally {
-                listeningFor = null;
-                used = SystemClock.elapsedRealtime();
-                priority(false);
-                if (s != null) {
-                    Search asked = s;
-                    LiveMap.Point p = found;
-                    main.post(() -> answer(asked, p));
-                    synchronized (lock) {   // not once more while the answer is on its way
-                        while (search == s) {
-                            try {
-                                lock.wait();
-                            } catch (InterruptedException e) {
-                                return;
-                            }
-                        }
+                NextStep step = NextStep.choose(j == null ? null : j.plan, j == null ? null : j.lengths, now,
+                        s == null ? null : () -> s.job.discarded, keeping, model.recognizer == null ? null : model::remaining);
+                switch (step.what()) {
+                    case WAIT -> lock.wait(step.ms());
+                    case NOT_THIS_TEXT -> {
+                        Log.w(TAG, "no word of the text in " + step.ms() + " ms");
+                        changed();
+                    }
+                    default -> {
+                        if (step.what() == NextStep.What.SEARCH) keeper.working(s.job);
+                        if (step.what() == NextStep.What.LISTEN || step.what() == NextStep.What.LENGTH) keeper.working(j);
+                        return new Turn(j, step.what() == NextStep.What.SEARCH ? s : null, step, moves);
                     }
                 }
             }
+        }
+    }
+
+    private void measure(Job j, int file) {
+        j.lengths.length(file);
+        if (j.lengths.unmeasured() < 0 || j != job()) keeper.keep(j);   // a closed book has no other time
+    }
+
+    private void listen(Turn turn, WorkerModel model) throws InterruptedException {
+        Job j = turn.job;
+        Search s = turn.search;
+        Task task = turn.step.task();
+        int moves = turn.moves;
+        LiveMap.Point found = null;
+        try {
+            if (!model.open(moves)) return;
+            listeningFor = s;
+            StretchListener.Ear ear = model.ear();
+            if (s != null) found = search(s, moves, ear);
+            else j.stretch.listen(task, moves, ear);
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "cannot listen: " + Trace.of(e));
+            if (task != null) failed(j, task, moves, e);   // a search takes a failure for "not found"
+        } finally {
+            listeningFor = null;
+            model.used = SystemClock.elapsedRealtime();
+            priority(false);
+            if (s != null) awaitAnswer(s, found);
+        }
+    }
+
+    private void awaitAnswer(Search s, LiveMap.Point found) throws InterruptedException {
+        main.post(() -> answer(s, found));
+        synchronized (lock) {   // not once more while the answer is on its way
+            while (search == s) lock.wait();
+        }
+    }
+
+    private final class WorkerModel {
+        private SpeechModel.Recognizer recognizer;
+        private long used;
+
+        long remaining() { return used + KEEP_MODEL_MS - SystemClock.elapsedRealtime(); }
+
+        boolean open(int moves) {
+            if (recognizer != null) return true;
+            long t = SystemClock.elapsedRealtime();
+            priority(true);
+            try {
+                recognizer = speech.open();
+            } catch (IOException e) {
+                Log.w(TAG, "the model does not load: " + Trace.of(e));
+                modelFailed = moves;
+                changed();
+                return false;
+            }
+            Log.d(TAG, "model loaded in " + (SystemClock.elapsedRealtime() - t) + " ms");
+            return true;
+        }
+
+        StretchListener.Ear ear() {
+            SpeechModel.Recognizer model = recognizer;
+            return (mono, rate) -> {
+                SpeechModel.Recognizer.Heard heard = model.hear(mono, rate);
+                return new StretchListener.Heard(heard.tokens(), heard.seconds());
+            };
+        }
+
+        void release(Job j) {
+            if (j != null) keeper.keep(j);
+            recognizer.close();
+            recognizer = null;
+            Log.d(TAG, "model released");
         }
     }
 
@@ -412,41 +426,6 @@ final class MapMaker {
         return ListenPlan.next(live, file, ms, playing, visible, working, broken, p -> p);
     }
 
-    private int unmeasured(Job j) {
-        return unmeasured(j, j != null && !j.discarded && speech.installed());
-    }
-
-    private int unmeasured(Job j, boolean measure) {
-        if (!measure) return -1;
-        for (int f = 0; f < j.uris.size(); f++) if (j.sound.duration(f) <= 0 && !j.measured.contains(f)) return f;
-        return -1;
-    }
-
-    private long length(Job j, int file) {
-        if (j.sound.duration(file) <= 0 && j.measured.add(file)) {
-            long ms = BookDocuments.audioDuration(app, j.uris.get(file));
-            j.sound.setDuration(file, ms);
-            if (ms > 0 && j.sound.covered() > 0) j.unsaved = true;
-            if (j.live != null && unmeasured(j) < 0) {   // the times of the chapters are counted from the start of the book
-                j.live.rebuild();
-                changed();
-            }
-        }
-        return j.sound.duration(file);
-    }
-
-    /** What the index counted: the file itself may tell something else. */
-    private void exact(Job j, int file, long ms) {
-        length(j, file);
-        if (j.sound.counted(file, ms)) {
-            j.unsaved = true;
-            if (j.live != null && unmeasured(j) < 0) {
-                j.live.rebuild();
-                changed();
-            }
-        }
-    }
-
     private LiveMap.Point search(Search s, int moves, StretchListener.Ear ear) throws IOException {
         Job j = s.job;
         long start = SystemClock.elapsedRealtime();
@@ -467,11 +446,11 @@ final class MapMaker {
             int[] unknown = {-1};
             LiveMap.Point p = j.live.guess(word, f -> {
                 long ms = j.sound.duration(f);
-                if (ms <= 0 && !j.measured.contains(f)) unknown[0] = f;
+                if (j.lengths.unmeasured(f, ms)) unknown[0] = f;
                 return ms;
             }, at -> j.troubles.past(j.sound, at, moves));
             if (unknown[0] < 0) return p;
-            length(j, unknown[0]);
+            j.lengths.length(unknown[0]);
         }
     }
 
