@@ -1,7 +1,7 @@
 # Listening ahead of the voice
 
 A plain Java module that chooses what to listen to, puts the words it hears into the book and keeps track of damaged sound.
-It uses `heard/`, `sound/` and the words and books of the kit (`core` and `text`). `app/build.sh test` compiles it with just these.
+It uses `heard/` and `sound/`. `app/build.sh test` compiles it with just these, so a wrong import is an error of the build.
 
 Its package is `io.github.bsamsonov.listenreadahead`; what the app does not call is not `public`, and the compiler keeps it closed.
 Android is not on the classpath of that compilation: `BookSounds` of the app opens the files.

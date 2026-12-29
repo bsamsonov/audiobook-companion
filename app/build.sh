@@ -227,10 +227,10 @@ if [ "${1:-}" = "test" ]; then
     mkdir -p build/test-folder
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath build/test-heard -sourcepath ../kit/core/src:../kit/text/src -d build/test-folder \
         $(find ../folder/src -name '*.java')
-    # Listening ahead needs the text and sound modules and the words and books of the kit. It has no Android.
+    # The module that listens ahead of the voice: only the two above, no Android and no app.
     mkdir -p build/test-ahead
-    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath build/test-heard:build/test-sound \
-        -sourcepath ../kit/core/src:../kit/text/src -d build/test-ahead $(find ../ahead/src -name '*.java')
+    javac --release 17 -Xlint:-options -encoding UTF-8 -classpath build/test-heard:build/test-sound -d build/test-ahead \
+        $(find ../ahead/src -name '*.java')
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/test:$SHERPA_JAR" -d build/test \
         "${java_sources[@]}"
     for t in $(for d in "${TESTS[@]}"; do (cd "$d" && find . -name '*Test.java'); done | sort); do
