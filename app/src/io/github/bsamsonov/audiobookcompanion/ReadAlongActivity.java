@@ -83,23 +83,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final String PREF_TREE = "last_tree", PREF_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final int TICK_MS = 75;
     private static final int KEEP = Integer.MIN_VALUE;
-    /** The book as the screen needs it. */
-    private static final class Loaded extends OpenedBook {
-        String access, note = "", syncWarning = "";
-        /** A text was added: this one is to be read again, also if another book was being opened then. */
-        boolean outdated;
-        /** The place found in the folder; null after it was looked at, or if it could not be read. */
-        FolderPlace.Look place;
-        /** A book without audio: the fields of the sound are empty then. */
-        AloudBook aloud;
-        String aloudMet;
-        /** Reads a book without audio; null in a book with audio. */
-        AloudVoice reader;
-        ShownVoice voice;
-        DocumentFolder documents;
-        List<Uri> audio = new ArrayList<>();
-    }
-
     /** Survives the restart of the screen (day and night); the book is parsed once. */
     private static Loaded kept;
 
