@@ -200,6 +200,21 @@ public class RecognitionRoundsTest extends TestRecognition {
         equal(List.of("the", "words"), words(saved(disk, heard("load", audio))));
     }
 
+    @Test public void aSearchIsAnsweredWhenTheModelDoesNotLoad() throws Exception {
+        Track audio = track("search.wav", 600_000);
+        refuseModel = true;
+        open("search", map("search", text(0, 1000), audio), kept("search"), audio);
+        List<LiveMap.Point> answers = new ArrayList<>();
+        wake(() -> check(true, maker.find(700, answers::add), "the search accepted"));
+        quiet();
+        equal(List.of("open"), modelEvents);
+        deliver();
+
+        equal(Collections.singletonList(null), answers);
+        check(false, maker.finding(), "the search has ended");
+        equal(List.of(), pieces);
+    }
+
     private void reaches(long goal) {
         long end = pieces.get(pieces.size() - 1).to();
         check(true, end >= goal && end < goal + 25_000, "the round reaching its goal within one piece");
