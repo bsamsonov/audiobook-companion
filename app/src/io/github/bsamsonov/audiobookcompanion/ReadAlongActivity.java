@@ -40,15 +40,11 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ImageSpan;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -163,8 +159,8 @@ public class ReadAlongActivity extends ThemedActivity {
     private boolean started;
 
     private TextView title, chapterTitle, status;
-    private Button toCurrent, fromHere, play, startLanguage;
-    private Button back, forward, contents;
+    private Button toCurrent, fromHere, startLanguage, contents;
+    private PlayPanel panel;
     private LibraryDialog library;
     private AlertDialog notOpened;   // about a book of the list
     private LinearLayout overlay, navigation;
@@ -175,7 +171,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private final CardPause cardPause = new CardPause();
     private Object caughtBack;   // while the back gesture is for the card or the selection (Android 13)
     private long lastLogged = -1;
-    private int controlsState = -1;
     private int chapterBlock = KEEP;
     private TocEntry displayedChapter;
 
@@ -359,31 +354,15 @@ public class ReadAlongActivity extends ThemedActivity {
         navigation.addView(more, dp(56), dp(56));
         column.addView(navigation);
 
-        // What is needed on the run: under the thumb, always in the same place
-        back = Ui.bigButton(this, false);
-        back.setText(icon(R.drawable.back));
-        back.setContentDescription(getString(R.string.sentence_back));
-        back.setOnClickListener(v -> { Ui.buzz(v); skip(-1); });
-        forward = Ui.bigButton(this, false);
-        forward.setText(icon(R.drawable.forward));
-        forward.setContentDescription(getString(R.string.sentence_forward));
-        forward.setOnClickListener(v -> { Ui.buzz(v); skip(1); });
-        play = Ui.bigButton(this, true);
-        play.setOnClickListener(v -> { Ui.buzz(v); toggle(); });
-        LinearLayout controls = new LinearLayout(this);
-        controls.setTag("controls");
-        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        side.setMarginEnd(dp(12));
-        controls.addView(back, side);
-        LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2);
-        middle.setMarginEnd(dp(12));
-        controls.addView(play, middle);
-        controls.addView(forward, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        panel = new PlayPanel(this, new PlayPanel.Presses() {
+            @Override public void skip(int direction) { ReadAlongActivity.this.skip(direction); }
+            @Override public void toggle() { ReadAlongActivity.this.toggle(); }
+        });
         FrameLayout bottom = new FrameLayout(this);
         bottom.setBackgroundColor(getColor(R.color.kit_surface));
         bottom.setPadding(dp(12), dp(8), dp(12), dp(8));
         bottom.setElevation(dp(12));
-        bottom.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(Ui.BIG)));
+        bottom.addView(panel);
         bottom.addView(card.buttons, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         column.addView(bottom);
@@ -1532,25 +1511,10 @@ public class ReadAlongActivity extends ThemedActivity {
         if (maker.finding() && search.moved()) stopFinding(false);   // moved by a headset or the notification
         boolean playing = maker.finding() ? search.plays() : soundWanted();
         boolean ready = bookReady();
-        // Called every tick: touch the buttons only when something about them changed
         boolean sync = canSeek();
-        boolean hasContents = loaded != null && loaded.book != null && (loaded.added || !loaded.book.toc.isEmpty());
-        int state = (playing ? 1 : 0) | (ready ? 2 : 0) | (sync ? 4 : 0) | (hasContents ? 8 : 0);
-        if (state != controlsState) {
-            controlsState = state;
-            contents.setEnabled(ready && hasContents);
-            // The same buttons jump a sentence with a map and 15 seconds without one
-            back.setContentDescription(getString(sync ? R.string.sentence_back : R.string.skip_back_15));
-            forward.setContentDescription(getString(sync ? R.string.sentence_forward : R.string.skip_forward_15));
-            play.setText(Ui.withIcon(this, playing ? R.drawable.pause : R.drawable.play,
-                    getString(playing ? R.string.pause : R.string.play)));
-            play.setEnabled(ready);
-        // Without a map the buttons jump by 15 seconds instead of a sentence, so they are live whenever a book is
-            back.setEnabled(ready);
-            forward.setEnabled(ready);
-            back.setAlpha(ready ? 1f : 0.4f);
-            forward.setAlpha(ready ? 1f : 0.4f);
-        }
+        boolean contentsEnabled = ready && loaded != null && loaded.book != null && (loaded.added || !loaded.book.toc.isEmpty());
+        if (contents.isEnabled() != contentsEnabled) contents.setEnabled(contentsEnabled);
+        panel.show(playing, ready, sync);
         String error = voice().error();
         if (!error.isEmpty()) showStatus(shownError = error);
         else {
@@ -1723,19 +1687,17 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         if (!selected) Ui.buzz(list);
         list.showMark(words, block, navigation.getHeight() - dp(WordCard.TRANSLATION_BAR_HEIGHT));
-        controls().setVisibility(View.INVISIBLE);
+        panel.setVisibility(View.INVISIBLE);
         navigation.setVisibility(View.GONE);
         overlay.setVisibility(View.GONE);
         card.open(words, loaded.title);
         updateBack();
     }
 
-    private View controls() { return (View) ((ViewGroup) play.getParent()); }
-
     private void cardClosed() {
         updateBack();
         list.clearCardMark(() -> {
-            controls().setVisibility(View.VISIBLE);
+            panel.setVisibility(View.VISIBLE);
             navigation.setVisibility(View.VISIBLE);
         });
         updateFollowOverlay();
@@ -1771,15 +1733,6 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     // ---------------------------------------------------------------- views
-
-    private CharSequence icon(int res) {
-        SpannableString s = new SpannableString("i");
-        Drawable d = getDrawable(res).mutate();
-        d.setTint(getColor(R.color.kit_accent));
-        d.setBounds(0, 0, dp(32), dp(32));
-        s.setSpan(new ImageSpan(d, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return s;
-    }
 
     private int dp(int n) { return Ui.dp(this, n); }
 }
