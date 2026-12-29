@@ -1594,18 +1594,17 @@ public class ReadAlongActivity extends ThemedActivity {
             return;
         }
         stopFinding(true);
-        // Behind a dark screen the text of the sound is not made anew: it ends before the voice
-        boolean unmade = loaded.heardBook != null && loaded.heardBook.unmade(player.file(), player.ms());
-        long[] t = unmade ? null
-                : loaded.sentences.skip(loaded.map, loaded::timeOf, loaded.sound(), player.file(), player.ms(), direction);
-        if (t == null) {
-            // Not listened to yet, or after the last sentence that is read aloud
-            if (unmade || direction > 0 || !loaded.map.complete()) player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
-            return;
+        VoiceMove.Move move = VoiceMove.skip(loaded.sentences, loaded.map, loaded::timeOf, loaded.sound(),
+                loaded.heardBook, player.file(), player.ms(), direction);
+        switch (move.what()) {
+            case SEEK -> {
+                player.seek((int) move.at()[0], move.at()[1]);
+                setAutoScroll(true);
+                tick();
+            }
+            case JUMP -> player.seekBy(direction * ReadAlongPlayer.JUMP_MS);
+            default -> {}
         }
-        player.seek((int) t[0], t[1]);
-        setAutoScroll(true);
-        tick();
     }
 
     /** From the first sentence that begins on the screen. */
@@ -1618,21 +1617,19 @@ public class ReadAlongActivity extends ThemedActivity {
             if (!soundWanted()) playSound();
             return;
         }
-        if (loaded.heardBook != null) {
-            jump(loaded.heardBook.timeOf(start), true);
-            return;
+        VoiceMove.Move move = VoiceMove.fromHere(start, loaded.map, loaded.heardBook,
+                () -> loaded.live != null && speech.installed(), this::offered, () -> loaded.live.missing(0, 0) != null);
+        switch (move.what()) {
+            case SEEK_HEARD -> jump(move.at(), true);
+            case FIND -> findInSound(start, true);
+            case OFFER_MODEL -> SpeechModelDialog.show(this);
+            case SEEK -> {
+                stopFinding(false);
+                seekTo(move.at(), true, start);
+                follow(true);
+            }
+            default -> {}
         }
-        long[] t = loaded.map.timeOf(start);
-        if (t == null && loaded.live != null && speech.installed() && !loaded.map.knows(start)) {
-            findInSound(start, true);
-            return;
-        }
-        // The model was deleted; with all of the sound listened to it would find nothing more
-        if (t == null && offered() && !loaded.map.knows(start) && loaded.live.missing(0, 0) != null) SpeechModelDialog.show(this);
-        if (t == null) return;
-        stopFinding(false);
-        seekTo(t, true, start);
-        follow(true);
     }
 
     /** The player goes to {file, ms}, where the goal in the text is heard, and the text follows the voice again; where to scroll it now is the caller's business. */
