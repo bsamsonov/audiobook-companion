@@ -4,6 +4,8 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
@@ -12,7 +14,10 @@ import static org.robolectric.util.ReflectionHelpers.setField;
 
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Rect;
 import android.os.Looper;
+import android.text.Spanned;
+import android.text.style.ImageSpan;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -103,6 +108,28 @@ public class PanelTest {
         app.settle();
         assertFalse(old.equals(app.player().key()));
         enabled(true);
+    }
+
+    /** The tick comes every 75 ms: the same label set again would be measured and drawn again. */
+    @Test public void theButtonsAreLeftAloneWhileNothingChanges() throws IOException {
+        open(true);
+        Button play = (Button) panel().getChildAt(1);
+        CharSequence label = play.getText();
+        app.pass(300);
+        assertSame(label, play.getText());
+        app.press("Play");
+        assertNotSame(label, play.getText());
+    }
+
+    @Test public void theSideButtonsShowTheirSigns() throws IOException {
+        open(true);
+        int size = Math.round(32 * app.activity().getResources().getDisplayMetrics().density);
+        for (int i = 0; i < 3; i += 2) {
+            Spanned text = (Spanned) ((Button) panel().getChildAt(i)).getText();
+            ImageSpan[] signs = text.getSpans(0, text.length(), ImageSpan.class);
+            assertEquals(1, signs.length);
+            assertEquals(new Rect(0, 0, size, size), signs[0].getDrawable().getBounds());
+        }
     }
 
     private void names(String back, String forward) {
