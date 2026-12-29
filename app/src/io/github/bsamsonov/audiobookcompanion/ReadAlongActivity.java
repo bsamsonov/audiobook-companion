@@ -12,7 +12,6 @@ import io.github.bsamsonov.listenreadfolder.SameBook;
 import io.github.bsamsonov.listenreadfolder.SavedPlaces;
 import io.github.bsamsonov.listenreadfolder.TextChange;
 import io.github.bsamsonov.listenreadfolder.TextCopy;
-import io.github.bsamsonov.listenreadfolder.TextRemoval;
 import io.github.bsamsonov.listenreadheard.BookWords;
 import io.github.bsamsonov.listenreadheard.ChapterVoice;
 import io.github.bsamsonov.listenreadheard.Chapters;
@@ -34,7 +33,6 @@ import io.github.bsamsonov.listenreadkit.ui.WordCard;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ContentResolver;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -60,9 +58,7 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -128,14 +124,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private volatile LoadGeneration generation;
     private String requestedAccess = "";
     private boolean loadingBook;
-    private static final String STATE_TEXT_FOR = "text_for", STATE_TEXT = "text";
-    /** The key of the book the system window is open for, and the text chosen in it; both also outlive the process. */
-    private String textFor;
-    private Uri chosenText;
-    /** The keys of the books a text is being added to: the work goes on when the screen is built anew. Main thread only. */
-    private static final Set<String> ADDING = new HashSet<>();
-    /** The screen that hears of an added text; null if there is none. */
-    private static ReadAlongActivity screen;
+    private ChosenText chosenText;
     private final AwaitedPlace awaited = new AwaitedPlace();
     private boolean night;
     private boolean destroyed;
@@ -177,11 +166,21 @@ public class ReadAlongActivity extends ThemedActivity {
         speech = SpeechModel.get(this);
         speech.addListener(speechListener);
         prefs = getSharedPreferences(SavedPlaces.PREFS, MODE_PRIVATE);
-        if (saved != null) {
-            textFor = saved.getString(STATE_TEXT_FOR);
-            String text = saved.getString(STATE_TEXT);
-            chosenText = text == null ? null : Uri.parse(text);
-        }
+        chosenText = new ChosenText(this, new ChosenText.Screen() {
+            @Override public Loaded loaded() { return loaded; }
+            @Override public boolean loadingBook() { return loadingBook; }
+            @Override public String requestedAccess() { return requestedAccess; }
+            @Override public void showStatus(String status) { ReadAlongActivity.this.showStatus(status); }
+            @Override public void open(Uri access) { ReadAlongActivity.this.open(access); }
+
+            @Override public void stopSearchAndRecognition() {
+                stopFinding(true);
+                maker.close();   // what is heard but not written yet is written by leaveOtherText, and nothing after that
+            }
+
+            @Override public void chooseText(Intent intent) { startActivityForResult(intent, REQ_TEXT); }
+        }, prefs, opening, (access, task) -> WORKER.execute(queue(access), task), main::post, () -> kept);
+        chosenText.restore(saved);
         float fontSp = SettingsActivity.readTextSize(this);
         int pad = dp(20);
 
@@ -390,17 +389,12 @@ public class ReadAlongActivity extends ThemedActivity {
             showEmpty(true);
         }
         updateControls();
-        screen = this;
-        if (ADDING.isEmpty() && AddedText.interrupted(this, chosenText == null ? null : textFor)) {
-            new AlertDialog.Builder(this).setMessage(R.string.add_interrupted).setPositiveButton(android.R.string.ok, null).show();
-        }
-        addChosenText();
+        chosenText.attach();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putString(STATE_TEXT_FOR, textFor);
-        if (chosenText != null) out.putString(STATE_TEXT, chosenText.toString());
+        chosenText.save(out);
     }
 
     @Override public void onConfigurationChanged(Configuration c) {
@@ -469,7 +463,7 @@ public class ReadAlongActivity extends ThemedActivity {
     @Override protected void onDestroy() {
         if (voiceDialog != null) voiceDialog.dismiss();   // the download goes on
         destroyed = true;
-        if (screen == this) screen = null;
+        chosenText.detach();
         speech.removeListener(speechListener);
         stopFinding(true);
         speedDialog.close();
@@ -556,12 +550,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == REQ_TEXT) {
-            chosenText = result == RESULT_OK && data != null ? data.getData() : null;
-            if (chosenText == null) textFor = null;
-            else addChosenText();
-            return;
-        }
+        if (request == REQ_TEXT) { chosenText.result(result, data); return; }
         if (request != REQ_TREE || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri tree = data.getData();
         try {
@@ -623,7 +612,7 @@ public class ReadAlongActivity extends ThemedActivity {
             showStatus(loaded.note);
             if (started) maker.show(liveListener);
             liveChanged();
-            addChosenText();
+            chosenText.addChosenText();
             places.check();   // its text may be another one now
             aloudPlaces.check();
             return;
@@ -692,7 +681,7 @@ public class ReadAlongActivity extends ThemedActivity {
                     if (showFolder) showLibraryFolder(tree);
                     else if (checkLibrary) showNotOpened(silent, failed);
                     else if (listed != null) showBookNotOpened(listed, OpenTrouble.alone(failed));
-                    addChosenText();
+                    chosenText.addChosenText();
                     return;
                 }
                 if (result.aloud != null) AloudShelf.opened(AloudShelf.prefs(this), result.access, result.key, System.currentTimeMillis());
@@ -704,7 +693,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 show(result);
                 if (result.toCopy) copyText(result);
                 if (library != null) library.opened();
-                addChosenText();
+                chosenText.addChosenText();
             });
         });
     }
@@ -1270,121 +1259,8 @@ public class ReadAlongActivity extends ThemedActivity {
                             updateControls();
                         }
                     });
-                }, l.heard != null && l.folderText == null ? getString(R.string.add_text) : l.added ? getString(R.string.remove_text) : null,
-                () -> { if (loaded == l) changeText(l); });
+                }, chosenText.contentsLabel(l), () -> chosenText.changeText(l));
         contentsDialog.dialog.setOnDismissListener(d -> { if (contentsDialog != null && contentsDialog.dialog == d) contentsDialog = null; });
-    }
-
-    /** Adds the text to a book that has none, or takes the added one away. */
-    private void changeText(Loaded l) {
-        if (l.heard != null) {
-            textFor = l.key;
-            chosenText = null;
-            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_TEXT);
-            return;
-        }
-        new AlertDialog.Builder(this).setMessage(R.string.remove_text_question)
-                .setPositiveButton(R.string.yes, (d, w) -> {
-                    if (loaded == l) removeText(l);
-                })
-                .setNegativeButton(R.string.no, null).show();
-    }
-
-    /** See {@link TextRemoval}; the screen may be another one, or none, by the time the folder has answered. */
-    private void removeText(Loaded l) {
-        Context app = getApplicationContext();
-        TextRemoval.start(new TextRemoval.Book() {
-            @Override public boolean begin() { return l.documents.removing(); }
-            @Override public void end() { l.documents.removed(); }
-            @Override public boolean remove() { return AddedText.textCopy(app, l.key, l.documents).remove(); }
-
-            @Override public void forget() {
-                l.documents.own(null);   // the folder has not the text the book was read with any more
-                BookPlaces.textChosen(prefs, l.key);
-                l.leaveText(l.documents, app.getFilesDir(), app.getNoBackupFilesDir(), opening);
-                AddedText.removeMap(app, l.key);
-            }
-
-            @Override public void outdate() {
-                l.outdated = true;
-                if (kept != null && kept.key.equals(l.key)) kept.outdated = true;
-                if (open()) screen.loaded.outdated = true;
-            }
-
-            @Override public boolean open() { return screen != null && screen.loaded != null && screen.loaded.key.equals(l.key); }
-
-            @Override public void stop() {
-                screen.stopFinding(true);
-                screen.maker.close();   // what is heard but not written yet is written by leaveOtherText, and nothing after that
-            }
-
-            @Override public boolean shown() { return open() && screen.requestedAccess.equals(screen.loaded.access); }
-
-            @Override public void reopen() { screen.open(Uri.parse(screen.loaded.access)); }
-
-            @Override public void failed() { Toast.makeText(app, R.string.remove_text_failed, Toast.LENGTH_LONG).show(); }
-        }, task -> WORKER.execute(queue(l.access), task), main::post);
-    }
-
-    /** Called again whenever a book has opened or failed to: the text may have been chosen before its book was there. */
-    private void addChosenText() {
-        if (chosenText == null) return;
-        Loaded l = loaded;
-        if (ADDING.contains(textFor)) {   // its end calls this again
-            if (l != null && l.key.equals(textFor) && !loadingBook) showStatus(getString(R.string.add_checking));
-            return;
-        }
-        PendingText.Step step = PendingText.step(textFor, l == null ? null : l.key, loadingBook,
-                l != null && l.outdated, l != null && l.heard != null && l.folderText == null, l != null && l.added);
-        if (step == PendingText.Step.WAIT) return;
-        if (step == PendingText.Step.ADD) {
-            addText(l, chosenText);
-            return;
-        }
-        forgetText();
-        if (step == PendingText.Step.LOST) {
-            new AlertDialog.Builder(this).setMessage(R.string.add_lost).setPositiveButton(android.R.string.ok, null).show();
-        }
-    }
-
-    private void forgetText() {
-        textFor = null;
-        chosenText = null;
-    }
-
-    private void addText(Loaded l, Uri text) {
-        ADDING.add(l.key);
-        AddedText.begin(this, l.key);
-        showStatus(getString(R.string.add_checking));
-        WORKER.execute(queue(l.access), () -> {
-            String error = null;
-            try {
-                AddedText.add(getApplicationContext(), l.key, l.heard, text, () -> BookPlaces.textChosen(prefs, l.key));
-            } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "add text: " + Trace.of(e));
-                error = e instanceof AddedText.Refused ? e.getMessage() : getString(R.string.add_failed);
-            }
-            String failed = error;
-            main.post(() -> {
-                ADDING.remove(l.key);
-                if (failed == null && kept != null && kept.key.equals(l.key)) kept.outdated = true;   // the next screen reads the book again
-                if (screen != null) screen.textAdded(l, text, failed);
-            });
-        });
-    }
-
-    /** @param failed what to tell the reader; null if the book has the text now */
-    private void textAdded(Loaded l, Uri text, String failed) {
-        if (text.equals(chosenText) && l.key.equals(textFor)) forgetText();
-        boolean same = loaded != null && loaded.key.equals(l.key), shown = same && requestedAccess.equals(l.access);
-        if (same && failed == null) loaded.outdated = true;   // it may have been read again meanwhile, still without the text
-        if (shown) showStatus("");
-        if (shown && failed == null) open(Uri.parse(l.access));
-        if (failed != null) {
-            new AlertDialog.Builder(this).setTitle(shown ? null : l.title).setMessage(failed)
-                    .setPositiveButton(android.R.string.ok, null).show();
-        }
-        addChosenText();   // another text may have been chosen for this book meanwhile
     }
 
     private void closeContents() {
