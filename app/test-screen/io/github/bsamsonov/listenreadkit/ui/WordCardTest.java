@@ -1,6 +1,7 @@
 package io.github.bsamsonov.listenreadkit.ui;
 
 import io.github.bsamsonov.listenreadkit.anki.AnkiDroid;
+import io.github.bsamsonov.listenreadkit.core.TargetLang;
 import io.github.bsamsonov.listenreadkit.core.Words;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -19,6 +20,11 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.shadows.ShadowActivity;
 
+import java.io.File;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -101,6 +107,36 @@ public class WordCardTest {
 
         card.tapSense(COBALT_BLUE);
         assertEquals(List.of(COBALT_BLUE), card.chosen());
+    }
+
+    /** The language is changed while the dictionary opens: the card goes on in the language of the dictionary that answered. */
+    @Test public void dictionaryOfAnotherLanguageTakesTheCardWithIt() throws Exception {
+        Field available = Dicts.class.getDeclaredField("available");   // the test app has no catalog of dictionaries
+        available.setAccessible(true);
+        available.set(null, true);
+        try {
+            TestCard.Hold hold = card.holdWorker();
+            card.open("quasar", "A bright quasar shone.");
+            chooseGerman();
+            hold.release();
+            card.settleWorker();
+            assertEquals("de", source.lastLookup().request.lang());
+
+            source.lastLookup().answer(TestSource.result("quasar", "der Quasar"));
+            assertEquals(List.of("der Quasar"), card.senseRows());
+        } finally {
+            available.set(null, null);
+        }
+    }
+
+    private void chooseGerman() throws Exception {
+        byte[] rows = "cobalt\tcobalt\tnoun\tcolor\tdas Kobaltblau\n".getBytes(StandardCharsets.UTF_8);
+        Path dir = new File(card.activity.getNoBackupFilesDir(), "dicts").toPath();
+        Files.createDirectories(dir);
+        Files.write(dir.resolve("en-de.tsv"), rows);
+        Files.write(dir.resolve("en-de.info"), ("de\tDeutsch\t20261222\t1\t1\t" + rows.length + "\t" + "0".repeat(64)
+                + "\ten-de-20261222.tsv.gz\tnicht: \ttest\ttest\n").getBytes(StandardCharsets.UTF_8));
+        Dicts.settings(card.activity).edit().putString(TargetLang.PREF, "de").commit();
     }
 
     // ---------------------------------------------------------------- automatic online lookup
