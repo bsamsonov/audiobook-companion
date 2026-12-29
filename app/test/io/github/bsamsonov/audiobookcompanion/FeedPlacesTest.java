@@ -55,6 +55,7 @@ final class FeedPlacesTest {
         eq(9, FeedPlaces.markedTop(10, 20, 41, 5, 100, -10));
         eq(-10, FeedPlaces.markedTop(10, 20, 80, 5, 100, -10));
         eq(-9, FeedPlaces.markedTop(-10, -1, 30, 5, 100, -10));
+        eq(FeedPlaces.KEEP, FeedPlaces.markedTop(-10, 0, 20, 5, 100, -10));
     }
 
     private static void anchorsOnHeardOrFirstText() {
@@ -64,6 +65,9 @@ final class FeedPlacesTest {
         eq(6, FeedPlaces.anchor(4, 5, 3, i -> i < 6));
         eq(4, FeedPlaces.anchor(4, 5, 5, i -> i == 5));
         eq(4, FeedPlaces.anchor(4, 5, 6, i -> true));
+        eq(4, FeedPlaces.anchor(4, 5, 9, i -> false));   // the word heard is in the first row below the screen
+        eq(4, FeedPlaces.anchor(4, 5, 3, i -> i < 9));   // only gaps on the screen, text right below it
+        eq(0, FeedPlaces.anchor(0, 5, -1, i -> false));
     }
 
     private static FeedPlaces.Scroll place(int top, boolean force) {

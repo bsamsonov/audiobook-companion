@@ -123,6 +123,13 @@ public class TextFeedTest {
         assertEquals("Another book begins.", firstRow().getText().toString());
     }
 
+    @Test public void aScrollThatWaitsForALayoutDoesNotMoveTheNewText() {
+        feed.afterLayoutForBook(() -> feed.setSelectionFromTop(24, -feed.getListPaddingTop()));
+        show("Another book begins.");   // before the layout
+        settle();
+        assertEquals(0, feed.getFirstVisiblePosition());
+    }
+
     @Test public void cancellingSelectionClearsItsColorAndKeepsTheFingerUntilUp() {
         TextView row = firstRow();
         float x = row.getTotalPaddingLeft() + row.getLayout().getPrimaryHorizontal(2);
