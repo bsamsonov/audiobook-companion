@@ -32,6 +32,7 @@ import org.robolectric.annotation.GraphicsMode;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
 @RunWith(RobolectricTestRunner.class)
@@ -40,6 +41,7 @@ import java.util.stream.IntStream;
 public class TextFeedTest {
     private TextFeed feed;
     private int generation, selected;
+    private Words tapped;
 
     @Before public void create() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
@@ -52,7 +54,7 @@ public class TextFeedTest {
                 return () -> { if (asked == generation) scroll.run(); };
             }
             @Override public boolean canTranslate(Words words, int block) { return true; }
-            @Override public void tapped(Words words, int block) {}
+            @Override public void tapped(Words words, int block) { tapped = words; }
             @Override public boolean gapTapped(int block) { return false; }
             @Override public void selecting() {}
             @Override public void selectionStarted() {}
@@ -70,13 +72,17 @@ public class TextFeedTest {
     }
 
     private void show(String first) {
-        List<Block> blocks = IntStream.range(0, 50)
-                .mapToObj(i -> new Block(Block.PARAGRAPH, 0, i == 0 ? first : "The shore stretches away.", null)).toList();
-        Book book = new Book("", "", "en", blocks, List.of());
         generation++;
         feed.beginShow();
-        feed.useText(new TextFeed.Text(book.blocks, Sentences.of(book), i -> false));
+        feed.useText(text(first, 50, i -> false));
         feed.showFromStart(() -> {});
+    }
+
+    private static TextFeed.Text text(String first, int size, IntPredicate gap) {
+        List<Block> blocks = IntStream.range(0, size)
+                .mapToObj(i -> new Block(Block.PARAGRAPH, 0, i == 0 ? first : "The shore stretches away.", null)).toList();
+        Book book = new Book("", "", "en", blocks, List.of());
+        return new TextFeed.Text(book.blocks, Sentences.of(book), gap);
     }
 
     private void layout() {
@@ -128,6 +134,67 @@ public class TextFeedTest {
         show("Another book begins.");   // before the layout
         settle();
         assertEquals(0, feed.getFirstVisiblePosition());
+    }
+
+    /** Else the text made of the sound would never grow again. */
+    @Test public void aHeadingIsWaitedForOnlyUntilTheLayout() {
+        feed.showHeading(10);
+        assertFalse(feed.calm());
+        settle();
+        assertTrue(feed.calm());
+        assertEquals(feed.getListPaddingTop(), feed.getChildAt(10 - feed.getFirstVisiblePosition()).getTop());
+    }
+
+    @Test public void aBookAtItsFirstSentenceIsFollowed() {
+        feed.setSelectionFromTop(12, 0);
+        settle();
+        int first = feed.getFirstVisiblePosition();
+        feed.restoreAfterShow(() -> 0);   // the screen is asked to follow; here it does nothing
+        settle();
+        assertEquals(first, feed.getFirstVisiblePosition());
+        feed.restoreAfterShow(() -> -1);
+        settle();
+        assertEquals(0, feed.getFirstVisiblePosition());
+        feed.highlight(0, 0, false, () -> {});
+        assertEquals(new Position(0, 0), feed.sentenceToFollow(() -> -1));
+    }
+
+    @Test public void aGapCountsOnTheScreenAndRightBelowIt() {
+        int below = feed.getLastVisiblePosition() + 1;
+        feed.useText(text("Amber violet", 50, i -> i == below));
+        assertTrue(feed.gapOnScreen());
+        feed.useText(text("Amber violet", 50, i -> i == below + 1));
+        assertFalse(feed.gapOnScreen());
+    }
+
+    @Test public void newBlocksAboveLeaveTheTextInPlace() {
+        feed.setSelectionFromTop(12, -20);
+        settle();
+        int first = feed.getFirstVisiblePosition(), top = firstRow().getTop();
+        assertEquals(first + 5, feed.replaceText(text("Amber violet", 55, i -> false), p -> new Position(p.block + 5, p.offset), () -> {}));
+        settle();
+        assertEquals(first + 5, feed.getFirstVisiblePosition());
+        assertEquals(top, firstRow().getTop());
+    }
+
+    @Test public void aPlaceBehindTheTextIsNotHeard() {
+        feed.hear(new Position(0, 6));
+        feed.hear(new Position(50, 0));
+        assertEquals("violet", underlinedWord());
+    }
+
+    @Test public void aTapBetweenWordsDoesNotReachTheNextLine() {
+        show("Amber violet indigo scarlet ".repeat(8).trim());
+        feed.restoreAfterShow(() -> -1);
+        settle();
+        TextView row = firstRow();
+        assertTrue(row.getLayout().getLineCount() > 1);
+        float x = row.getTotalPaddingLeft() + row.getLayout().getPrimaryHorizontal(6) - 1;   // in the space, next to "violet"
+        float y = row.getTop() + row.getTotalPaddingTop() + row.getLayout().getLineBottom(0) / 2f;
+        long down = SystemClock.uptimeMillis();
+        touch(down, MotionEvent.ACTION_DOWN, x, y);
+        touch(down, MotionEvent.ACTION_UP, x, y);
+        assertEquals(6, tapped.start);
     }
 
     @Test public void cancellingSelectionClearsItsColorAndKeepsTheFingerUntilUp() {
