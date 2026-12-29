@@ -533,4 +533,46 @@ public class ChosenTextTest {
         app.recreate();
         assertTrue("reported only once: " + app.dialog(), app.dialog().isEmpty());
     }
+
+    /** What the test above puts by hand is left by the screen itself, before the file is read. */
+    @Test public void aSignForTheNextProcessIsLeftWhileComparing() throws IOException {
+        heardFolder(OAK, false);
+        Uri text = demoEpub(TestApp.TEXT);
+        app.lastBook(OAK);
+        app.start();
+
+        int req = startAddNow();
+        try (ChosenTextFiles.Hold hold = ChosenTextFiles.hold(TestApp.TEXT)) {
+            ChosenTextFiles.answerTextNow(app, req, Activity.RESULT_OK, text);
+            hold.waiting();
+            assertTrue("a process that died now would tell it", AddedText.interrupted(app.context, null));
+        }
+        app.settle();
+        assertTrue("the text is added: " + app.shown(), app.reads("To Sherlock Holmes"));
+        assertFalse("no sign is left", AddedText.interrupted(app.context, null));
+    }
+
+    // ---------------------------------------------------------------- the book is left while the window of the system is open
+
+    /** TEXT-09: a text whose book is not open any more is refused once and forgotten: its book does not get it later. */
+    @Test public void aTextWithoutItsBookIsRefusedOnceAndForgotten() throws IOException {
+        File oak = heardFolder(OAK, false);
+        elmWithoutMap();
+        Uri text = demoEpub(TestApp.TEXT);
+        app.lastBook(OAK);
+        app.start();
+
+        int req = startAddNow();
+        openFolder(ELM);
+        ChosenTextFiles.answerTextNow(app, req, Activity.RESULT_OK, text);
+        app.settle();
+        assertTrue("said: " + app.dialog(), app.dialog().stream().anyMatch(t -> t.startsWith("The text was not added: its book is no longer open")));
+        app.press("OK");
+
+        openFolder(OAK);
+        assertTrue("said only once: " + app.dialog(), app.dialog().isEmpty());
+        assertTrue("the recognized text stays: " + app.shown(), app.reads("Alpha bravo"));
+        assertFalse("no copy in the folder", new File(oak, TestApp.TEXT).exists());
+        assertEquals("the file was not read", 0, ChosenTextFiles.opens(TestApp.TEXT));
+    }
 }
