@@ -4,7 +4,8 @@ A module of the app: which word is heard when, the text made of a sound without 
 no Android and nothing of the app; of the kit it takes only the words (`core`) and the books (`text`). `app/build.sh test` compiles it
 with nothing else, so a wrong import is an error of the build.
 
-Its package is `io.github.bsamsonov.listenreadheard`. The app and `ahead/` use its public API.
+Its package is `io.github.bsamsonov.listenreadheard`; what the app and `ahead/` do not call is not `public`, and the compiler keeps it closed.
+What they call:
 
 - `Position` — a place in the text. `SyncMap` — the times of the words, ready to be asked; `LiveMap` — the one being made while the
   book is listened to, `snapshot()` gives a `SyncMap`. `Listened` — which parts of the sound have been listened to; both ways of
