@@ -1,11 +1,11 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Kind;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Now;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Place;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Task;
-import io.github.bsamsonov.audiobookcompanion.StretchListener.Ear;
-import io.github.bsamsonov.audiobookcompanion.StretchListener.Heard;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Kind;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Now;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Place;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Task;
+import io.github.bsamsonov.listenreadahead.StretchListener.Ear;
+import io.github.bsamsonov.listenreadahead.StretchListener.Heard;
 import io.github.bsamsonov.listenreadheard.BookWords;
 import io.github.bsamsonov.listenreadheard.HeardRun;
 import io.github.bsamsonov.listenreadheard.HeardText;

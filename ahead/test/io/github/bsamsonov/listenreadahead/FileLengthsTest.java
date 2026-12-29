@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
 import io.github.bsamsonov.listenreadheard.BookWords;
 import io.github.bsamsonov.listenreadheard.HeardRun;

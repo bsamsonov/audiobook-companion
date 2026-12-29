@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadahead.StretchListener;
 import io.github.bsamsonov.listenreadsound.Mp3Part;
 import io.github.bsamsonov.listenreadsound.SoundFile;
 import io.github.bsamsonov.listenreadsound.SoundReader;

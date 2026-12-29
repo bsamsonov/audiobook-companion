@@ -1,23 +1,25 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Now;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Task;
-import io.github.bsamsonov.listenreadfolder.HeardKeeper;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Now;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Task;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 /** What the worker does next. */
-record NextStep(What what, Task task, int file, long ms) {
+public record NextStep(What what, Task task, int file, long ms) {
+    /** The pause before HeardKeeper tries to save again. */
+    private static final long KEEP_RETRY_MS = 1000;
+
     /** WAIT with 0 ms is until woken. */
-    enum What { KEEP, SEARCH, LISTEN, LENGTH, NOT_THIS_TEXT, RELEASE, WAIT }
-    interface Keeping { boolean leftBehind(); boolean due(); boolean owing(); }
+    public enum What { KEEP, SEARCH, LISTEN, LENGTH, NOT_THIS_TEXT, RELEASE, WAIT }
+    public interface Keeping { boolean leftBehind(); boolean due(); boolean owing(); }
 
     /**
      * plan and lengths: null without a book; searchDiscarded: null without a search.
      * modelMs: how long to keep the model without work, null if it is not in memory.
      */
-    static NextStep choose(ListenPlan plan, FileLengths lengths, Now now, BooleanSupplier searchDiscarded,
+    public static NextStep choose(ListenPlan plan, FileLengths lengths, Now now, BooleanSupplier searchDiscarded,
             Keeping keeping, LongSupplier modelMs) {
         if (keeping.leftBehind()) return new NextStep(What.KEEP, null, -1, 0);
         if (searchDiscarded != null && !searchDiscarded.getAsBoolean()) return new NextStep(What.SEARCH, null, -1, 0);
@@ -32,7 +34,7 @@ record NextStep(What what, Task task, int file, long ms) {
         if (keeping.due()) return new NextStep(What.KEEP, null, -1, 0);
         long left = modelMs == null ? 0 : now.model() ? modelMs.getAsLong() : -1;
         if (modelMs != null && left <= 0) return new NextStep(What.RELEASE, null, -1, 0);
-        if (keeping.owing()) left = left == 0 ? HeardKeeper.RETRY_MS : Math.min(left, HeardKeeper.RETRY_MS);
+        if (keeping.owing()) left = left == 0 ? KEEP_RETRY_MS : Math.min(left, KEEP_RETRY_MS);
         return new NextStep(What.WAIT, null, -1, left);
     }
 }

@@ -1,9 +1,14 @@
 package io.github.bsamsonov.audiobookcompanion;
 
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Kind;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Now;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Place;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Task;
+import io.github.bsamsonov.listenreadahead.FileLengths;
+import io.github.bsamsonov.listenreadahead.ListenPlan;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Kind;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Now;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Place;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Task;
+import io.github.bsamsonov.listenreadahead.NextStep;
+import io.github.bsamsonov.listenreadahead.StretchListener;
+import io.github.bsamsonov.listenreadahead.Troubles;
 import io.github.bsamsonov.listenreadfolder.FolderCopy;
 import io.github.bsamsonov.listenreadfolder.HeardKeeper;
 import io.github.bsamsonov.listenreadfolder.KeptFiles;

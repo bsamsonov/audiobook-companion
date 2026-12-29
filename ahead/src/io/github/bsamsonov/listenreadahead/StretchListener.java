@@ -1,9 +1,9 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Kind;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Now;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Place;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Task;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Kind;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Now;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Place;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Task;
 import io.github.bsamsonov.listenreadheard.ChapterSearch;
 import io.github.bsamsonov.listenreadheard.EndTitle;
 import io.github.bsamsonov.listenreadheard.HeardRun;
@@ -16,21 +16,21 @@ import java.io.IOException;
 import java.util.Arrays;
 
 /** Listens to one stretch of a file and puts its words into the book. */
-final class StretchListener {
+public final class StretchListener {
     private static final int WALK_WORDS = 250;
 
-    interface Ear { Heard hear(float[] mono, int rate) throws IOException; }
-    record Heard(String[] tokens, float[] seconds) {}
+    public interface Ear { Heard hear(float[] mono, int rate) throws IOException; }
+    public record Heard(String[] tokens, float[] seconds) {}
 
-    interface Sounds { Sound open(int file) throws IOException; }
-    interface Sound {
+    public interface Sounds { Sound open(int file) throws IOException; }
+    public interface Sound {
         boolean indexed();
         long durationMs();   // only with an index
         long from(long ms, long need);
         Reading read(long ms) throws IOException;
     }
 
-    interface Reading extends AutoCloseable {
+    public interface Reading extends AutoCloseable {
         Mp3Part part();   // null: the file is given as it is
         /** The part and the place of the voice are known before the decoder is started. */
         void prepare() throws IOException;
@@ -39,7 +39,7 @@ final class StretchListener {
         @Override void close();
     }
 
-    interface Outside {
+    public interface Outside {
         Now now();
         boolean left();
         boolean discarded();
@@ -64,7 +64,7 @@ final class StretchListener {
     private final Outside outside;
     private long heardTo;
 
-    StretchListener(Listened<?> sound, ListenPlan plan, Troubles troubles, Sounds sounds, Outside outside) {
+    public StretchListener(Listened<?> sound, ListenPlan plan, Troubles troubles, Sounds sounds, Outside outside) {
         this.sound = sound;
         this.plan = plan;
         this.troubles = troubles;
@@ -72,12 +72,12 @@ final class StretchListener {
         this.outside = outside;
     }
 
-    void listen(Task asked, int moves, Ear ear) throws IOException {
+    public void listen(Task asked, int moves, Ear ear) throws IOException {
         new Stretch(asked, moves, ear).listen();
     }
 
     /** Where the sound listened to now, or last, ends: a failure is there. */
-    long heardTo() { return heardTo; }
+    public long heardTo() { return heardTo; }
 
     private final class Stretch {
         private final long t0 = System.nanoTime();

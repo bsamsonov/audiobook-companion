@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
 public final class TroublesTest {
     private static void eq(Object want, Object is) {

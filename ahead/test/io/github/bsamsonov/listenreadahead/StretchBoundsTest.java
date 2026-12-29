@@ -1,18 +1,18 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Kind;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Place;
-import io.github.bsamsonov.audiobookcompanion.ListenPlan.Task;
-import io.github.bsamsonov.audiobookcompanion.StretchBook.Audio;
-import io.github.bsamsonov.audiobookcompanion.StretchBook.Book;
-import io.github.bsamsonov.audiobookcompanion.StretchListener.Heard;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Kind;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Place;
+import io.github.bsamsonov.listenreadahead.ListenPlan.Task;
+import io.github.bsamsonov.listenreadahead.StretchBook.Audio;
+import io.github.bsamsonov.listenreadahead.StretchBook.Book;
+import io.github.bsamsonov.listenreadahead.StretchListener.Heard;
 import io.github.bsamsonov.listenreadsound.Mp3Part;
 
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
-import static io.github.bsamsonov.audiobookcompanion.StretchBook.*;
+import static io.github.bsamsonov.listenreadahead.StretchBook.*;
 import static io.github.bsamsonov.listenreadkit.core.Assertions.eq;
 
 public final class StretchBoundsTest {

@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
 import io.github.bsamsonov.listenreadheard.Listened;
 
@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * The sound passed over is not listened to, so the map and the words know nothing of it. It is kept in mind here, and whoever
  * looks for the next place goes round it, or the sound after it would be heard again and again.
  */
-final class Troubles {
+public final class Troubles {
     /** How far from the place of the failure listening begins after the first failure there, the second and so on. */
     private static final long[] SKIP_MS = {0, 500, 2000, 10_000, 30_000};
     /** After so much sound without a failure the next one is another trouble. */
@@ -23,7 +23,7 @@ final class Troubles {
     private static final long NEAR_MS = 1000;
 
     /**
-     * ms: where it failed; moves: {@link ReadAlongPlayer#moves} at that time; passed: sound was read after it, then moves are
+     * ms: where it failed; moves: the number of Plays and jumps at that time; passed: sound was read after it, then moves are
      * those of the reading.
      */
     private record Trouble(long ms, int count, int moves, String why, boolean passed) {
@@ -38,7 +38,7 @@ final class Troubles {
     /** The lists are never changed, only replaced. */
     private final Map<Integer, List<Skip>> skips = new ConcurrentHashMap<>();
 
-    void failed(int file, long ms, int moves, String why) {
+    public void failed(int file, long ms, int moves, String why) {
         Trouble t = files.get(file);
         boolean again = t != null && !((t.last() || t.passed) && t.moves != moves)
                 && ms >= t.ms - NEAR_MS && ms <= t.ms + t.skip() + PROGRESS_MS;
@@ -84,7 +84,7 @@ final class Troubles {
     }
 
     /** This place, or the first one after it that is neither listened to nor passed over; null if there is none. */
-    Listened.Point past(Listened<?> sound, Listened.Point p, int moves) {
+    public Listened.Point past(Listened<?> sound, Listened.Point p, int moves) {
         while (p != null) {
             long end = -1;
             for (Skip s : skips.getOrDefault(p.file(), List.of())) {
@@ -123,7 +123,7 @@ final class Troubles {
         return new Listened.Point(from.file(), ms);
     }
 
-    boolean gaveUp(int file, int moves) {
+    public boolean gaveUp(int file, int moves) {
         Trouble t = files.get(file);
         return t != null && t.last() && t.moves == moves;
     }

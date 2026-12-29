@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
 import io.github.bsamsonov.listenreadheard.Listened;
 import io.github.bsamsonov.listenreadheard.LiveMap;
@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntToLongFunction;
 
 /** The lengths of the audio files of one book. */
-final class FileLengths {
+public final class FileLengths {
     private final Listened<?> sound;
     private final int files;
     private final IntToLongFunction measure;
@@ -17,7 +17,7 @@ final class FileLengths {
     private final Runnable unsaved, changed;
     private final Set<Integer> measured = ConcurrentHashMap.newKeySet();
 
-    FileLengths(Listened<?> sound, int files, IntToLongFunction measure, BooleanSupplier mayMeasure, Runnable unsaved, Runnable changed) {
+    public FileLengths(Listened<?> sound, int files, IntToLongFunction measure, BooleanSupplier mayMeasure, Runnable unsaved, Runnable changed) {
         this.sound = sound;
         this.files = files;
         this.measure = measure;
@@ -26,7 +26,7 @@ final class FileLengths {
         this.changed = changed;
     }
 
-    int unmeasured() { return unmeasured(mayMeasure.getAsBoolean()); }
+    public int unmeasured() { return unmeasured(mayMeasure.getAsBoolean()); }
 
     int unmeasured(boolean measure) {
         if (!measure) return -1;
@@ -34,9 +34,9 @@ final class FileLengths {
         return -1;
     }
 
-    boolean unmeasured(int file, long ms) { return ms <= 0 && !measured.contains(file); }
+    public boolean unmeasured(int file, long ms) { return ms <= 0 && !measured.contains(file); }
 
-    long length(int file) {
+    public long length(int file) {
         if (sound.duration(file) <= 0 && measured.add(file)) {
             long ms = measure.applyAsLong(file);
             sound.setDuration(file, ms);
@@ -47,7 +47,7 @@ final class FileLengths {
     }
 
     /** What the index counted: the file itself may tell something else. */
-    void exact(int file, long ms) {
+    public void exact(int file, long ms) {
         length(file);
         if (sound.counted(file, ms)) {
             unsaved.run();

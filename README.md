@@ -155,7 +155,7 @@ git clone --recursive https://github.com/bsamsonov/audiobook-companion.git
 cd audiobook-companion
 app/build.sh test                          # kit and app tests
 app/build.sh screen                        # tests of the screen on the computer (Java 21, a download of 400 MB)
-app/build.sh update-api                    # after a wanted change of what a module shows to the app: heard|folder|sound/signatures.txt
+app/build.sh update-api                    # after a wanted change of what a module shows to the app: heard|folder|sound|ahead/signatures.txt
 app/build.sh                               # signed debug APK at app/build/app.apk
 app/build.sh api29                         # debug build and Android 10 API check
 app/build.sh install                       # build and install the debug APK over adb
@@ -174,7 +174,9 @@ A signed build needs a clean tree and tagged versions of the submodules (`git su
 A build signed with another key does not install over a released version; removing that version deletes its data.
 
 The shared Java sources are in `kit/`, a submodule with the [Listen Read Kit](https://github.com/bsamsonov/listen-read-kit).
-The app sources are in `app/src` and `app/src-public`; the work with audio files, the text with its times, and the folder of a book with the places are modules of their own, [`sound/`](sound/README.md), [`heard/`](heard/README.md) and [`folder/`](folder/README.md).
+The app sources are in `app/src` and `app/src-public`. The work with audio files, the text with its times, the folder of a book with
+the places, and listening ahead of the voice have their own modules, [`sound/`](sound/README.md), [`heard/`](heard/README.md),
+[`folder/`](folder/README.md) and [`ahead/`](ahead/README.md).
 
 ### Optional extension
 

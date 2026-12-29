@@ -1,0 +1,93 @@
+# What the module shows to the app, written by "app/build.sh update-api". Do not edit.
+
+public final class io.github.bsamsonov.listenreadahead.FileLengths
+    public FileLengths(io.github.bsamsonov.listenreadheard.Listened<?>, int, java.util.function.IntToLongFunction, java.util.function.BooleanSupplier, Runnable, Runnable)
+    public void exact(int, long)
+    public long length(int)
+    public boolean unmeasured(int, long)
+    public int unmeasured()
+
+public final class io.github.bsamsonov.listenreadahead.ListenPlan
+    public ListenPlan(io.github.bsamsonov.listenreadheard.Listened<?>, int, int[], io.github.bsamsonov.listenreadahead.Troubles)
+    public boolean mismatch(int)
+    public static io.github.bsamsonov.listenreadheard.Listened.Point next(io.github.bsamsonov.listenreadheard.Listened<?>, int, long, boolean, boolean, boolean, java.util.function.IntPredicate, java.util.function.UnaryOperator<io.github.bsamsonov.listenreadheard.Listened.Point>)
+    public void tryAgain(io.github.bsamsonov.listenreadahead.ListenPlan.Kind, int)
+
+public enum io.github.bsamsonov.listenreadahead.ListenPlan.Kind
+    VOICE
+    SEARCH
+    FILE_START
+    FILE_END
+    REST
+    CHAPTER
+
+public record io.github.bsamsonov.listenreadahead.ListenPlan.Now(boolean open, io.github.bsamsonov.listenreadahead.ListenPlan.Place place, boolean visible, boolean model, int modelFailed)
+
+public record io.github.bsamsonov.listenreadahead.ListenPlan.Place(int file, long ms, int moves, boolean playing)
+
+public record io.github.bsamsonov.listenreadahead.ListenPlan.Task(io.github.bsamsonov.listenreadheard.Listened.Point from, io.github.bsamsonov.listenreadahead.ListenPlan.Kind kind, long by, int word)
+
+public record io.github.bsamsonov.listenreadahead.NextStep(io.github.bsamsonov.listenreadahead.NextStep.What what, io.github.bsamsonov.listenreadahead.ListenPlan.Task task, int file, long ms)
+    public static io.github.bsamsonov.listenreadahead.NextStep choose(io.github.bsamsonov.listenreadahead.ListenPlan, io.github.bsamsonov.listenreadahead.FileLengths, io.github.bsamsonov.listenreadahead.ListenPlan.Now, java.util.function.BooleanSupplier, io.github.bsamsonov.listenreadahead.NextStep.Keeping, java.util.function.LongSupplier)
+
+public interface io.github.bsamsonov.listenreadahead.NextStep.Keeping
+    public abstract boolean due()
+    public abstract boolean leftBehind()
+    public abstract boolean owing()
+
+public enum io.github.bsamsonov.listenreadahead.NextStep.What
+    KEEP
+    SEARCH
+    LISTEN
+    LENGTH
+    NOT_THIS_TEXT
+    RELEASE
+    WAIT
+
+public final class io.github.bsamsonov.listenreadahead.StretchListener
+    public StretchListener(io.github.bsamsonov.listenreadheard.Listened<?>, io.github.bsamsonov.listenreadahead.ListenPlan, io.github.bsamsonov.listenreadahead.Troubles, io.github.bsamsonov.listenreadahead.StretchListener.Sounds, io.github.bsamsonov.listenreadahead.StretchListener.Outside)
+    public long heardTo()
+    public void listen(io.github.bsamsonov.listenreadahead.ListenPlan.Task, int, io.github.bsamsonov.listenreadahead.StretchListener.Ear) throws java.io.IOException
+
+public interface io.github.bsamsonov.listenreadahead.StretchListener.Ear
+    public abstract io.github.bsamsonov.listenreadahead.StretchListener.Heard hear(float[], int) throws java.io.IOException
+
+public record io.github.bsamsonov.listenreadahead.StretchListener.Heard(String[] tokens, float[] seconds)
+
+public interface io.github.bsamsonov.listenreadahead.StretchListener.Outside
+    public abstract boolean add(Runnable)
+    public abstract void changed()
+    public abstract void counted(int, long)
+    public abstract boolean discarded()
+    public abstract void ended()
+    public abstract boolean left()
+    public abstract long length(int)
+    public abstract void log(String)
+    public abstract io.github.bsamsonov.listenreadahead.ListenPlan.Now now()
+    public abstract void pieceHeard()
+    public abstract void save()
+    public abstract void unsaved()
+    public abstract void urgent(boolean)
+    public abstract void warn(String)
+
+public interface io.github.bsamsonov.listenreadahead.StretchListener.Reading extends AutoCloseable
+    public abstract void close()
+    public abstract io.github.bsamsonov.listenreadsound.Mp3Part part()
+    public abstract void prepare() throws java.io.IOException
+    public abstract boolean read(io.github.bsamsonov.listenreadsound.SoundReader.Sink) throws java.io.IOException
+    public abstract long startMs()
+
+public interface io.github.bsamsonov.listenreadahead.StretchListener.Sound
+    public abstract long durationMs()
+    public abstract long from(long, long)
+    public abstract boolean indexed()
+    public abstract io.github.bsamsonov.listenreadahead.StretchListener.Reading read(long) throws java.io.IOException
+
+public interface io.github.bsamsonov.listenreadahead.StretchListener.Sounds
+    public abstract io.github.bsamsonov.listenreadahead.StretchListener.Sound open(int) throws java.io.IOException
+
+public final class io.github.bsamsonov.listenreadahead.Troubles
+    public Troubles()
+    public void failed(int, long, int, String)
+    public boolean gaveUp(int, int)
+    public io.github.bsamsonov.listenreadheard.Listened.Point past(io.github.bsamsonov.listenreadheard.Listened<?>, io.github.bsamsonov.listenreadheard.Listened.Point, int)

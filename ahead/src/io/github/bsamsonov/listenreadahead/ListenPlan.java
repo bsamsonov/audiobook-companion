@@ -1,4 +1,4 @@
-package io.github.bsamsonov.audiobookcompanion;
+package io.github.bsamsonov.listenreadahead;
 
 import io.github.bsamsonov.listenreadheard.BookWords;
 import io.github.bsamsonov.listenreadheard.ChapterSearch;
@@ -14,7 +14,7 @@ import java.util.function.IntPredicate;
 import java.util.function.UnaryOperator;
 
 /** Chooses what to listen to for one book. */
-final class ListenPlan {
+public final class ListenPlan {
     /** With so much left ahead of a playing voice the next round begins, and it ends with so much. */
     private static final long PLAY_LOW_MS = 3 * 60_000, PLAY_GOAL_MS = 15 * 60_000;
     /** The same for a paused book on the screen: enough for the text to be there at once when it plays. */
@@ -37,14 +37,14 @@ final class ListenPlan {
     /** Without a text: listening begins so much before the voice, at the start of a word and with something to read before it. */
     private static final long LEAD_MS = 10_000;
 
-    record Now(boolean open, Place place, boolean visible, boolean model, int modelFailed) {}
-    record Place(int file, long ms, int moves, boolean playing) {}
-    enum Kind { VOICE, SEARCH, FILE_START, FILE_END, REST, CHAPTER }
+    public record Now(boolean open, Place place, boolean visible, boolean model, int modelFailed) {}
+    public record Place(int file, long ms, int moves, boolean playing) {}
+    public enum Kind { VOICE, SEARCH, FILE_START, FILE_END, REST, CHAPTER }
     /**
      * by: the place the words must reach back to, when the start may be in the middle of a word; -1: it is not.
      * word: the word looked for in a search or a chapter probe; -1 for other work.
      */
-    record Task(Listened.Point from, Kind kind, long by, int word) {
+    public record Task(Listened.Point from, Kind kind, long by, int word) {
         Task(Listened.Point from, Kind kind, long by) { this(from, kind, by, -1); }
         Task(Listened.Point from, Kind kind) { this(from, kind, -1); }
     }
@@ -64,7 +64,7 @@ final class ListenPlan {
     private long unheardMs;
     private int unheardMoves;
 
-    ListenPlan(Listened<?> sound, int files, int[] chapters, Troubles troubles) {
+    public ListenPlan(Listened<?> sound, int files, int[] chapters, Troubles troubles) {
         this.sound = sound;
         live = sound instanceof LiveMap map ? map : null;
         heard = sound instanceof HeardText text ? text : null;
@@ -73,7 +73,7 @@ final class ListenPlan {
         this.troubles = troubles;
     }
 
-    boolean mismatch(int moves) { return mismatch == moves; }
+    public boolean mismatch(int moves) { return mismatch == moves; }
 
     /** What to listen to at the voice, or null. */
     Task atVoice(Now now) {
@@ -92,7 +92,7 @@ final class ListenPlan {
     }
 
     /** past: {@link Troubles#past}. */
-    static Listened.Point next(Listened<?> sound, int file, long ms, boolean playing, boolean visible, boolean working,
+    public static Listened.Point next(Listened<?> sound, int file, long ms, boolean playing, boolean visible, boolean working,
             IntPredicate broken, UnaryOperator<Listened.Point> past) {
         if (!playing && !visible) return null;
         Listened.Point p = past.apply(sound.missing(file, ms));
@@ -163,7 +163,7 @@ final class ListenPlan {
         if (kind == Kind.FILE_START || kind == Kind.FILE_END) edges.add(file * 2 + (kind == Kind.FILE_END ? 1 : 0));
     }
 
-    void tryAgain(Kind kind, int file) {
+    public void tryAgain(Kind kind, int file) {
         edges.remove(file * 2 + (kind == Kind.FILE_END ? 1 : 0));
     }
 
