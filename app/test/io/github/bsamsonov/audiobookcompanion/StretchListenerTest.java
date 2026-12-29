@@ -293,18 +293,21 @@ public final class StretchListenerTest {
         eq(DAMAGED, fails(() -> b.listen(task(1250, Kind.VOICE), words)));
         eq(1250L, b.listener.heardTo());
         b.kept(0, 0);
+        eq(0, b.ends);
 
         b.soundFailure = null;
         b.audio.openFailure = DAMAGED;
         eq(DAMAGED, fails(() -> b.listen(task(1500, Kind.VOICE), words)));
         eq(1500L, b.listener.heardTo());
         b.kept(0, 0);
+        eq(0, b.ends);
 
         b.audio.openFailure = null;
         b.audio.prepareFailure = DAMAGED;
         eq(DAMAGED, fails(() -> b.listen(task(2000, Kind.VOICE), words)));
         eq(2000L, b.listener.heardTo());
         b.kept(0, 1);
+        eq(1, b.ends);
 
         b.audio.prepareFailure = null;
         Ear badEar = (mono, rate) -> { throw DAMAGED; };
@@ -313,6 +316,7 @@ public final class StretchListenerTest {
         eq(at(0, 2500), b.sound.missing(0, 2500));
         eq(2500L, b.listener.heardTo());
         b.kept(0, 2);
+        eq(2, b.ends);
     }
 
     private static Listened.Point at(int file, long ms) { return new Listened.Point(file, ms); }
@@ -370,7 +374,7 @@ public final class StretchListenerTest {
         boolean open = true, discarded;
         Audio audio;
         IOException soundFailure;
-        int saves;
+        int saves, ends;
 
         Book(Listened<?> sound, long duration) {
             this.sound = sound;
@@ -425,7 +429,7 @@ public final class StretchListenerTest {
         @Override public void changed() {}
         @Override public void pieceHeard() {}
         @Override public void save() { saves++; }
-        @Override public void ended() {}
+        @Override public void ended() { ends++; }
         @Override public void urgent(boolean urgent) {}
         @Override public void log(String what) {}
         @Override public void warn(String what) {}

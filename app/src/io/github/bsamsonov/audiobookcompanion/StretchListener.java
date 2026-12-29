@@ -109,7 +109,8 @@ final class StretchListener {
 
         void listen() throws IOException {
             if (!begin()) return;
-            try (Reading in = audio.read(start)) {
+            Reading in = audio.read(start);   // not opened: nothing has begun, and nothing ends
+            try (in) {
                 whereToStop(in.part());
                 seen = search ? null : outside.now().place();
                 in.prepare();
