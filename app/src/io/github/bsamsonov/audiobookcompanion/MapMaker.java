@@ -9,19 +9,12 @@ import io.github.bsamsonov.listenreadfolder.HeardKeeper;
 import io.github.bsamsonov.listenreadfolder.KeptFiles;
 import io.github.bsamsonov.listenreadheard.ChapterSearch;
 import io.github.bsamsonov.listenreadheard.Chapters;
-import io.github.bsamsonov.listenreadheard.EndTitle;
-import io.github.bsamsonov.listenreadheard.HeardRun;
 import io.github.bsamsonov.listenreadheard.HeardText;
 import io.github.bsamsonov.listenreadheard.Listened;
 import io.github.bsamsonov.listenreadheard.LiveMap;
-import io.github.bsamsonov.listenreadsound.AudioPieces;
-import io.github.bsamsonov.listenreadsound.Mp3Part;
-import io.github.bsamsonov.listenreadsound.SoundFile;
-import io.github.bsamsonov.listenreadsound.SoundReader;
 
 import android.content.Context;
 import android.media.MediaCodec;
-import android.media.MediaExtractor;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,7 +25,6 @@ import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -54,7 +46,7 @@ import java.util.function.IntPredicate;
 final class MapMaker {
     private static final String TAG = "AudiobookCompanion";
     private static final long KEEP_MODEL_MS = 60_000, RETRY_MS = 1000;
-    private static final int PROBES = 7, WALK_WORDS = 250;
+    private static final int PROBES = 7;
     private static final long SEARCH_AWAKE_MS = 60_000;
 
     /** The voice it listens ahead of. */
@@ -63,11 +55,12 @@ final class MapMaker {
         int moves();
     }
 
-    private static final class Job extends HeardKeeper.Job {
+    private final class Job extends HeardKeeper.Job {
         final LiveMap live;
         final List<Uri> uris;
         final Troubles troubles = new Troubles();
         final ListenPlan plan;
+        final StretchListener stretch;
         final Set<Integer> measured = ConcurrentHashMap.newKeySet();
 
         Job(String key, Listened<?> sound, List<Uri> uris, File file, FolderCopy folder, int[] chapters) {
@@ -75,6 +68,38 @@ final class MapMaker {
             live = sound instanceof LiveMap map ? map : null;
             plan = new ListenPlan(sound, uris.size(), chapters, troubles);
             this.uris = uris;
+            stretch = new StretchListener(sound, plan, troubles, new BookSounds(app, uris), new StretchListener.Outside() {
+                @Override public Now now() {
+                    Place p = place;
+                    return new Now(Job.this == job() && !discarded, p, visible, speech.installed(), modelFailed);
+                }
+                @Override public boolean left() { return search != listeningFor || job() != Job.this || discarded; }
+                @Override public boolean discarded() { return discarded; }
+                @Override public long length(int file) { return sound.duration(file); }
+                @Override public void counted(int file, long ms) { exact(Job.this, file, ms); }
+                @Override public boolean add(Runnable words) {
+                    synchronized (Job.this) {   // words saved without the time they reach to would be heard twice
+                        if (discarded) return false;
+                        words.run();
+                        unsaved = true;
+                        return true;
+                    }
+                }
+                @Override public void unsaved() { unsaved = true; }
+                @Override public void changed() { MapMaker.this.changed(); }
+                @Override public void pieceHeard() {
+                    changed();
+                    if (keeper.minutePassed(Job.this)) save();
+                }
+                @Override public void save() { keeper.save(Job.this); }
+                @Override public void ended() {
+                    Place p = place;   // nobody is there: the folder may be copied now, with the words heard after the last save too
+                    if (Job.this != job() || p == null || !p.playing() && !visible) keeper.publish(Job.this);
+                }
+                @Override public void urgent(boolean urgent) { priority(urgent); }
+                @Override public void log(String what) { Log.d(TAG, what); }
+                @Override public void warn(String what) { Log.w(TAG, what); }
+            });
         }
     }
 
@@ -110,8 +135,8 @@ final class MapMaker {
     private volatile boolean visible;
     /** {@link Voice#moves} for which the model did not load; -1: none. The next Play or jump is a new try. */
     private volatile int modelFailed = -1;
-    /** Where the sound listened to now, or last, ends. The worker's own. */
-    private long heardTo;
+    /** The search taken by the worker; null for its other work. */
+    private Search listeningFor;
 
     private MapMaker(Context app, Voice player) {
         this.app = app;
@@ -319,12 +344,19 @@ final class MapMaker {
                     }
                     Log.d(TAG, "model loaded in " + (SystemClock.elapsedRealtime() - t) + " ms");
                 }
-                if (s != null) found = search(s, moves, model);
-                else listen(j, task, moves, null, model);
+                listeningFor = s;
+                SpeechModel.Recognizer recognizer = model;
+                StretchListener.Ear ear = (mono, rate) -> {
+                    SpeechModel.Recognizer.Heard heard = recognizer.hear(mono, rate);
+                    return new StretchListener.Heard(heard.tokens(), heard.seconds());
+                };
+                if (s != null) found = search(s, moves, ear);
+                else j.stretch.listen(task, moves, ear);
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "cannot listen: " + Trace.of(e));
                 if (task != null) failed(j, task, moves, e);   // a search takes a failure for "not found"
             } finally {
+                listeningFor = null;
                 used = SystemClock.elapsedRealtime();
                 priority(false);
                 if (s != null) {
@@ -354,6 +386,7 @@ final class MapMaker {
         Throwable cause = e;
         while (cause.getCause() != null) cause = cause.getCause();
         String details = cause instanceof MediaCodec.CodecException c ? " " + c.getDiagnosticInfo() : "";
+        long heardTo = j.stretch.heardTo();
         String why = String.format(Locale.ROOT, "%d:%02d %s%s", heardTo / 60_000, heardTo / 1000 % 60, cause.getClass().getName(), details);
         Log.w(TAG, "file " + file + " at " + why);
         j.troubles.failed(file, heardTo, moves, why);
@@ -373,10 +406,6 @@ final class MapMaker {
 
     private static void priority(boolean urgent) {
         Process.setThreadPriority(urgent ? Process.THREAD_PRIORITY_DEFAULT : Process.THREAD_PRIORITY_BACKGROUND);
-    }
-
-    private Now now(Job j, Place p) {
-        return new Now(j != null && j == job() && !j.discarded, p, visible, speech.installed(), modelFailed);
     }
 
     static LiveMap.Point next(Listened<?> live, int file, long ms, boolean playing, boolean visible, boolean working, IntPredicate broken) {
@@ -407,7 +436,7 @@ final class MapMaker {
     }
 
     /** What the index counted: the file itself may tell something else. */
-    private long exact(Job j, int file, long ms) {
+    private void exact(Job j, int file, long ms) {
         length(j, file);
         if (j.sound.counted(file, ms)) {
             j.unsaved = true;
@@ -416,10 +445,9 @@ final class MapMaker {
                 changed();
             }
         }
-        return ms;
     }
 
-    private LiveMap.Point search(Search s, int moves, SpeechModel.Recognizer model) throws IOException {
+    private LiveMap.Point search(Search s, int moves, StretchListener.Ear ear) throws IOException {
         Job j = s.job;
         long start = SystemClock.elapsedRealtime();
         for (int probe = 0; ; probe++) {
@@ -429,7 +457,7 @@ final class MapMaker {
                 Log.d(TAG, "search result " + p + " after " + probe + " probes, " + (SystemClock.elapsedRealtime() - start) + " ms");
                 return p;
             }
-            listen(j, new Task(at, Kind.SEARCH), moves, s, model);
+            j.stretch.listen(new Task(at, Kind.SEARCH, -1, s.word), moves, ear);
         }
     }
 
@@ -444,204 +472,6 @@ final class MapMaker {
             }, at -> j.troubles.past(j.sound, at, moves));
             if (unknown[0] < 0) return p;
             length(j, unknown[0]);
-        }
-    }
-
-    /**
-     * Listens from the place on, not further than the next stretch listened to before: for the voice while {@link ListenPlan#goOn} says so,
-     * for a search until the text around it is known, and up to the word if it is not far. The same for a chapter, but not for long.
-     */
-    private void listen(Job j, Task asked, int moves, Search s, SpeechModel.Recognizer model) throws IOException {
-        long t0 = SystemClock.elapsedRealtime();
-        boolean fileEnd = asked.kind() == Kind.FILE_END;
-        int file = asked.from().file();
-        j.plan.tried(asked.kind(), file);
-        heardTo = asked.from().ms();   // a file that does not open fails here
-        SoundFile audio = SoundFile.read(app, j.uris.get(file), false);
-        Task task = asked;
-        if (audio.indexed() && (fileEnd || asked.kind() == Kind.VOICE && asked.by() >= 0)) {
-            long ms = audio.from(asked.from().ms(), fileEnd ? Long.MAX_VALUE : asked.by());
-            if (ms > asked.from().ms()) task = new Task(new Listened.Point(file, ms), asked.kind(), -1, asked.word());
-        }
-        LiveMap.Point from = task.from();
-        heardTo = from.ms();
-        if (fileEnd && j.sound.covers(file, from.ms())) return;   // garbage between a title and its number: these words are known
-        boolean chapter = task.kind() == Kind.CHAPTER;
-        long start = s == null && !fileEnd && !chapter ? j.troubles.start(file, from.ms()) : from.ms();   // past a damaged place
-        long all = audio.indexed() ? exact(j, file, audio.durationMs()) : j.sound.duration(file);
-        boolean skipped = start > from.ms();
-        long passedTo = HeardRun.passedOver(j.sound, file, from.ms(), start, j.troubles.nextSkip(file, from.ms(), moves));
-        if (passedTo >= 0) {   // the sound after it was read before
-            j.troubles.reached(file, from.ms(), passedTo, moves);
-            changed();
-            return;
-        }
-        if (HeardRun.nothingAfter(j.sound, file, from.ms(), start, all)) {
-            j.troubles.giveUp(file);
-            changed();
-            return;
-        }
-        if (all > 0 && start >= all - HeardRun.LITTLE_MS) {
-            j.sound.setDuration(file, all);
-            if (fileEnd && from.ms() > all) {   // the file is shorter than it says: its end is somewhere else
-                j.plan.tryAgain(asked.kind(), file);
-                return;
-            }
-            new HeardRun(j.sound, file, from.ms(), -1).fileEnded(from.ms(), all);
-            j.unsaved = true;
-            changed();
-            return;
-        }
-        long[] base = {-1};
-        Mp3Part part = null;
-        MediaExtractor extractor = new MediaExtractor();
-        try {
-            part = audio.open(start, extractor);
-            if (part != null) {
-                base[0] = part.ms();
-                // No frame to open from at the place itself, only after it
-                if (skipped) start = Math.max(start, base[0]);
-            }
-        } catch (IOException | RuntimeException e) {
-            extractor.release();
-            throw e;
-        }
-        HeardRun found = new HeardRun(j.sound, file, from.ms(), start, task.by());
-        // The words of the run end where the next stretch begins: past it nothing would be found, and all marked as listened to
-        // The same where the sound goes on after garbage: it is opened anew there
-        boolean goesOn = part != null && part.next() >= 0;
-        long next = j.sound.nextFrom(file, from.ms());
-        if (fileEnd && next != Long.MAX_VALUE) {
-            found.upTo(next);
-            next += EndTitle.OVER_MS;
-        }
-        long stop = Math.min(goesOn ? part.next() : Long.MAX_VALUE, Math.min(next, j.troubles.nextSkip(file, from.ms(), moves)));
-        long[] taken = {0};
-        boolean[] reached = {false};
-        AudioPieces[] pieces = {null};
-        int[] rate = {0};
-        int count = 0, lost = 0;
-        long to = from.ms();
-        Place seen = place;
-        boolean done = false;
-        IOException failure = null;
-        try (SoundReader in = new SoundReader(extractor, part != null ? 0 : start)) {
-            for (boolean more = true; more && !done;) {
-                try {
-                    more = !reached[0] && in.read((mono, n, hz) -> {
-                        if (pieces[0] == null) {
-                            pieces[0] = new AudioPieces(rate[0] = hz);
-                            if (base[0] < 0) base[0] = in.startMs();
-                        }
-                        if (stop != Long.MAX_VALUE) {
-                            long room = Math.max(0, (stop - base[0]) * hz / 1000 - taken[0]);
-                            reached[0] = n >= room;
-                            n = (int) Math.min(n, room);
-                        }
-                        taken[0] += n;
-                        pieces[0].add(mono, n);
-                    });
-                } catch (IOException e) {   // what is decoded by now is good
-                    failure = e;
-                    more = false;
-                    // Next to nothing: with it the place passed over would be taken for listened to
-                    if (rate[0] == 0 || taken[0] < rate[0]) pieces[0] = null;
-                }
-                if (search != s || job() != j || j.discarded) return;
-                Place p = place;
-                if (s == null && p != seen) {   // the voice may have been moved
-                    seen = p;
-                    if (j.discarded || !j.plan.goOn(now(j, p), task.kind(), file, to)) return;
-                }
-                if (pieces[0] == null) continue;
-                while (!done) {
-                    long at = base[0] + pieces[0].startMs();
-                    float[] piece = pieces[0].take(!more);
-                    if (piece == null) break;
-                    if (skipped && count == 0 && base[0] > start) {   // the sound begins later than asked for
-                        start = base[0];
-                        found = new HeardRun(j.sound, file, from.ms(), start, task.by());
-                    }
-                    priority(s != null || j.plan.urgent(now(j, place)));
-                    SpeechModel.Recognizer.Heard heard = model.hear(
-                            // the rest before a stretch or the end may be too short for the model
-                            piece.length < rate[0] / 2 ? Arrays.copyOf(piece, rate[0] / 2) : piece, rate[0]);
-                    long length = piece.length * 1000L / rate[0];
-                    heardTo = to = at + length;
-                    boolean known;
-                    synchronized (j) {   // words saved without the time they reach to would be heard twice
-                        if (j.discarded) return;
-                        known = found.hear(base[0], heard.tokens(), heard.seconds(), piece, rate[0], at);
-                        j.plan.heard(found.latest());
-                        j.unsaved = true;
-                    }
-                    // Read past the damaged place: before goOn() asks where to listen next
-                    if (skipped && count == 0) j.troubles.skipped(file, from.ms(), start, moves);
-                    if (!known) {
-                        lost++;
-                        Log.d(TAG, "not in the text, file " + file + " at " + at + " ms");
-                    }
-                    if (count++ == 0) Log.d(TAG, "first piece after " + (SystemClock.elapsedRealtime() - t0) + " ms, " + found.size() + " words");
-                    changed();
-                    if (keeper.minutePassed(j)) keeper.save(j);
-                    if (s != null) {
-                        int last = found.lastPlace();
-                        done = lost >= ChapterSearch.PROBE_PIECES || last >= s.word || last >= 0 && s.word - last > WALK_WORDS;
-                    } else {
-                        Now now = now(j, place);
-                        if (chapter) {
-                            done = ChapterSearch.over(task.word(), found.lastPlace(), lost, to - from.ms())
-                                    || j.discarded || !j.plan.goOn(now, task.kind(), file, to);
-                        } else {
-                            ListenPlan.English english = j.plan.notEnglish(now);
-                            if (english != null) {
-                                Log.w(TAG, "not English: " + english.common() + " of " + english.words());
-                                changed();
-                            }
-                            done = english != null || j.plan.nothingHeard(now, length)
-                                    || j.discarded || !j.plan.goOn(now, task.kind(), file, to);
-                        }
-                    }
-                }
-            }
-            if (failure == null && !done && !reached[0] && part != null) {
-                long at = base[0] + (rate[0] == 0 ? 0 : taken[0] * 1000 / rate[0]);
-                if (part.early(at)) failure = new IOException("The sound ends at " + at + " ms of " + part.end());
-            }
-            if (failure != null) {
-                if (!done && count > 0) {
-                    found.broken(to);
-                    j.unsaved = true;
-                    changed();
-                }
-                throw failure;
-            }
-            boolean joined = reached[0] || goesOn;
-            if (!done && skipped && count == 0) {   // the file ends before it, or the sound known already begins
-                j.troubles.nothingRead(file, from.ms(), joined ? stop : -1, moves);
-                changed();
-                return;
-            }
-            if (!done && task.kind() == Kind.VOICE) found.settle(Math.max(to, Math.max(start, task.by())));
-            if (!done && joined) {
-                found.joined(stop);
-                j.unsaved = true;
-                changed();
-            } else if (!done) {   // the end of the file
-                found.fileEnded(to, audio.indexed() ? audio.durationMs() : to);
-                changed();
-                j.unsaved = true;
-            }
-        } finally {
-            if (count > 0) {
-                j.unsaved = true;   // the last words are settled after the last piece
-                if (task.kind() != Kind.FILE_START && !fileEnd && !chapter) keeper.save(j);   // these are many and short: saved together
-                long ms = SystemClock.elapsedRealtime() - t0;
-                Log.d(TAG, task.kind() + " file " + file + " " + from.ms() + ".." + to + " ms in " + ms + " ms, "
-                        + count + " pieces, " + lost + " not in the text, " + found.size() + " words");
-            }
-            Place p = place;   // nobody is there: the folder may be copied now, with the words heard after the last save too
-            if (j != job() || p == null || !p.playing() && !visible) keeper.publish(j);
         }
     }
 

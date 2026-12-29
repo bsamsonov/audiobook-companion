@@ -42,7 +42,7 @@ final class ListenPlan {
     enum Kind { VOICE, SEARCH, FILE_START, FILE_END, REST, CHAPTER }
     /**
      * by: the place the words must reach back to, when the start may be in the middle of a word; -1: it is not.
-     * word: the first one of the chapter looked for, -1 for any other work.
+     * word: the word looked for in a search or a chapter probe; -1 for other work.
      */
     record Task(Listened.Point from, Kind kind, long by, int word) {
         Task(Listened.Point from, Kind kind, long by) { this(from, kind, by, -1); }
