@@ -2,7 +2,6 @@ package io.github.bsamsonov.audiobookcompanion;
 
 import io.github.bsamsonov.listenreadfolder.OpenedBook;
 
-import static org.robolectric.util.ReflectionHelpers.ClassParameter.from;
 import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.getField;
 import static org.robolectric.util.ReflectionHelpers.getStaticField;
@@ -26,11 +25,13 @@ final class FeedInsides {
     /** One look at the voice, without the clock. */
     void tick() { callInstanceMethod(app.activity(), "tick"); }
 
-    boolean scrolling() { return getField(app.activity(), "scrolling"); }
+    private TextFeed feed() { return getField(app.activity(), "list"); }
 
-    void afterLayoutForBook(Runnable then) { callInstanceMethod(app.activity(), "afterLayoutForBook", from(Runnable.class, then)); }
+    boolean scrolling() { return getField(feed(), "scrolling"); }
 
-    void postForBook(Runnable then) { callInstanceMethod(app.activity(), "postForBook", from(Runnable.class, then)); }
+    void afterLayoutForBook(Runnable then) { feed().afterLayoutForBook(then); }
+
+    void postForBook(Runnable then) { feed().postForBook(then); }
 
     /** The thread that makes the text anew from the words heard. */
     static ExecutorService assembler() { return getStaticField(ReadAlongActivity.class, "ASSEMBLER"); }

@@ -24,7 +24,6 @@ import io.github.bsamsonov.listenreadheard.Position;
 import io.github.bsamsonov.listenreadheard.Sentences;
 import io.github.bsamsonov.listenreadheard.SyncMap;
 import io.github.bsamsonov.listenreadkit.core.Words;
-import io.github.bsamsonov.listenreadkit.text.Block;
 import io.github.bsamsonov.listenreadkit.text.Book;
 import io.github.bsamsonov.listenreadkit.text.TocEntry;
 import io.github.bsamsonov.listenreadkit.ui.ThemedActivity;
@@ -47,27 +46,18 @@ import android.provider.DocumentsContract;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Layout;
-import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.style.BackgroundColorSpan;
 import android.text.style.ImageSpan;
-import android.text.style.UnderlineSpan;
 import android.util.Log;
 import android.util.TypedValue;
-import android.view.GestureDetector;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.widget.AbsListView;
-import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -80,6 +70,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /**
  * Listening and reading together: the text of the book as a tape, the sentence that is heard now highlighted, a tap on a word
@@ -96,9 +87,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final String PREF_TREE = "last_tree", PREF_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final int TICK_MS = 75;
     private static final int KEEP = Integer.MIN_VALUE;
-    /** In dp: how far from a word a tap still means it. */
-    private static final int REACH_X = 40, REACH_Y = 8;
-
     /** The book as the screen needs it. */
     private static final class Loaded extends OpenedBook {
         String access, note = "", syncWarning = "";
@@ -160,7 +148,7 @@ public class ReadAlongActivity extends ThemedActivity {
     /** Written on the main thread. */
     private volatile LoadGeneration generation;
     private String requestedAccess = "";
-    private boolean restoringPosition, loadingBook;
+    private boolean loadingBook;
     private static final String STATE_TEXT_FOR = "text_for", STATE_TEXT = "text";
     /** The key of the book the system window is open for, and the text chosen in it; both also outlive the process. */
     private String textFor;
@@ -169,8 +157,6 @@ public class ReadAlongActivity extends ThemedActivity {
     private static final Set<String> ADDING = new HashSet<>();
     /** The screen that hears of an added text; null if there is none. */
     private static ReadAlongActivity screen;
-    /** The block of a heading the text is sent to, until the list is laid out there; -1: none. */
-    private int headingAsked = -1;
     private final AwaitedPlace awaited = new AwaitedPlace();
     private boolean night;
     private boolean destroyed;
@@ -184,37 +170,12 @@ public class ReadAlongActivity extends ThemedActivity {
     private LinearLayout overlay, navigation;
     private TextView cover;
     private Button wasHere;
-    private ListView list;
+    private TextFeed list;
     private WordCard card;
-    private final Tape tape = new Tape();
-
-    /** The sentence heard now (index in {@link Sentences}), -1 before the first word, in a gap of the map or without one. */
-    private int current = -1;
-    /** The sentence the text was last brought to: the current one, in a gap of the map the last before it. */
-    private int place = -1;
-    /** The text follows the voice until the owner scrolls it away. */
-    private boolean autoScroll = true;
     private final CardPause cardPause = new CardPause();
-    private boolean touching;
-    /** The anchor remains until release, even if Back has cancelled the selection. */
-    private Hit selectionAnchor, selection;
     private Object caughtBack;   // while the back gesture is for the card or the selection (Android 13)
-    private Words marked;
-    private int markedBlock = -1;
-    /** The word of the open card, for a second tap on it. */
-    private Words shown;
-    private int shownBlock = -1;
-    private int markedTop = KEEP;
-    /** The screen is turned or the window resized: this layout may leave the marked word under the card. */
-    private boolean resized;
     private long lastLogged = -1;
-    /** The word heard now: underlined in place, the line is not rebuilt for it. */
-    private final UnderlineSpan underline = new UnderlineSpan();
-    private int heardBlock = -1, heardStart, heardEnd;
-    /** The row the underline sits on. */
-    private TextView underlined;
     private int controlsState = -1;
-    private float fontSp;
     private int chapterBlock = KEEP;
     private TocEntry displayedChapter;
 
@@ -243,7 +204,7 @@ public class ReadAlongActivity extends ThemedActivity {
             String text = saved.getString(STATE_TEXT);
             chosenText = text == null ? null : Uri.parse(text);
         }
-        fontSp = SettingsActivity.readTextSize(this);
+        float fontSp = SettingsActivity.readTextSize(this);
         int pad = dp(20);
 
         title = new TextView(this);
@@ -273,98 +234,28 @@ public class ReadAlongActivity extends ThemedActivity {
         status.setOnClickListener(v -> { if (offered()) SpeechModelDialog.show(this); });
         status.setClickable(false);
 
-        list = new ListView(this) {
-            private final GestureDetector taps = new GestureDetector(ReadAlongActivity.this,
-                    new GestureDetector.SimpleOnGestureListener() {
-                        @Override public boolean onSingleTapUp(MotionEvent e) {
-                            Hit hit = find(e.getX(), e.getY());
-                            HeardBook.Gap gap = card.isOpen() ? null : gapAt(e);
-                            if (gap != null) jump(new long[]{gap.file(), gap.from()}, true);
-                            else if (hit != null) openCard(hit, false);
-                            else card.close();   // a tap past the words
-                            return false;
-                        }
-
-                        @Override public void onLongPress(MotionEvent e) { beginSelection(e); }
-                    });
-
-            @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-                super.onSizeChanged(w, h, oldW, oldH);   // forgets a position set before
-                if (card.isOpen()) {
-                    if (markedTop != KEEP) {
-                        setSelectionFromTop(markedBlock, markedTop - getListPaddingTop());
-                        markedTop = KEEP;
-                    }
-                    if (resized) afterLayoutForBook(() -> showMarked());
-                } else if (headingAsked >= 0) {   // the status line has come or gone in the same moment
-                    setSelectionFromTop(headingAsked, 0);
-                } else if (autoScroll && !restoringPosition) {
-                    postForBook(() -> follow(true));
-                }
-                resized = false;
+        list = new TextFeed(this, fontSp);
+        list.connect(new TextFeed.Outside() {
+            @Override public boolean ready() { return bookReady(); }
+            @Override public boolean cardOpen() { return card.isOpen(); }
+            @Override public Runnable forThisBook(Runnable scroll) { return ReadAlongActivity.this.forThisBook(scroll); }
+            @Override public boolean canTranslate(Words words, int block) { return ReadAlongActivity.this.canTranslate(words, block); }
+            @Override public void tapped(Words words, int block) {
+                if (words == null) card.close();   // a tap past the words
+                else openCard(words, block, false);
             }
-
-            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                super.onLayout(changed, l, t, r, b);
-                headingAsked = -1;
-            }
-
-            @Override public boolean dispatchTouchEvent(MotionEvent e) {
-                int action = e.getActionMasked();
-                touching = action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL;
-                if (selectionAnchor != null) {
-                    if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) extendSelection(e);
-                    if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) cancelSelection();
-                    if (!touching) {
-                        Hit chosen = selection;
-                        selectionAnchor = selection = null;
-                        taps.onTouchEvent(e);
-                        if (chosen != null) openCard(chosen, true);
-                        updateBack();
-                    }
-                    return true;
-                }
-                taps.onTouchEvent(e);
-                return super.dispatchTouchEvent(e);
-            }
-
-            private void beginSelection(MotionEvent e) {
-                Hit hit = find(e.getX(), e.getY());
-                if (!touching || hit == null || !canTranslate(hit)) return;
-                selectionAnchor = selection = hit;
-                updateBack();
-                if (!card.isOpen()) {
-                    cardPause.opened(wantedBeforeCard(), stopPlace());
-                }
-                pauseSound();
-                updateControls();
-                // End the list's own gesture before the finger starts to drag across words.
-                MotionEvent cancel = MotionEvent.obtain(e);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(cancel);
-                cancel.recycle();
-                smoothScrollBy(0, 0);
-                Ui.buzz(this);
-                overlay.setVisibility(View.GONE);
-                mark(hit.words, hit.block);
-            }
-        };
-        list.setDivider(null);
-        list.setClipToPadding(false);
-        list.setPadding(0, dp(8), 0, dp(24));
-        list.setSelector(android.R.color.transparent);
-        list.setAdapter(tape);
-        Ui.scrollbar(list, getColor(R.color.kit_text));
-        list.setOnScrollListener(new AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(AbsListView v, int state) {
-                // Only the finger: the scrolling of the app itself is a fling
-                if (state == SCROLL_STATE_TOUCH_SCROLL && !card.isOpen()) setAutoScroll(false);
-                scrolling = state != SCROLL_STATE_IDLE;
-            }
-            @Override public void onScroll(AbsListView v, int first, int visible, int total) {
+            @Override public boolean gapTapped(int block) { return ReadAlongActivity.this.gapTapped(block); }
+            @Override public void selecting() { selectionBegan(); }
+            @Override public void selectionStarted() { overlay.setVisibility(View.GONE); }
+            @Override public void selected(Words words, int block) { openCard(words, block, true); }
+            @Override public void selectionCancelled() { cardPause.forget(); }
+            @Override public void selectionEnded() { updateBack(); }
+            @Override public void followingChanged() { updateFollowOverlay(); }
+            @Override public void scrolled(int first) {
                 int audio = audioBlock();
-                if (audio < 0) updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), first));
+                if (audio < 0) updateChapter(Chapters.named(audio, list.following(), player.file(), player.ms(), first));
             }
+            @Override public void follow(boolean force) { ReadAlongActivity.this.follow(force); }
         });
 
         toCurrent = Ui.button(this, false);
@@ -504,7 +395,7 @@ public class ReadAlongActivity extends ThemedActivity {
                 int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
                 column.getLayoutParams().width = Math.min(room, dp(MAX_WIDTH));
                 int height = MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();   // the bars come later
-                if (room != lastRoom || height != lastHeight) resized = true;
+                if (room != lastRoom || height != lastHeight) list.resized();
                 lastRoom = room;
                 lastHeight = height;
                 // With the keyboard on the screen an own translation is typed in a card which has all the room
@@ -562,7 +453,7 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private void buildAnew() {
-        cancelSelection();
+        list.cancelSelection();
         card.close();   // so that the book goes on
         recreate();
     }
@@ -579,12 +470,7 @@ public class ReadAlongActivity extends ThemedActivity {
         showStartLanguage();   // chosen on its screen meanwhile
         Boolean chosen = chosenNight(this);   // changed in the settings while this screen was behind them
         redrawFor(chosen != null ? chosen : isNight(getResources().getConfiguration()));
-        float size = SettingsActivity.readTextSize(this);
-        if (size != fontSp) {
-            fontSp = size;
-            tape.notifyDataSetChanged();
-            if (autoScroll && !card.isOpen()) postForBook(() -> follow(true));
-        }
+        list.fontSize(SettingsActivity.readTextSize(this));
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] names, int[] results) {
@@ -600,15 +486,13 @@ public class ReadAlongActivity extends ThemedActivity {
         if (loaded != null && loaded.outdated && !loadingBook) open(Uri.parse(loaded.access));   // the last try failed
         else liveChanged();   // it may have grown behind a dark screen
         card.onStart();
-        current = -2;   // forces the sentence to be found anew and the text to be put in place
+        list.findSentenceAgain();
         main.removeCallbacks(ticker);
         main.post(ticker);
     }
 
     @Override protected void onStop() {
-        cancelSelection();
-        selectionAnchor = null;
-        touching = false;
+        list.stopTouch();
         started = false;
         maker.hide(liveListener);
         card.onStop();
@@ -641,11 +525,10 @@ public class ReadAlongActivity extends ThemedActivity {
         else super.onBackPressed();
     }
 
-    private boolean backIsOurs() { return selectionAnchor != null || card.isOpen(); }
+    private boolean backIsOurs() { return list.holdsSelection() || card.isOpen(); }
 
     private void back() {
-        if (selectionAnchor != null) cancelSelection();
-        else if (!card.onBack()) card.close();
+        if (!list.cancelSelection() && !card.onBack()) card.close();
     }
 
     /** After every change of the selection or the card: otherwise the system closes the app instead of the card. */
@@ -799,7 +682,7 @@ public class ReadAlongActivity extends ThemedActivity {
         boolean first = loaded == null && loadingBook;   // the book of the last time is not open yet
         requestedAccess = tree.toString();
         loadingBook = true;
-        restoringPosition = false;
+        list.leavingTextInPlace();
         LoadGeneration request = generation = new LoadGeneration(requestedAccess);
         showEmpty(loaded == null);
         showStatus(getString(R.string.book_loading));
@@ -828,7 +711,7 @@ public class ReadAlongActivity extends ThemedActivity {
                     boolean left = loaded != null && loaded.aloud != null && aloudPlaces.place() == null;   // reading aloud was turned off meanwhile
                     if (left) {
                         loaded = null;
-                        tape.notifyDataSetChanged();
+                        list.clearText();
                     }
                     if (loaded != null && maker.retired(loaded.sound())) dropSearch();   // nobody looks any more
                     requestedAccess = loaded == null ? lastBook() : loaded.access;
@@ -957,9 +840,7 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The book goes away: the card must not bring it back with its Continue. */
     private void closeCardForGood() {
-        cancelSelection();
-        selectionAnchor = null;
-        touching = false;
+        list.stopTouch();
         cardPause.forget();
         card.close();
         updateBack();
@@ -968,15 +849,13 @@ public class ReadAlongActivity extends ThemedActivity {
     private void show(Loaded l) {
         closeCardForGood();
         closeContents();
-        list.smoothScrollBy(0, 0);
-        markedTop = KEEP;
-        restoringPosition = true;
-        attach(null);
+        list.beginShow();
         if (l.key.equals(player.key())) dropSearch();
         if (l.aloud == null && loaded != null && loaded != l && loaded.key.equals(l.key)) {
             l.documents.text(TextChange.settled(loaded.documents.text(), l.documents.text(), loaded.textPrint == l.textPrint));
         }
         loaded = l;
+        list.useText(feedText(l.book, l.sentences, l.heardBook));
         awaited.forget();
         next = null;
         remake.forget();
@@ -1007,44 +886,20 @@ public class ReadAlongActivity extends ThemedActivity {
         }
         startLive();
         if (started) maker.show(liveListener);
-        marked = shown = null;
-        markedBlock = shownBlock = -1;
-        current = -2;
-        heardBlock = -1;
-        underlined = null;
-        autoScroll = true;
-        overlay.setVisibility(View.GONE);
-        tape.notifyDataSetChanged();
-        list.setSelectionFromTop(0, 0);
+        list.showFromStart(() -> overlay.setVisibility(View.GONE));
         updateControls();
         tick();
-        afterLayoutForBook(() -> {
-            restoringPosition = false;
-            // A list hidden while loading keeps the rows of the previous book: without a heard sentence start from the top
-            if (lastSentence() < 0) list.setSelectionFromTop(0, 0);
-            else if (autoScroll) follow(true);
-        });
+        list.restoreAfterShow(this::lastSentence);
     }
 
-    private void postForBook(Runnable scroll) {
-        LoadGeneration request = generation;
-        Loaded book = loaded;
-        list.post(() -> {
-            if (book != null && loaded == book && isCurrent(request)) scroll.run();
-        });
+    private static TextFeed.Text feedText(Book book, Sentences sentences, HeardBook heard) {
+        return new TextFeed.Text(book == null ? List.of() : book.blocks, sentences, i -> heard != null && heard.gapOf(i) != null);
     }
 
-    private void afterLayoutForBook(Runnable scroll) {
+    private Runnable forThisBook(Runnable scroll) {
         LoadGeneration request = generation;
         Loaded book = loaded;
-        list.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
-                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                v.removeOnLayoutChangeListener(this);
-                if (loaded == book && isCurrent(request)) postForBook(scroll);
-            }
-        });
-        list.requestLayout();
+        return () -> { if (book != null && loaded == book && isCurrent(request)) scroll.run(); };
     }
 
     private void showEmpty(boolean on) {
@@ -1232,7 +1087,6 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** Made on the worker, waits for a quiet moment. */
     private OpenedBook.Assembled next;
-    private boolean scrolling;
     private final RemakePace remake = new RemakePace();
     private final TextCover textCover = new TextCover();
     private final WayBack wayBack = new WayBack();
@@ -1257,7 +1111,7 @@ public class ReadAlongActivity extends ThemedActivity {
             replaceText(l, made);
         }
         if (next != null || !remake.due(cover.getVisibility() == View.VISIBLE,
-                () -> l.heardBook.ahead(player.file(), player.ms()) < RemakePace.USUAL_MS || gapOnScreen(l) || contentsDialog != null,
+                () -> l.heardBook.ahead(player.file(), player.ms()) < RemakePace.USUAL_MS || list.gapOnScreen() || contentsDialog != null,
                 android.os.SystemClock.elapsedRealtime())) return;
         remake.began();
         ASSEMBLER.execute(() -> {
@@ -1283,72 +1137,36 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** Nobody touches the text, reads a card over it or chooses a place in it. */
     private boolean calm() {
-        return !touching && !scrolling && !card.isOpen() && selectionAnchor == null && (contentsDialog == null || contentsDialog.calm())
-                && !restoringPosition && headingAsked < 0 && !list.isLayoutRequested();
+        return list.calm() && (contentsDialog == null || contentsDialog.calm());
     }
 
-    private boolean gapOnScreen(Loaded l) {
-        for (int i = list.getFirstVisiblePosition(); i <= list.getLastVisiblePosition() + 1; i++) {
-            if (l.heardBook.gapOf(i) != null) return true;
-        }
-        return false;
-    }
-
-    /** The numbers of the blocks change, what is on the screen stays where it is: all places go over by their time. */
     private void replaceText(Loaded l, OpenedBook.Assembled made) {
         HeardBook old = l.heardBook, text = made.text();
-        int first = list.getFirstVisiblePosition(), anchor = -1;
-        for (int i = 0; i < list.getChildCount(); i++) {
-            if (old.gapOf(first + i) != null) continue;
-            if (anchor < 0 || first + i == heardBlock) anchor = first + i;
-        }
-        if (anchor < 0) anchor = first;
-        View row = list.getChildAt(anchor - first);
-        int top = row == null ? 0 : row.getTop() - list.getListPaddingTop();
-        Position moved = text.move(old, new Position(anchor, 0));
-        int block = moved.block;
-        awaited.move(p -> text.move(old, p));
-        if (current >= 0) current = made.sentences().indexOf(text.move(old, l.sentences.start(current)));
-        if (place >= 0) place = made.sentences().indexOf(text.move(old, l.sentences.start(place)));
-        if (heardBlock >= 0) {
-            Position heard = text.move(old, new Position(heardBlock, heardStart));
-            heardBlock = heard.block;
-            heardEnd += heard.offset - heardStart;
-            heardStart = heard.offset;
-        }
-        attach(null);
-        l.put(made);
-        chapterBlock = KEEP;
-        if (row != null) top -= above(moved);
-        tape.notifyDataSetChanged();
-        list.setSelectionFromTop(block, top);
+        UnaryOperator<Position> move = p -> text.move(old, p);
+        awaited.move(move);
+        int block = list.replaceText(feedText(text.book, made.sentences(), text), move, () -> {
+            l.put(made);
+            chapterBlock = KEEP;
+        });
         if (contentsDialog != null) {
             int audio = audioBlock();
             contentsDialog.update(l.book.toc, audio >= 0 ? audio : block, entry -> text.entryAt(old.timeOf(entry)));
         }
     }
 
-    /** The height of the lines before this place in its block: what was a block of its own may go on from the one before it now. */
-    private int above(Position p) {
-        if (p.offset == 0) return 0;
-        TextView view = (TextView) tape.getView(p.block, null, list);
-        attach(null);   // this view is never shown
-        view.measure(View.MeasureSpec.makeMeasureSpec(list.getWidth() - list.getPaddingLeft() - list.getPaddingRight(), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        Layout lines = view.getLayout();
-        return lines == null ? 0 : lines.getLineTop(lines.getLineForOffset(Math.min(p.offset, view.length())));
-    }
-
-    private HeardBook.Gap gapAt(MotionEvent e) {
-        int row = list.pointToPosition((int) e.getX(), (int) e.getY());
-        return row < 0 || !bookReady() || loaded.heardBook == null ? null : loaded.heardBook.gapOf(row);
+    private boolean gapTapped(int block) {
+        if (!bookReady() || loaded.heardBook == null) return false;
+        HeardBook.Gap gap = loaded.heardBook.gapOf(block);
+        if (gap == null) return false;
+        jump(new long[]{gap.file(), gap.from()}, true);
+        return true;
     }
 
     /** While the text at the voice is not there, a word about it stands in its place, unless the reader is elsewhere in the text. */
     private void updateCover() {
         Loaded l = loaded;
         boolean shown = cover.getVisibility() == View.VISIBLE, on = false;
-        if (l != null && l.heard != null && bookReady() && autoScroll && !card.isOpen()) {
+        if (l != null && l.heard != null && bookReady() && list.following() && !card.isOpen()) {
             on = textCover.covers(recognition, shown, l.heardBook.ahead(player.file(), player.ms()), player.moves(), android.os.SystemClock.elapsedRealtime());
         }
         if (on) {
@@ -1366,19 +1184,19 @@ public class ReadAlongActivity extends ThemedActivity {
         cover.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on || l == null) return;
         Position goal = awaited();
-        if (goal != null) showHeading(goal.block);
-        else if (autoScroll && current >= 0) follow(true);
-        else if (autoScroll) follow(l.heardBook.place(player.file(), player.ms()), true);   // between two words
+        if (goal != null) list.showHeading(goal.block);
+        else if (list.following() && list.hasCurrentSentence()) follow(true);
+        else if (list.following()) list.follow(l.heardBook.place(player.file(), player.ms()), true);   // between two words
     }
 
     /** To {file, ms} in the text made of the sound, whether it is there yet or not. */
     private void jump(long[] at, boolean play) {
         if (at == null || !bookReady() || loaded.heardBook == null) return;
         long[] from = {player.file(), player.ms()};
-        list.smoothScrollBy(0, 0);
+        list.stopScroll();
         Position goal = loaded.heardBook.place((int) at[0], at[1]);
         seekTo(at, play, goal);
-        showHeading(goal.block);
+        list.showHeading(goal.block);
         wayBack.jumped(from, at, android.os.SystemClock.elapsedRealtime());
         updateWasHere();
     }
@@ -1387,14 +1205,14 @@ public class ReadAlongActivity extends ThemedActivity {
         long[] at = wayBack.take();
         updateWasHere();
         if (at == null || !bookReady() || loaded.heardBook == null) return;
-        list.smoothScrollBy(0, 0);
+        list.stopScroll();
         seekTo(at, false, null);
-        if (current >= 0) follow(true);
-        else follow(loaded.heardBook.place((int) at[0], at[1]), true);
+        if (list.hasCurrentSentence()) follow(true);
+        else list.follow(loaded.heardBook.place((int) at[0], at[1]), true);
     }
 
     private void updateWasHere() {
-        int v = wayBack.offered(android.os.SystemClock.elapsedRealtime()) && autoScroll && !card.isOpen() ? View.VISIBLE : View.GONE;
+        int v = wayBack.offered(android.os.SystemClock.elapsedRealtime()) && list.following() && !card.isOpen() ? View.VISIBLE : View.GONE;
         if (v != wasHere.getVisibility()) wasHere.setVisibility(v);
     }
 
@@ -1463,7 +1281,7 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!bookReady() || l.book == null || l.book.toc.isEmpty() && !l.added) return;
         closeContents();
         int audio = audioBlock();
-        int block = Chapters.named(audio, autoScroll, player.file(), player.ms(), list.getFirstVisiblePosition());
+        int block = Chapters.named(audio, list.following(), player.file(), player.ms(), list.getFirstVisiblePosition());
         contentsDialog = TocDialog.show(this, l.book.toc, block,
                 chapter -> l.heardBook != null ? Chapters.clock(l.map, l.heardBook.timeOf(chapter))
                         : Chapters.startClock(l.map, l.live, l.book.toc, chapter),
@@ -1480,9 +1298,9 @@ public class ReadAlongActivity extends ThemedActivity {
                     // The card paused the voice: it plays on only after the jump, not for a moment at the old place
                     boolean resume = cardPause.resumes();
                     cardPause.forget();   // the jump decides where the voice is
-                    autoScroll = false;   // or the new size would scroll after the voice over the place of the jump
+                    list.setFollowing(false);   // or the new size would scroll after the voice over the place of the jump
                     card.close();
-                    afterLayoutForBook(() -> {   // after the text has got its full height back
+                    list.afterLayoutForBook(() -> {   // after the text has got its full height back
                         jump.run();
                         if (resume) {
                             if (maker.finding()) search.playInAnyCase();
@@ -1614,9 +1432,9 @@ public class ReadAlongActivity extends ThemedActivity {
 
     /** The heading goes to the top; the player, playing or paused, to the start of the chapter or of the nearest one that is heard. */
     private void goToChapter(TocEntry chapter) {
-        list.smoothScrollBy(0, 0);   // a scroll still going on would carry the text past the heading
+        list.stopScroll();   // a scroll still going on would carry the text past the heading
         voiceTo(chapter, new ArrayList<>(), maker.finding() && search.plays() && !search.moved());   // paused only for the search
-        showHeading(chapter.block);
+        list.showHeading(chapter.block);
     }
 
     /** searched: the chapters looked for in the sound since this one was chosen. */
@@ -1649,13 +1467,8 @@ public class ReadAlongActivity extends ThemedActivity {
             Toast.makeText(this, getString(R.string.no_sound_from, goal.chapter().title), Toast.LENGTH_LONG).show();
             return;
         }
-        if (!card.isOpen() && awaited() != null) showHeading(chosen.block);
-        postForBook(() -> follow(false));   // moves the text only if the voice starts far below the heading
-    }
-
-    private void showHeading(int block) {
-        headingAsked = block;
-        list.setSelectionFromTop(block, 0);
+        if (!card.isOpen() && awaited() != null) list.showHeading(chosen.block);
+        list.postForBook(() -> follow(false));   // moves the text only if the voice starts far below the heading
     }
 
     // ---------------------------------------------------------------- playing
@@ -1671,7 +1484,7 @@ public class ReadAlongActivity extends ThemedActivity {
     private void moveAloud(Position to) {
         aloudPlaces.move(to);
         if (loaded.reader != null) loaded.reader.move(to);
-        autoScroll = false;   // the tick finds the new sentence without scrolling to it
+        list.setFollowing(false);   // the tick finds the new sentence without scrolling to it
         tick();
         setAutoScroll(true);
     }
@@ -1755,54 +1568,11 @@ public class ReadAlongActivity extends ThemedActivity {
         if (!bookReady() || !voice().synced() || loaded.sentences == null) return;
         Position p = voice().word(), lit = voice().marked(p);
         int s = lit == null ? -1 : loaded.sentences.indexOf(lit);
-        hear(p);
+        list.hear(p);
         int audio = audioBlock();
-        updateChapter(Chapters.named(audio, autoScroll, player.file(), player.ms(), list.getFirstVisiblePosition()));
-        // A jump from one gap of the map into another changes only the place
+        updateChapter(Chapters.named(audio, list.following(), player.file(), player.ms(), list.getFirstVisiblePosition()));
         int now = s >= 0 ? s : lastSentence();
-        boolean check = awaited.arrived();
-        if (s == current && now == place) {
-            if (check && autoScroll && !card.isOpen()) follow(false);
-            return;
-        }
-        boolean first = current == -2;
-        current = s;
-        place = now;
-        Log.d(TAG, "file=" + player.file() + " ms=" + player.ms() + " word=" + p + " sentence=" + s);
-        tape.notifyDataSetChanged();
-        if (autoScroll && !card.isOpen()) follow(first);
-    }
-
-    /**
-     * The word heard now gets the underline. A word the map does not have is never "heard": the last one stays underlined
-     * until the next one with a time, so nothing blinks. Only a long gap of the map (null) takes the underline away.
-     */
-    private void hear(Position p) {
-        if (p == null) {
-            if (heardBlock >= 0) {
-                heardBlock = -1;
-                attach(null);
-            }
-            return;
-        }
-        if (p.block < 0 || p.block >= loaded.book.blocks.size()) return;
-        Words w = Words.heard(loaded.book.blocks.get(p.block).text, p.offset);
-        if (w == null || p.block == heardBlock && w.start == heardStart) return;
-        heardBlock = p.block;
-        heardStart = w.start;
-        heardEnd = w.end;
-        int i = heardBlock - list.getFirstVisiblePosition();
-        attach(i >= 0 && i < list.getChildCount() && list.getChildAt(i) instanceof TextView t ? t : null);
-    }
-
-    /** Moves the underline onto the row (null: nowhere on the screen, it is put on when the row appears). */
-    private void attach(TextView row) {
-        if (underlined != null && underlined.getText() instanceof Spannable old) old.removeSpan(underline);
-        underlined = null;
-        if (row != null && heardBlock >= 0 && row.getText() instanceof Spannable now && heardEnd <= now.length()) {
-            now.setSpan(underline, heardStart, heardEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            underlined = row;
-        }
+        list.highlight(s, now, awaited.arrived(), () -> Log.d(TAG, "file=" + player.file() + " ms=" + player.ms() + " word=" + p + " sentence=" + s));
     }
 
     /** The headset's and the buttons' skip over sentences. */
@@ -1841,43 +1611,27 @@ public class ReadAlongActivity extends ThemedActivity {
     /** From the first sentence that begins on the screen. */
     private void playFromHere() {
         if (!canSeek()) return;
-        int block = list.getFirstVisiblePosition();
-        View row = list.getChildAt(0);
-        int offset = 0;
-        boolean cut = false;
-        if (row instanceof TextView text && text.getLayout() != null) {
-            int y = list.getListPaddingTop() - row.getTop() - text.getTotalPaddingTop();
-            if (y > 0) {
-                cut = true;
-                offset = text.getLayout().getLineStart(text.getLayout().getLineForVertical(y));
-            }
-        }
-        Sentences sentences = loaded.sentences;
-        Position at = new Position(block, offset);
-        int s = Math.max(0, sentences.indexOf(at));
-        if (cut && sentences.start(s).compareTo(at) < 0 && s + 1 < sentences.size()) s++;
-        // Nothing begins in this block (an empty one): the sentence found is above the screen, the next one is the first on it
-        if (!cut && sentences.start(s).block < block && s + 1 < sentences.size()) s++;
+        Position start = list.firstSentenceOnScreen();
         if (loaded.aloud != null) {
-            moveAloud(sentences.start(s));
+            moveAloud(start);
             follow(true);
             if (!soundWanted()) playSound();
             return;
         }
         if (loaded.heardBook != null) {
-            jump(loaded.heardBook.timeOf(sentences.start(s)), true);
+            jump(loaded.heardBook.timeOf(start), true);
             return;
         }
-        long[] t = loaded.map.timeOf(sentences.start(s));
-        if (t == null && loaded.live != null && speech.installed() && !loaded.map.knows(sentences.start(s))) {
-            findInSound(sentences.start(s), true);
+        long[] t = loaded.map.timeOf(start);
+        if (t == null && loaded.live != null && speech.installed() && !loaded.map.knows(start)) {
+            findInSound(start, true);
             return;
         }
         // The model was deleted; with all of the sound listened to it would find nothing more
-        if (t == null && offered() && !loaded.map.knows(sentences.start(s)) && loaded.live.missing(0, 0) != null) SpeechModelDialog.show(this);
+        if (t == null && offered() && !loaded.map.knows(start) && loaded.live.missing(0, 0) != null) SpeechModelDialog.show(this);
         if (t == null) return;
         stopFinding(false);
-        seekTo(t, true, sentences.start(s));
+        seekTo(t, true, start);
         follow(true);
     }
 
@@ -1886,16 +1640,20 @@ public class ReadAlongActivity extends ThemedActivity {
         player.seek((int) at[0], at[1]);
         awaited.send(goal, player.jumps());
         if (play && !player.wanted()) player.play();
-        autoScroll = false;   // the tick finds the new sentence without scrolling to it
+        list.setFollowing(false);   // the tick finds the new sentence without scrolling to it
         tick();
         setAutoScroll(true);
         updateControls();
     }
 
     private void setAutoScroll(boolean on) {
-        autoScroll = on;
+        list.setFollowing(on);
+        updateFollowOverlay();
+    }
+
+    private void updateFollowOverlay() {
         boolean sync = canSeek();
-        overlay.setVisibility(!on && sync && !card.isOpen() ? View.VISIBLE : View.GONE);
+        overlay.setVisibility(!list.following() && sync && !card.isOpen() ? View.VISIBLE : View.GONE);
     }
 
     // ---------------------------------------------------------------- the text
@@ -1921,154 +1679,43 @@ public class ReadAlongActivity extends ThemedActivity {
             HeardBook.Gap gap = loaded.heardBook.gapAt(player.file(), player.ms());
             if (gap != null) return gap.block();
         }
-        if (heardBlock >= 0) return heardBlock;
-        int s = lastSentence();
-        return s < 0 ? -1 : loaded.sentences.start(s).block;
+        return list.heardOr(() -> {
+            int s = lastSentence();
+            return s < 0 ? -1 : loaded.sentences.start(s).block;
+        });
     }
 
     /** Keeps the current sentence in the upper part of the text; moves it only when it has left that part (or {@code force}). */
     private void follow(boolean force) {
-        if (restoringPosition || touching || card.isOpen() || !bookReady() || loaded.sentences == null
-                || list.getHeight() == 0) return;
+        if (!list.canFollow()) return;
         Position start = awaited();
-        if (start == null) {
-            int s = current >= 0 ? current : lastSentence();
-            if (s < 0) return;
-            start = loaded.sentences.start(s);
-        }
-        follow(start, force);
-    }
-
-    private void follow(Position start, boolean force) {
-        int first = list.getFirstVisiblePosition(), last = list.getLastVisiblePosition();
-        View row = start.block >= first && start.block <= last ? list.getChildAt(start.block - first) : null;
-        if (row instanceof TextView text && text.getLayout() != null) {
-            place(text, start.offset, force);
-        } else {
-            list.setSelectionFromTop(start.block, list.getHeight() / 5);
-            afterLayoutForBook(() -> {
-                int f = list.getFirstVisiblePosition();
-                View r = list.getChildAt(start.block - f);
-                if (r instanceof TextView t && t.getLayout() != null) place(t, start.offset, true);
-            });
-        }
-    }
-
-    private void place(TextView text, int offset, boolean force) {
-        if (touching || card.isOpen()) return;
-        Layout l = text.getLayout();
-        int line = l.getLineForOffset(Math.min(offset, text.length()));
-        int inRow = text.getTotalPaddingTop() + l.getLineTop(line);
-        int top = text.getTop() + inRow;
-        int h = list.getHeight();
-        boolean inZone = top >= 0 && top <= h * 0.4;
-        int goal = h / 5;
-        if (force ? Math.abs(top - goal) < dp(4) : inZone) return;
-        // A smooth scroll moves less than a screen per frame and drops the rest: with a slow frame a longer one ends short
-        if (Math.abs(top - goal) < h - list.getPaddingTop() - list.getPaddingBottom()) {
-            list.smoothScrollBy(top - goal, 300);
-        } else {
-            list.smoothScrollBy(0, 0);   // a scroll still going on would carry the text past the place
-            list.setSelectionFromTop(list.getPositionForView(text), goal - inRow - list.getPaddingTop());
-        }
-    }
-
-    private final class Hit {
-        final Words words;
-        final int block;
-        Hit(Words words, int block) {
-            this.words = words;
-            this.block = block;
-        }
-    }
-
-    /** The word nearest to this place of the list, null if none is in reach. */
-    private Hit find(float x, float y) {
-        return find(x, y, false);
-    }
-
-    private Hit find(float x, float y, boolean dragging) {
-        if (!bookReady() || restoringPosition) return null;
-        Hit best = null;
-        double nearest = dragging ? Double.POSITIVE_INFINITY : 1;   // a drag can go past the text
-        double nearestY = Double.POSITIVE_INFINITY;
-        int first = list.getFirstVisiblePosition();
-        for (int i = 0; i < list.getChildCount(); i++) {
-            if (!(list.getChildAt(i) instanceof TextView text)) continue;
-            Layout l = text.getLayout();
-            if (l == null) continue;
-            String s = text.getText().toString();
-            float left = x - text.getTotalPaddingLeft();
-            float top = y - text.getTop() - text.getTotalPaddingTop();
-            for (int line = 0; line < l.getLineCount(); line++) {
-                // A drag first chooses the line. Its bottom belongs to the next line, just as in Layout.
-                double dy = outside(dragging ? (float) Math.floor(top) : top, l.getLineTop(line),
-                        l.getLineBottom(line) - (dragging ? 1 : 0)) / dp(REACH_Y);
-                if (dy > (dragging ? nearestY : nearest)) continue;
-                int from = l.getLineStart(line), to = l.getLineEnd(line);
-                for (Words w = Words.next(s, from); w != null && w.start < to; w = Words.next(s, w.end)) {
-                    float a = w.start <= from ? 0 : l.getPrimaryHorizontal(w.start);
-                    float b = w.end >= to ? l.getLineRight(line) : l.getPrimaryHorizontal(w.end);
-                    double dx = outside(left, a, b) / dp(REACH_X);
-                    double d = dragging ? dx : Math.hypot(dx, dy);
-                    if ((!dragging || dy == nearestY) && (d > nearest || best != null && d == nearest)) continue;
-                    nearestY = dy;
-                    nearest = d;
-                    best = new Hit(w, first + i);
-                }
-            }
-        }
-        return best;
-    }
-
-    private static double outside(float v, float from, float to) { return Math.max(0, Math.max(from - v, v - to)); }
-
-    private void extendSelection(MotionEvent e) {
-        if (selection == null) return;   // cancelled by Back
-        Hit hit = find(e.getX(), e.getY(), true);
-        if (hit == null) return;
-        Hit anchor = selectionAnchor;
-        String text = loaded.book.blocks.get(anchor.block).text;
-        Words range = loaded.sentences.selection(text, anchor.block, anchor.words, new Position(hit.block, hit.words.start));
-        if (range.start == selection.words.start && range.end == selection.words.end) return;
-        selection = new Hit(range, anchor.block);
-        mark(range, anchor.block);
-    }
-
-    private void cancelSelection() {
-        if (selection == null) return;
-        selection = null;
-        if (card.isOpen()) mark(shown, shownBlock);
-        else {
-            cardPause.forget();
-            mark(null, -1);
-            setAutoScroll(autoScroll);
-        }
-    }
-
-    private void mark(Words words, int block) {
-        marked = words;
-        markedBlock = block;
-        tape.notifyDataSetChanged();
+        if (start == null) start = list.sentenceToFollow(this::lastSentence);
+        if (start != null) list.follow(start, force);
     }
 
     // ---------------------------------------------------------------- the card
 
-    private boolean canTranslate(Hit hit) {
-        if (loaded != null && loaded.heardBook != null && loaded.heardBook.gapOf(hit.block) != null) return false;
-        // The dictionary is English: a book in another language is only text, and a tap must not stop the book
-        String lang = loaded == null || loaded.book == null || loaded.book.lang == null ? "" : loaded.book.lang;
-        return Words.canTranslate(lang, hit.words.word());
+    private void selectionBegan() {
+        updateBack();
+        if (!card.isOpen()) cardPause.opened(wantedBeforeCard(), stopPlace());
+        pauseSound();
+        updateControls();
     }
 
-    private void openCard(Hit hit, boolean selected) {
-        if (!canTranslate(hit)) {
+    private boolean canTranslate(Words words, int block) {
+        if (loaded != null && loaded.heardBook != null && loaded.heardBook.gapOf(block) != null) return false;
+        // The dictionary is English: a book in another language is only text, and a tap must not stop the book
+        String lang = loaded == null || loaded.book == null || loaded.book.lang == null ? "" : loaded.book.lang;
+        return Words.canTranslate(lang, words.word());
+    }
+
+    private void openCard(Words words, int block, boolean selected) {
+        if (!canTranslate(words, block)) {
             card.close();
             return;
         }
         // The same word once more: as Continue
-        if (!selected && card.isOpen() && shown != null && shownBlock == hit.block
-                && shown.start == hit.words.start && shown.end == hit.words.end) {
+        if (!selected && card.isOpen() && list.isShown(words, block)) {
             card.close();
             return;
         }
@@ -2078,62 +1725,23 @@ public class ReadAlongActivity extends ThemedActivity {
             updateControls();
         }
         if (!selected) Ui.buzz(list);
-        mark(hit.words, hit.block);
-        bringInSight(hit);   // after mark(): a change of the adapter puts back the place the list had before
-        shown = hit.words;
-        shownBlock = hit.block;
+        list.showMark(words, block, navigation.getHeight() - dp(WordCard.TRANSLATION_BAR_HEIGHT));
         controls().setVisibility(View.INVISIBLE);
         navigation.setVisibility(View.GONE);
         overlay.setVisibility(View.GONE);
-        card.open(hit.words, loaded.title);
+        card.open(words, loaded.title);
         updateBack();
     }
 
     private View controls() { return (View) ((ViewGroup) play.getParent()); }
 
-    /** The selected words must stay in sight when the card takes half of the screen. */
-    private void bringInSight(Hit hit) {
-        View row = list.getChildAt(hit.block - list.getFirstVisiblePosition());
-        if (!(row instanceof TextView text) || text.getLayout() == null) return;
-        Layout l = text.getLayout();
-        int firstLine = l.getLineForOffset(Math.min(hit.words.start, text.length()));
-        int lastLine = l.getLineForOffset(Math.min(hit.words.end - 1, text.length()));
-        int textTop = text.getTop() + text.getTotalPaddingTop();
-        int top = textTop + l.getLineTop(firstLine), bottom = textTop + l.getLineBottom(lastLine);
-        if (card.isOpen()) {
-            // Keep the start in sight if the selection is taller than the text area.
-            int by = top < 0 ? top : Math.min(Math.max(0, bottom - list.getHeight()), top);
-            // Not scrollListBy: it goes no further than one height of the list, which is small after a turn of the screen
-            if (by != 0) list.setSelectionFromTop(hit.block, text.getTop() - by - list.getListPaddingTop());
-        } else {
-            int height = (list.getHeight() + navigation.getHeight() - dp(WordCard.TRANSLATION_BAR_HEIGHT)) / 2;
-            int need = bottom + text.getLineHeight() - height;
-            markedTop = top < 0 || need > 0 ? text.getTop() - Math.min(Math.max(0, need), top) : KEEP;
-        }
-    }
-
-    /** After the screen is turned: the word of the open card back into sight. */
-    private void showMarked() {
-        if (!card.isOpen() || shown == null) return;
-        Hit hit = new Hit(shown, shownBlock);
-        if (list.getChildAt(shownBlock - list.getFirstVisiblePosition()) != null) bringInSight(hit);
-        else {
-            list.setSelection(shownBlock);
-            afterLayoutForBook(() -> { if (card.isOpen() && shown == hit.words) bringInSight(hit); });
-        }
-    }
-
     private void cardClosed() {
         updateBack();
-        marked = null;
-        markedBlock = -1;
-        shown = null;
-        shownBlock = -1;
-        markedTop = KEEP;
-        controls().setVisibility(View.VISIBLE);
-        navigation.setVisibility(View.VISIBLE);
-        tape.notifyDataSetChanged();
-        setAutoScroll(autoScroll);
+        list.clearCardMark(() -> {
+            controls().setVisibility(View.VISIBLE);
+            navigation.setVisibility(View.VISIBLE);
+        });
+        updateFollowOverlay();
         CardPause.Stop stop = cardPause.takeStop();
         if (maker.finding()) search.cardClosed(cardPause.resumes());
         else {
@@ -2177,54 +1785,4 @@ public class ReadAlongActivity extends ThemedActivity {
     }
 
     private int dp(int n) { return Ui.dp(this, n); }
-
-    /** A block of the book per row; the sentence that is heard is highlighted. */
-    private final class Tape extends BaseAdapter {
-        @Override public int getCount() { return loaded == null || loaded.book == null ? 0 : loaded.book.blocks.size(); }
-        @Override public Object getItem(int i) { return loaded.book.blocks.get(i); }
-        @Override public long getItemId(int i) { return i; }
-        @Override public boolean isEnabled(int i) { return false; }
-
-        @Override public View getView(int i, View old, ViewGroup parent) {
-            TextView view = (TextView) old;
-            if (view == null) {
-                view = new TextView(ReadAlongActivity.this);
-                view.setLineSpacing(dp(4), 1f);
-            }
-            boolean gap = loaded.heardBook != null && loaded.heardBook.gapOf(i) != null;
-            view.setTextColor(getColor(gap ? R.color.kit_accent : R.color.kit_text));
-            Block block = loaded.book.blocks.get(i);
-            boolean heading = block.kind == Block.HEADING, subtitle = block.kind == Block.SUBTITLE;
-            // Keep the old pixel ratios for headings, including on devices with nonlinear font scaling.
-            float fontPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSp, getResources().getDisplayMetrics());
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, heading ? fontPx * 26f / 18 : subtitle ? fontPx * 21f / 18 : fontPx);
-            int style = heading || subtitle ? Typeface.BOLD
-                    : block.kind == Block.EPIGRAPH || block.kind == Block.CITE ? Typeface.ITALIC : Typeface.NORMAL;
-            view.setTypeface(Typeface.DEFAULT, style);
-            view.setPadding(dp(20), dp(gap ? 16 : heading ? 20 : 6), dp(20), dp(gap ? 16 : heading ? 10 : 6));
-            if (view == underlined) underlined = null;   // its text is replaced, the span goes with it
-            view.setText(spans(i, block.text), TextView.BufferType.SPANNABLE);
-            if (i == heardBlock) attach(view);
-            return view;
-        }
-
-        private CharSequence spans(int row, String text) {
-            boolean sentence = current >= 0 && loaded.sentences != null && loaded.sentences.start(current).block == row;
-            boolean word = marked != null && markedBlock == row && marked.end <= text.length();
-            if (!sentence && !word) return text;
-            SpannableString s = new SpannableString(text);
-            if (sentence) {
-                int a = loaded.sentences.start(current).offset, b = Math.min(loaded.sentences.end(current).offset, text.length());
-                if (a < b) s.setSpan(new BackgroundColorSpan(getColor(R.color.kit_selected)), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            if (word) {
-                // An active selection uses the selected color, with a stronger mark over the audio highlight.
-                boolean overlaps = sentence && marked.start < loaded.sentences.end(current).offset
-                        && marked.end > loaded.sentences.start(current).offset;
-                int color = selection != null && !overlaps ? R.color.kit_selected : R.color.read_mark;
-                s.setSpan(new BackgroundColorSpan(getColor(color)), marked.start, marked.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            return s;
-        }
-    }
 }
