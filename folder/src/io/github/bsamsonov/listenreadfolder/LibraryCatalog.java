@@ -51,12 +51,21 @@ public final class LibraryCatalog {
 
     /** Under the title: author and folder; the folder goes first where it tells books apart, as the end of the line may be cut. */
     public static String details(Entry book, Repeated repeated, BookList.Sort sort) {
-        String folder = !repeated.folders.contains(book.folder) ? book.folder
-                : book.folder + " · " + book.identity.authority + "/" + book.identity.documentId;
+        String folder = !repeated.folders.contains(book.folder) ? book.folder : path(book);
         if (folder.equals(book.title)) folder = "";
         boolean folderFirst = sort == BookList.Sort.FOLDER || repeated.titles.contains(book.title);
         String first = folderFirst ? folder : book.author, second = folderFirst ? book.author : folder;
         return first.isEmpty() ? second : second.isEmpty() ? first : first + " · " + second;
+    }
+
+    /** Where the book is, for one of several folders of one name. Only the ids of the phone's own files hold a path: "primary:Books/Emma". */
+    private static String path(Entry book) {
+        String id = book.identity.documentId;
+        int volume = id.indexOf(':');
+        if (!book.identity.authority.equals("com.android.externalstorage.documents") || volume < 0)
+            return book.folder + " · " + book.identity.authority + "/" + id;
+        String path = id.substring(volume + 1);
+        return id.startsWith("primary:") ? path : id.substring(0, volume) + "/" + path;
     }
 
     /**

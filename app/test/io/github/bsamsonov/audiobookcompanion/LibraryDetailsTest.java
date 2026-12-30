@@ -26,6 +26,22 @@ final class LibraryDetailsTest {
         check(List.of(emma, third), third, "shelf · provider/5 · Austen", "shelf · provider/5 · Austen");
         // One folder found twice is one book
         check(List.of(emma, book("1", "shelf", "Emma", "Austen")), emma, "Austen · shelf", "shelf · Austen");
+
+        // In the memory of the phone the path is told as people see it, in the place of the name it ends with
+        var sound = stored("primary:Books/Emma", "Emma", "Emma", "Austen");
+        var text = stored("primary:Books/Emma.epub", "Emma", "Emma: A Novel", "Austen");
+        check(List.of(sound, text), sound, "Austen · Books/Emma", "Books/Emma · Austen");
+        check(List.of(sound, text), text, "Austen · Books/Emma.epub", "Books/Emma.epub · Austen");
+        check(List.of(sound, plain), sound, "Austen", "Austen");   // the only one of the name: as before
+        // The same path on a card is another book
+        var card = stored("1A2B-3C4D:Books/Emma", "Emma", "Emma", "Austen");
+        check(List.of(sound, card), sound, "Books/Emma · Austen", "Books/Emma · Austen");
+        check(List.of(sound, card), card, "1A2B-3C4D/Books/Emma · Austen", "1A2B-3C4D/Books/Emma · Austen");
+        // Right in the memory of the phone, and an id without a path
+        var top = stored("primary:Emma", "Emma", "Emma: A Novel", "Austen");
+        check(List.of(top, sound), top, "Austen · Emma", "Emma · Austen");
+        var odd = stored("42", "Emma", "Emma: A Novel", "Austen");
+        check(List.of(odd, sound), odd, "Austen · Emma · com.android.externalstorage.documents/42", "Emma · com.android.externalstorage.documents/42 · Austen");
         System.out.println("LibraryDetailsTest: ok");
     }
 
@@ -33,6 +49,10 @@ final class LibraryDetailsTest {
         var repeated = LibraryCatalog.Repeated.of(books);
         eq(usual, LibraryCatalog.details(book, repeated, BookList.Sort.TITLE));
         eq(byFolder, LibraryCatalog.details(book, repeated, BookList.Sort.FOLDER));
+    }
+
+    private static LibraryCatalog.Entry stored(String id, String folder, String title, String author) {
+        return new LibraryCatalog.Entry(new LibraryCatalog.Identity("com.android.externalstorage.documents", id), id, id, folder, title, author, 0, 0);
     }
 
     private static LibraryCatalog.Entry book(String id, String folder, String title, String author) {
