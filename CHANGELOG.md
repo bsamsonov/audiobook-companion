@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.2 (2026-12-30)
 
 - The two boxes of the filter in **Books** are square on every phone. On Samsung they were round, as if only one of them could be chosen.
 - **Books**: when two books have a folder or a file of the same name, the line under the title tells where each of them is, "Books/Emma", and not a long address of the system.
