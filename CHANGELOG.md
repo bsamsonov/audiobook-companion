@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 (unreleased)
+
+- A translation that has come from ChatGPT is marked on the word card, "Added from ChatGPT", and **Undo** beside it takes it back with
+  one tap. If the word had your own translation already, it is shown under the field with the new one.
+
 ## 0.15.0 (2026-12-30)
 
 - **Translations copied in ChatGPT can come back to the card.** Tap ChatGPT, copy the short translation and return to the card.
