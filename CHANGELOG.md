@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.0 (unreleased)
+## 0.15.0 (2026-12-30)
 
 - **Translations copied in ChatGPT can come back to the card.** Tap ChatGPT, copy the short translation and return to the card.
   If the word already has your own translation, Done or Cancel decides. You can turn this off in Settings.
