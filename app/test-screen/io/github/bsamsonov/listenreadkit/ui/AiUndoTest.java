@@ -127,6 +127,23 @@ public class AiUndoTest {
         assertEquals(ANSWER, stored("cobalt"));
     }
 
+    /** The rows are drawn anew with the same translation when it could not be deleted. */
+    @Test public void afterAnkiAFailedDeleteDoesNotBringUndoBack() throws IOException {
+        cobalt();
+        answer(ANSWER);
+        card.press("To Anki");
+        card.settleSaver();
+        Files.write(WordCard.ownFile(card.activity).toPath(), "another format\n".getBytes(StandardCharsets.UTF_8));
+        card.press("Edit translation");
+        card.press("Delete");
+        card.press("Delete");
+        card.idle();
+        card.settleWorker();
+        assertEquals(List.of(ANSWER, COBALT, COLOR), card.senseRows());
+        assertTrue(card.shows(OWN));
+        assertFalse(card.shows("Undo"));
+    }
+
     @Test public void aCardOpenedAgainHasItAsAnOwnTranslation() {
         cobalt();
         answer(ANSWER);
