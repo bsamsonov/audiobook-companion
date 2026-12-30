@@ -240,6 +240,11 @@ final class TestCard {
         return field.getText().toString();
     }
 
+    /** Done on the keyboard, not the button of the card. */
+    void pressKeyboardDone() {
+        findField().onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+    }
+
     void type(String text) {
         EditText field = findField();
         if (field == null) throw new AssertionError("own translation field is not open");

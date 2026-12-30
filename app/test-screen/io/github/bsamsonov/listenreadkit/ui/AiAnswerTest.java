@@ -139,6 +139,15 @@ public class AiAnswerTest {
         assertEquals("another word", FORMER, stored("cobalt"));
     }
 
+    @Test public void doneOnTheKeyboardTakesTheOfferedTranslation() throws IOException {
+        offer();
+        card.pressKeyboardDone();
+        card.settleWorker();
+        assertFalse(card.fieldOpen());
+        assertEquals(List.of(ANSWER), card.chosen());
+        assertEquals(ANSWER, stored("cobalt"));
+    }
+
     @Test public void offeredTranslationTheReaderHasChangedIsKeptOnLeaving() throws IOException {
         offer();
         card.type("совсем синий");
