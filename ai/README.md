@@ -17,6 +17,7 @@ When the clipboard is looked at. All of this must be true at the moment the wind
 
 - the reader has tapped ChatGPT on this card, and ChatGPT or a browser has opened;
 - the card has not been closed or opened with another word since;
+- the card has not taken an answer since: one tap, one translation;
 - the setting was on at the tap and is on now.
 
 First only the description of the clip is read: it must be text, copied after the tap and not marked as sensitive. Only then the text
@@ -57,4 +58,4 @@ CopiedAnswer.attach(card);
 In its privacy text: that after a tap on ChatGPT the app looks at the clipboard when the reader comes back to the same card, that the text
 goes nowhere else, and that Settings, "Translation copied in ChatGPT", turns this off.
 
-Tests: `ai/test` for the choice of the text, `CopiedAnswerTest` and `AiAnswerTest` in `app/test-screen` for the rest.
+Tests: `ai/test` for the choice of the text, `CopiedAnswerTest`, `AiSettingsTest` and `AiAnswerTest` in `app/test-screen` for the rest.

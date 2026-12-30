@@ -234,10 +234,12 @@ if [ "${1:-}" = "test" ]; then
     mkdir -p build/test-ahead
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath build/test-heard:build/test-sound -d build/test-ahead \
         $(find ../ahead/src -name '*.java')
-    # The clipboard module sees Android, the compiled kit and its own resources.
-    mkdir -p build/test-ai
+    # The clipboard module sees Android, the compiled kit and its own resources, not those of the app.
+    mkdir -p build/test-ai/gen
+    echo '<manifest package="io.github.bsamsonov.listenreadai"/>' > build/test-ai/AndroidManifest.xml
+    "$BT/aapt2" link -o build/test-ai/r.apk -I "$PLATFORM" --manifest build/test-ai/AndroidManifest.xml --java build/test-ai/gen build/test/ai-res.zip
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/android/classes" -d build/test-ai \
-        build/test/gen/io/github/bsamsonov/listenreadai/R.java $(find ../ai/src -name '*.java')
+        $(find build/test-ai/gen ../ai/src -name '*.java')
     javac --release 17 -Xlint:-options -encoding UTF-8 -classpath "$PLATFORM:../kit/build/test:$SHERPA_JAR" -d build/test \
         "${java_sources[@]}"
     for t in $(for d in "${TESTS[@]}"; do (cd "$d" && find . -name '*Test.java'); done | sort); do

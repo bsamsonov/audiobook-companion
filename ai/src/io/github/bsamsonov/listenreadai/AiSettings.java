@@ -34,7 +34,7 @@ public final class AiSettings implements TranslationSettings {
         prefs = settings;
         value = new TextView(activity);
         value.setTextSize(16);
-        value.setTextColor(activity.getColor(R.color.kit_muted));
+        value.setTextColor(activity.getColor(io.github.bsamsonov.listenreadkit.ui.R.color.kit_muted));
         LinearLayout controls = new LinearLayout(activity);
         controls.setOrientation(LinearLayout.VERTICAL);
         View first = others == null ? null : others.create(activity, settings, rows);

@@ -198,6 +198,25 @@ public class CopiedAnswerTest {
         assertNotNull(text(card, ANSWER));
     }
 
+    @Test public void afterAnAnswerTheClipboardIsLeftAloneUntilTheNextTap() throws Exception {
+        open(true);
+        ask();
+        copy(ClipData.newPlainText("", ANSWER));
+        focus();
+        assertEquals(1, counted.reads);
+
+        copy(ClipData.newPlainText("", "чужой текст"));
+        focus();
+        assertEquals(1, counted.descriptions);
+        assertEquals(1, counted.reads);
+
+        ask();
+        copy(ClipData.newPlainText("", "синева"));
+        focus();
+        assertEquals(2, counted.reads);
+        assertNotNull(text(card, "синева"));
+    }
+
     @Test public void listenerFollowsTheCardOntoAndOffTheWindow() throws Exception {
         open(false);
         ask();

@@ -24,7 +24,7 @@ public final class CopiedAnswer {
     /**
      * Install once per card on the main thread, before the reader can tap ChatGPT. The card may still be detached.
      * The clipboard is consulted on window focus only after a successful ChatGPT tap, while the card still shows that word
-     * and insertion is enabled.
+     * and insertion is enabled, and no more after the card has taken an answer.
      */
     public static void attach(WordCard card) {
         CopiedAnswer copied = new CopiedAnswer(card.getContext());
@@ -61,7 +61,7 @@ public final class CopiedAnswer {
         if (clip == null || !mayBeCopied(clip.getDescription()) || clip.getItemCount() == 0) return;
         since = clip.getDescription().getTimestamp();
         String text = CopiedTranslation.of(clip.getItemAt(0).getText(), question.word(), question.sentence());
-        if (!text.isEmpty()) question.answer(text);
+        if (!text.isEmpty() && question.answer(text)) question = null;   // what is copied later is not about this word
     }
 
     private boolean mayBeCopied(ClipDescription about) {
