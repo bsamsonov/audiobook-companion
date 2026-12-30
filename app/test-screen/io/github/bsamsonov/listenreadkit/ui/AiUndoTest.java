@@ -10,6 +10,9 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,6 +159,17 @@ public class AiUndoTest {
         assertFalse(card.shows(line));
         assertFalse("the reader has agreed", card.shows("Undo"));
         assertEquals(ANSWER, stored("cobalt"));
+    }
+
+    /** The file may have several lines for a word, and Done replaces them all. */
+    @Test public void everyFormerTranslationIsShown() throws IOException {
+        var file = WordCard.ownFile(card.activity).toPath();
+        new OwnTranslations(file.toFile()).put("cobalt", TargetLang.BUILT_IN, FORMER, LocalDate.now());
+        String second = String.join("\t", "cobalt", TargetLang.BUILT_IN, "", COLOR, "2026-01-02") + "\n";
+        Files.write(file, second.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+        cobalt();
+        answer(ANSWER);
+        assertTrue(card.shows("From ChatGPT · yours was: " + FORMER + "; " + COLOR));
     }
 
     private void cobalt() { card.openAndSettle("cobalt", SENTENCE); }
