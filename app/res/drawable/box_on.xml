@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tick is a hole: what is under the box shows through, by day and by night -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="#000000" android:fillType="evenOdd"
+        android:pathData="M9 5H23A4 4 0 0 1 27 9V23A4 4 0 0 1 23 27H9A4 4 0 0 1 5 23V9A4 4 0 0 1 9 5ZM10.4 14.4L14 18L21.6 10.4L23.4 12.2L14 21.6L8.6 16.2Z" />
+</vector>

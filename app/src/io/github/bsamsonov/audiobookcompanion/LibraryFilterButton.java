@@ -108,6 +108,7 @@ final class LibraryFilterButton {
         box.setText(words);
         box.setTextSize(18);
         box.setTextColor(activity.getColor(R.color.kit_text));
+        box.setButtonDrawable(R.drawable.box);   // the box of some phones is round, as if only one could be chosen
         box.setButtonTintList(accent(activity));
         box.setPaddingRelative(Ui.dp(activity, 12), Ui.dp(activity, 6), 0, Ui.dp(activity, 6));
         box.setMinHeight(Ui.dp(activity, 64));

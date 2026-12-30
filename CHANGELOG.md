@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The two boxes of the filter in **Books** are square on every phone. On Samsung they were round, as if only one of them could be chosen.
+
 ## 0.14.1 (2026-12-27)
 
 - A text you add to a book is copied to its folder. If you put another text of the very same size in its place, the app could miss it when the phone had not told the date of the copy at first. It notices now.
