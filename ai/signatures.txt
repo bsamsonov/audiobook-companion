@@ -1,0 +1,9 @@
+# What the module shows to the app, written by "app/build.sh update-api". Do not edit.
+
+public final class io.github.bsamsonov.listenreadai.AiSettings implements io.github.bsamsonov.listenreadkit.ui.TranslationSettings
+    public AiSettings(io.github.bsamsonov.listenreadkit.ui.TranslationSettings)
+    public android.view.View create(android.app.Activity, android.content.SharedPreferences, io.github.bsamsonov.listenreadkit.ui.TranslationSettings.RowFactory)
+    public void refresh(String)
+
+public final class io.github.bsamsonov.listenreadai.CopiedAnswer
+    public static void attach(io.github.bsamsonov.listenreadkit.ui.WordCard)

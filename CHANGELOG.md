@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 (unreleased)
+
+- **Translations copied in ChatGPT can come back to the card.** Tap ChatGPT, copy the short translation and return to the card.
+  If the word already has your own translation, Done or Cancel decides. You can turn this off in Settings.
+
 ## 0.14.2 (2026-12-30)
 
 - The two boxes of the filter in **Books** are square on every phone. On Samsung they were round, as if only one of them could be chosen.

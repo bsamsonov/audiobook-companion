@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadai.AiSettings;
 import io.github.bsamsonov.listenreadfolder.SavedPlaces;
 import io.github.bsamsonov.listenreadkit.core.SettingsSections;
 import io.github.bsamsonov.listenreadkit.ui.TranslationSettings;
@@ -32,7 +33,7 @@ public final class SettingsActivity extends io.github.bsamsonov.listenreadkit.ui
                 SettingsSections.Section.TRANSLATOR, SettingsSections.Section.ANKI);
     }
 
-    @Override protected TranslationSettings translationSettings() { return Translators.settings(); }
+    @Override protected TranslationSettings translationSettings() { return new AiSettings(Translators.settings()); }
 
     @Override protected void addCustomSection(LinearLayout content) {
         sectionHeading(content, R.string.settings_playback);

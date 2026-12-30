@@ -1,5 +1,6 @@
 package io.github.bsamsonov.audiobookcompanion;
 
+import io.github.bsamsonov.listenreadai.CopiedAnswer;
 import io.github.bsamsonov.listenreadfolder.AloudPlace;
 import io.github.bsamsonov.listenreadfolder.FolderAnswers;
 import io.github.bsamsonov.listenreadfolder.FolderCopy;
@@ -306,6 +307,7 @@ public class ReadAlongActivity extends ThemedActivity {
         column.addView(statusLine);
         column.addView(text, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         card = new WordCard(this, this::cardClosed, SettingsActivity.WORD_CARD_CONFIG, Translators.source(this));
+        CopiedAnswer.attach(card);
         // The same weight as the text: a half each, whatever the number of senses
         column.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 

@@ -137,6 +137,8 @@ Maps are made on the phone only. A `*.sync.tsv` map made with the PC tool of ver
   The build for Google Play (`app/build.sh bundle`) has no such choice.
 - When you tap a translation button, the word, phrase or sentence is passed to Google Translate. The ChatGPT button passes the word
   or phrase and its sentence to ChatGPT. The app opens the external app or its website in a browser.
+- After you tap ChatGPT, and only then, the app looks at the clipboard when you come back. A short translation you copied
+  there can be put on the same card. The text goes nowhere else. Settings, "Translation copied in ChatGPT", turns this off.
 - AnkiDroid database access is requested when you save a word. Saved words are kept only there. Your own translations are stored in
   the app's `own_translations.tsv` and copied to Downloads when possible. The default Anki deck for Russian is
   `English::Audiobooks`. You can change the deck in Settings.
@@ -155,7 +157,7 @@ git clone --recursive https://github.com/bsamsonov/audiobook-companion.git
 cd audiobook-companion
 app/build.sh test                          # kit and app tests
 app/build.sh screen                        # tests of the screen on the computer (Java 21, a download of 400 MB)
-app/build.sh update-api                    # after a wanted change of what a module shows to the app: heard|folder|sound|ahead/signatures.txt
+app/build.sh update-api                    # after a wanted change of what a module shows to the app: heard|folder|sound|ahead|ai/signatures.txt
 app/build.sh                               # signed debug APK at app/build/app.apk
 app/build.sh api29                         # debug build and Android 10 API check
 app/build.sh install                       # build and install the debug APK over adb
@@ -175,8 +177,8 @@ A build signed with another key does not install over a released version; removi
 
 The shared Java sources are in `kit/`, a submodule with the [Listen Read Kit](https://github.com/bsamsonov/listen-read-kit).
 The app sources are in `app/src` and `app/src-public`. The work with audio files, the text with its times, the folder of a book with
-the places, and listening ahead of the voice have their own modules, [`sound/`](sound/README.md), [`heard/`](heard/README.md),
-[`folder/`](folder/README.md) and [`ahead/`](ahead/README.md).
+the places, listening ahead of the voice and taking answers copied in ChatGPT have their own modules,
+[`sound/`](sound/README.md), [`heard/`](heard/README.md), [`folder/`](folder/README.md), [`ahead/`](ahead/README.md) and [`ai/`](ai/README.md).
 
 ### Optional extension
 

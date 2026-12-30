@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_chatgpt_copy">Перевод, скопированный в ChatGPT</string>
+    <string name="chatgpt_copy_on">Вставлять в карточку автоматически</string>
+    <string name="chatgpt_copy_off">Выключено</string>
+</resources>

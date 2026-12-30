@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_chatgpt_copy">Translation copied in ChatGPT</string>
+    <string name="chatgpt_copy_on">Put on the card automatically</string>
+    <string name="chatgpt_copy_off">Off</string>
+</resources>
