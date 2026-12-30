@@ -121,6 +121,41 @@ public class AiAnswerTest {
         assertEquals(ANSWER, stored("cobalt"));
     }
 
+    @Test public void leavingAnOfferedTranslationKeepsTheFormerOne() throws IOException {
+        offer();
+        card.card.onStop();
+        card.settleWorker();
+        assertEquals("the app was left", FORMER, stored("cobalt"));
+        assertEquals(ANSWER, card.fieldText());
+
+        assertTrue(card.card.onBack());
+        card.settleWorker();
+        assertFalse(card.fieldOpen());
+        assertEquals("Back", FORMER, stored("cobalt"));
+        assertEquals(List.of(FORMER), card.chosen());
+
+        assertTrue(ask().answer(ANSWER));
+        card.openAndSettle("woman", "The woman spoke.");
+        assertEquals("another word", FORMER, stored("cobalt"));
+    }
+
+    @Test public void offeredTranslationTheReaderHasChangedIsKeptOnLeaving() throws IOException {
+        offer();
+        card.type("совсем синий");
+        card.card.onStop();
+        card.settleWorker();
+        assertEquals("совсем синий", stored("cobalt"));
+        card.press("Cancel");
+        card.settleWorker();
+        assertEquals(FORMER, stored("cobalt"));
+    }
+
+    @Test public void theOwnTranslationItselfIsNoAnswer() throws IOException {
+        own().put("cobalt", TargetLang.BUILT_IN, FORMER, LocalDate.now());
+        cobalt();
+        rejects(ask(), " " + FORMER + "\n");
+    }
+
     @Test public void blankAnswerChangesNothing() { cobalt(); rejects(ask(), " \t\n"); }
 
     @Test public void closedCardRejectsAnswer() {
@@ -188,6 +223,13 @@ public class AiAnswerTest {
         card.press("ChatGPT");
         assertNull(card.nextStartedActivity());
         assertTrue(card.title().contains("ChatGPT is not available"));
+    }
+
+    private void offer() throws IOException {
+        own().put("cobalt", TargetLang.BUILT_IN, FORMER, LocalDate.now());
+        cobalt();
+        assertTrue(ask().answer(ANSWER));
+        assertEquals(ANSWER, card.fieldText());
     }
 
     private void cobalt() { card.openAndSettle("cobalt", SENTENCE); }

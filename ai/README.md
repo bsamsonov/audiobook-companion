@@ -1,35 +1,60 @@
 # Translations copied in ChatGPT
 
-`io.github.bsamsonov.listenreadai` uses Android and the Listen Read Kit. All its public calls are on the main thread.
+The reader taps **ChatGPT** on the word card, copies a short translation there and comes back: the translation is on the card. This module
+watches the clipboard for that and has the setting that turns it off. It knows Android and the word card of the Listen Read Kit, and
+nothing of the app. `app/build.sh test` compiles it with just these, so a wrong import is an error of the build.
 
-- `CopiedAnswer.attach(WordCard card)` installs the card's AI question listener. Call it once after constructing the card,
-  before the reader can tap ChatGPT. It returns void, and works before or after the view is attached. It consults the clipboard
-  only on window focus after a successful tap on ChatGPT, with the setting enabled both at the tap and at focus. A newer,
-  non-sensitive text clip can supply a short one-line answer. The card accepts it during the original opening, once the dictionary
-  has answered and while the translation is idle. A first translation is saved on the card. If the word already has an own
-  translation, the field opens with the answer for Done or Cancel.
-- `AiSettings` implements the kit's `TranslationSettings`. It adds the clipboard setting to the host's Translation section.
-  `new AiSettings(TranslationSettings others)` takes the preceding controls, or null. Create one instance per settings activity.
-- `AiSettings.create(Activity activity, SharedPreferences settings, RowFactory rows)` is called once by the settings screen.
-  Pass the preferences for `WordCard.PREFS` and the host's row factory. It returns a view containing the preceding controls,
-  if any, and the clipboard setting.
-- `AiSettings.refresh(String lang)` returns void. The settings screen calls it after creation, on resume and when the
-  dictionary language changes. It refreshes the preceding controls and the displayed setting. Neither settings method reads the clipboard.
+Its package is `io.github.bsamsonov.listenreadai`. The two classes below are all an app can use; the rest is not `public`.
+Call everything on the main thread. Nothing here sends the text anywhere or writes it to the log.
 
-The boolean preference is `chatgpt_copy_to_card` in `WordCard.PREFS`. It defaults to true.
+## `CopiedAnswer`
 
-Tell readers in your privacy text that after they tap ChatGPT and return, the app may check the clipboard for a short translation.
-The module uses the text locally on the original card. Android does not identify the source app of the copied text. Tell readers
-where to disable clipboard access in Settings, under “Translation copied in ChatGPT”.
+| Call | What it does |
+|---|---|
+| `static void attach(WordCard card)` | Connects the card to the clipboard. Call it once for each card, right after `new WordCard(...)`; the card may be not on the screen yet. It takes the card's `setOnAiQuestion`, so do not set another listener. There is nothing to detach: it goes with the card |
+
+When the clipboard is looked at. All of this must be true at the moment the window of the card gets the focus:
+
+- the reader has tapped ChatGPT on this card, and ChatGPT or a browser has opened;
+- the card has not been closed or opened with another word since;
+- the setting was on at the tap and is on now.
+
+First only the description of the clip is read: it must be text, copied after the tap and not marked as sensitive. Only then the text
+itself is read, once for each copied text.
+
+What is taken: one line of up to 80 characters with a letter in it, which is not an address, the word itself or its sentence.
+Anything else is ignored without a message. Android does not tell which app the text comes from.
+
+What the card does with it: the text becomes the reader's own translation, first and chosen. If the word has an own translation already,
+the field opens with the new text, and the earlier one stays until the reader taps Done or changes the text. See `AiQuestion` in the kit.
+
+## `AiSettings`
+
+The row "Translation copied in ChatGPT" for the Translation section of the kit's settings screen. Implements `TranslationSettings`,
+whose methods the settings screen of the kit calls itself.
+
+| Call | What it does |
+|---|---|
+| `AiSettings(TranslationSettings others)` | `others` are the controls the app already has in that section, shown above the row; `null` if there are none. Make a new one for each settings screen |
+| `View create(Activity, SharedPreferences, RowFactory)` | The controls of `others` and the row. Called once, before `refresh` |
+| `void refresh(String lang)` | Refreshes `others` and shows the present value |
+
+The value is the boolean `chatgpt_copy_to_card` in the preferences `WordCard.PREFS`, `true` if it has never been set.
+
+## Example
 
 ```java
-// In the activity that creates the card.
+// The activity with the card
+card = new WordCard(this, this::cardClosed, CONFIG, source);
 CopiedAnswer.attach(card);
 
-// In the kit settings activity.
-@Override protected TranslationSettings translationSettings() {
-    return new AiSettings(existingTranslationControls);
-}
+// The settings activity
+@Override protected TranslationSettings translationSettings() { return new AiSettings(null); }
 ```
 
-Tests are in `ai/test` and `app/test-screen`.
+## What the app has to tell its readers
+
+In its privacy text: that after a tap on ChatGPT the app looks at the clipboard when the reader comes back to the same card, that the text
+goes nowhere else, and that Settings, "Translation copied in ChatGPT", turns this off.
+
+Tests: `ai/test` for the choice of the text, `CopiedAnswerTest` and `AiAnswerTest` in `app/test-screen` for the rest.

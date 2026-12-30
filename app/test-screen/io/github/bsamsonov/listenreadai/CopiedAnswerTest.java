@@ -122,6 +122,15 @@ public class CopiedAnswerTest {
         assertUntouched();
     }
 
+    @Test public void closedCardMeansNoClipboardAccess() throws Exception {
+        open(true);
+        ask();
+        card.close();
+        copy(ClipData.newPlainText("", ANSWER));
+        focus();
+        assertUntouched();
+    }
+
     @Test public void offTapForgetsAnEarlierQuestion() throws Exception {
         open(true);
         ask();

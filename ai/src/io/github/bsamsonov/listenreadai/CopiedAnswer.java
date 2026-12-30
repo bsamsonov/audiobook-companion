@@ -23,7 +23,8 @@ public final class CopiedAnswer {
 
     /**
      * Install once per card on the main thread, before the reader can tap ChatGPT. The card may still be detached.
-     * The clipboard is consulted on window focus only after a successful ChatGPT tap and while insertion is enabled.
+     * The clipboard is consulted on window focus only after a successful ChatGPT tap, while the card still shows that word
+     * and insertion is enabled.
      */
     public static void attach(WordCard card) {
         CopiedAnswer copied = new CopiedAnswer(card.getContext());
@@ -50,7 +51,7 @@ public final class CopiedAnswer {
 
     private void takeCopied() {
         if (question == null) return;
-        if (!AiSettings.insertsCopied(context)) {
+        if (!question.isOpen() || !AiSettings.insertsCopied(context)) {
             question = null;
             return;
         }
