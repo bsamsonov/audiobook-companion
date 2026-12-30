@@ -51,8 +51,7 @@ public final class LibraryCatalog {
 
     /** Under the title: author and folder; the folder goes first where it tells books apart, as the end of the line may be cut. */
     public static String details(Entry book, Repeated repeated, BookList.Sort sort) {
-        String folder = !repeated.folders.contains(book.folder) ? book.folder : path(book);
-        if (folder.equals(book.title)) folder = "";
+        String folder = repeated.folders.contains(book.folder) ? path(book) : book.folder.equals(book.title) ? "" : book.folder;
         boolean folderFirst = sort == BookList.Sort.FOLDER || repeated.titles.contains(book.title);
         String first = folderFirst ? folder : book.author, second = folderFirst ? book.author : folder;
         return first.isEmpty() ? second : second.isEmpty() ? first : first + " · " + second;

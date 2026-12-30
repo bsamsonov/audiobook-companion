@@ -40,6 +40,12 @@ final class LibraryDetailsTest {
         // Right in the memory of the phone, and an id without a path
         var top = stored("primary:Emma", "Emma", "Emma: A Novel", "Austen");
         check(List.of(top, sound), top, "Austen · Emma", "Emma · Austen");
+        // The title is the same as the path: still told, or nothing says which of the two it is
+        var same = stored("primary:Emma", "Emma", "Emma", "Austen");
+        check(List.of(same, sound), same, "Emma · Austen", "Emma · Austen");
+        var nobody = stored("primary:Emma", "Emma", "Emma", "");
+        check(List.of(nobody, text), nobody, "Emma", "Emma");
+        check(List.of(nobody, plain), nobody, "", "");   // the only one of the name: as before
         var odd = stored("42", "Emma", "Emma: A Novel", "Austen");
         check(List.of(odd, sound), odd, "Austen · Emma · com.android.externalstorage.documents/42", "Emma · com.android.externalstorage.documents/42 · Austen");
         System.out.println("LibraryDetailsTest: ok");
